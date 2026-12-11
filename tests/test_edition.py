@@ -151,6 +151,17 @@ class EditionTests(unittest.TestCase):
         self.assertEqual(source_data, {"title": ITEM["title"], "passages": {"1": ITEM["summary"]}})
         self.assertEqual(received["payload"]["response_format"]["type"], "json_schema")
 
+    def test_rejects_near_copy_and_unqualified_claims(self):
+        source = "The new library groups incoming requests into batches matching their memory use and available decode capacity."
+        prose = dict(DRAFT, evidence=1)
+        with self.assertRaisesRegex(ValueError, "verbatim"):
+            editorial.validate(dict(prose, summary=source), ITEM["title"], [source])
+        with self.assertRaisesRegex(ValueError, "attribution"):
+            editorial.validate(dict(prose, summary="This is the first complete system for batching."),
+                               ITEM["title"], [source])
+        with self.assertRaisesRegex(ValueError, "as a model"):
+            editorial.validate(dict(prose, why="This supports the FlashInfer model."), ITEM["title"], [source])
+
 
 if __name__ == "__main__":
     unittest.main()
