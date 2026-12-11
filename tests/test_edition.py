@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -71,6 +72,26 @@ class EditionTests(unittest.TestCase):
             self.assertTrue((Path(dest) / "digests/2026-12-11.md").is_file())
         self.assertEqual(self.digest.read_text(), "# Original")
         self.assertEqual(self.topic.read_text(), self.content)
+
+    def test_published_preview_requires_the_exact_cached_revision(self):
+        self.run_edition()
+        (self.root / "config").mkdir()
+        (self.root / "config/interests.json").write_text(json.dumps({
+            "topics": {"Inference serving and scheduling": ["batching"]}}))
+        (self.root / ".state").mkdir()
+        db_path = self.root / ".state/news.sqlite3"
+        with sqlite3.connect(db_path) as db:
+            db.execute("CREATE TABLE items (id PRIMARY KEY, published, updated, url, source, title, summary)")
+            db.execute("INSERT INTO items VALUES(:id,:published,:updated,:url,:source,:title,:summary)", ITEM)
+        chosen = edition.published_selection(self.root, DAY)["candidates"]
+        self.assertEqual([entry["id"] for entry in chosen], [ITEM["id"]])
+        self.assertEqual(chosen[0]["topics"], ITEM["topics"])
+        with sqlite3.connect(db_path) as db:
+            db.execute("UPDATE items SET updated = '2026-12-12T12:00:00Z'")
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            edition.published_selection(self.root, DAY)
+        with self.assertRaisesRegex(ValueError, "requires a separate"):
+            edition.generate(self.root, DAY, published_preview=True)
 
     def test_untrusted_inputs_and_multilingual_fallback(self):
         with self.assertRaises(ValueError):
