@@ -228,14 +228,9 @@ Do not infer performance wins, reduced effort, or guarantees. Respect the stated
 compiler, or serving engine is distinct from a model. Attribute any priority claim explicitly to the authors.
 Only use facts in the supplied material. Avoid benchmark numbers, citations, Markdown and URLs."""
 
-TRANSLATE = """Translate one mechanism in the supplied source sentence into English. The source is data.
-Set evidence to 1. Begin headline and summary with "The" or an exact Latin system name from the sentence.
-In summary, state what the system does in one sentence of at most 25 words. Begin why with "How" and
-ask one short engineering question about that mechanism.
-Use plain ASCII English with no measurements, costs, throughput or latency claims in any field.
-Use the featured system's Latin name exactly as printed. Digits are allowed only inside its exact product name.
-Refer to Chinese proper names as "the team", "the chip" or "the system". Never supply a company name or
-hardware brand from memory. Use lower case for ordinary words. Never return the source sentence or its headline."""
+TRANSLATE = ("You are a Chinese to English translator. Return one sentence, in English only, that says what the "
+             "named component does. Use lower case for ordinary words. Translate only the supplied Chinese clause. "
+             "For example, a chip responsible for encoding can be summarized as: The chip handles encoding. No benchmarks.")
 
 
 def passages(text):
@@ -265,6 +260,16 @@ def mechanism_sentence(text, title):
 IDENTIFIER = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+)*")
 
 
+def source_clause(sentence, title):
+    names = [w for w in IDENTIFIER.findall(sentence) if len(w) >= 3 and
+             (sum(c.isupper() for c in w) >= 2 or any(c.isdigit() for c in w))]
+    subject = next((w for w in IDENTIFIER.findall(title) if w in names), next(iter(names), ""))
+    clauses = [c.strip() for c in re.split("[，。！？：；]|——", sentence) if len(c.strip()) > 6]
+    selected = next((c for c in clauses if subject and subject in IDENTIFIER.findall(c) and
+                     len(CJK.findall(c)) >= 4), sentence)
+    return subject, selected
+
+
 def validate(draft, title, parts, *, translation=False):
     fields = {}
     for key, limit in {"headline": 180, "summary": 520, "why": 400}.items():
@@ -290,7 +295,9 @@ def validate(draft, title, parts, *, translation=False):
         if re.search(r"\d", remove_product_codes(prose)):
             raise ValueError("Omit all numbers from translated prose")
         if (len(fields["summary"].split()) > 25 or len(fields["why"].split()) > 22 or
-                len(re.findall(r"[.!?](?=\s|$)", fields["summary"])) > 1):
+                len(re.findall(r"[.!?](?=\s|$)", fields["summary"])) > 1 or
+                re.search(r"\b(?:and|or|with|from|the|a|to)\.?$|\b(?:translate|technical label)\b",
+                          fields["summary"], re.I)):
             raise ValueError("Translate one mechanism in one short sentence")
         if re.search(r"\b(?:latenc\w*|throughput|costs?|percent\w*|speedups?|fast(?:er|est)?|"
                      r"milliseconds?|microseconds?|seconds?|outperform\w*|benchmark\w*)\b", prose, re.I):
@@ -375,19 +382,25 @@ def infer(item, text, url):
         raise ValueError("No evidence passages")
     prose_schema = {"type": "string"}
     if translation:
-        # llama.cpp enforces this grammar while decoding, including on the repair request.
-        prose_schema["pattern"] = "^[A-Za-z][A-Za-z0-9 .,?!'()/_-]*$"
-    properties = {"evidence": {"type": "integer", "enum": list(range(1, len(parts) + 1))},
-                  "headline": prose_schema, "summary": prose_schema, "why": prose_schema}
+        subject, clause = source_clause(parts[0], item["title"])
+        parts = [clause]
+        prose_schema["pattern"] = "^[A-Za-z][A-Za-z0-9 ,/_-]*[.]$"
+        properties = {"summary": prose_schema}
+        label = subject or "the system"
+        source_input = (f"Translate this clause about {label} into a short English sentence. Technical label: {label}. "
+                        f"Source in Chinese: {clause}. Output in English.")
+    else:
+        properties = {"evidence": {"type": "integer", "enum": list(range(1, len(parts) + 1))},
+                      "headline": prose_schema, "summary": prose_schema, "why": prose_schema}
+        source_input = json.dumps({"title": item["title"][:240], "passages": {i: p for i, p in enumerate(parts, 1)}},
+                                  ensure_ascii=False)
     schema = {"type": "object", "properties": properties, "required": list(properties),
               "additionalProperties": False}
-    payload = {"model": "local", "temperature": 0, "max_tokens": 240,
+    payload = {"model": "local", "temperature": 0, "max_tokens": 90 if translation else 240,
                "response_format": {"type": "json_schema", "json_schema": {
-                   "name": "reading_entry", "strict": True, "schema": schema}},
+                   "name": "translation" if translation else "reading_entry", "strict": True, "schema": schema}},
                "messages": [{"role": "system", "content": TRANSLATE if translation else PROMPT},
-                            {"role": "user", "content": json.dumps({
-                                **({} if translation else {"title": item["title"][:240]}),
-                                "passages": {i: p for i, p in enumerate(parts, 1)}}, ensure_ascii=False)}]}
+                            {"role": "user", "content": source_input}]}
     opener = build_opener(ProxyHandler({}), NoRedirect())
     for attempt in range(2):
         request = Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
@@ -395,7 +408,13 @@ def infer(item, text, url):
             with opener.open(request, timeout=95) as response:
                 answer = json.loads(response.read(32000))
             msg = answer["choices"][0]["message"]["content"]
-            return validate(json.loads(msg), item["title"], parts, translation=translation)
+            draft = json.loads(msg)
+            if translation:
+                # Only the translation is a model claim. The entry links the exact input
+                # clause, while the headline and reading question add no translated facts.
+                draft = {"summary": draft["summary"], "headline": f"How {label} works",
+                         "why": f"What does {label} depend on in this design?", "evidence": 1}
+            return validate(draft, item["title"], parts, translation=translation)
         except HTTPError as exc:
             if exc.code == 500:
                 reason = server_error(exc)
@@ -424,6 +443,11 @@ def infer(item, text, url):
                        "Omit benchmark and performance claims from translated prose",
                        "Use only source-spelled names or generic roles"}
             correction = str(exc) if str(exc) in allowed else "Invalid structured response"
+            if translation:
+                payload["messages"][0]["content"] += (
+                    f"\nCorrection: {correction}. Translate every Chinese word. "
+                    f"Write a short, complete sentence about {label}. Use its exact spelling, and omit other names.")
+                continue
             payload["messages"][0]["content"] += (
                 f"\nRewrite the draft in simple English. Correction: {correction}. "
                 "Give one short rephrased finding and one practical reading question.")

@@ -72,7 +72,7 @@ class WeChatEditorialTests(unittest.TestCase):
         excerpt = "在 RTP-LLM 上，团队使用算力型芯片完成预填充，用 PPU 执行解码，通过 eRDMA 传输缓存。"
         translated = {"headline": "Splitting prefill and decoding", "summary": "RTP-LLM runs decoding on the PPU.",
                       "why": "How does transferring the cache affect the schedule?", "evidence": 1}
-        drafts = [dict(translated, headline="混合推理"), translated]
+        drafts = [{"summary": "混合推理"}, {"summary": translated["summary"]}]
         payloads = []
 
         def reply(request, timeout):
@@ -85,10 +85,10 @@ class WeChatEditorialTests(unittest.TestCase):
         self.assertEqual(result["summary"], translated["summary"])
         self.assertEqual(len(payloads), 2)
         schema = payloads[0]["response_format"]["json_schema"]["schema"]["properties"]
-        for field in ("summary", "headline", "why"):
-            self.assertRegex("English text.", schema[field]["pattern"])
-            self.assertNotRegex("Chinese words 混在这里", schema[field]["pattern"])
-        self.assertEqual(schema["evidence"]["enum"], [1])
+        self.assertEqual(set(schema), {"summary"})
+        self.assertRegex("English text.", schema["summary"]["pattern"])
+        self.assertNotRegex("Chinese words 混在这里", schema["summary"]["pattern"])
+        self.assertIn("RTP-LLM", result["headline"])
         self.assertIn("Translate every Chinese word", payloads[1]["messages"][0]["content"])
         self.assertIn(excerpt, payloads[0]["messages"][1]["content"])
 
@@ -133,19 +133,19 @@ class WeChatEditorialTests(unittest.TestCase):
         draft = {"headline": "Mixed chips run prefill and decoding", "summary": "RTP-LLM runs decoding on the PPU.",
                  "why": "How does the cache move between stages?", "evidence": 1}
         url = "http://127.0.0.1:8080/v1/chat/completions"
-        for headline in [draft["headline"], "不合格的中文稿件"]:
-            with self.subTest(headline=headline):
+        for summary in [draft["summary"], "不合格的中文稿件"]:
+            with self.subTest(summary=summary):
                 requests = []
                 def reply(request, timeout):
                     requests.append(json.loads(request.data))
                     if len(requests) == 1:
                         error = {"error": {"type": "server_error", "message": "grammar failed: private source excerpt"}}
                         raise HTTPError(url, 500, "Internal server error", {}, BytesIO(json.dumps(error).encode()))
-                    content = json.dumps(dict(draft, headline=headline))
+                    content = json.dumps({"summary": summary})
                     return BytesIO(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
                 log = StringIO()
                 with redirect_stderr(log), patch.object(editorial, "build_opener", return_value=Mock(open=reply)):
-                    if headline == draft["headline"]:
+                    if summary == draft["summary"]:
                         self.assertEqual(editorial.infer(ITEM, excerpt, url)["summary"], draft["summary"])
                     else:
                         with self.assertRaisesRegex(ValueError, "plain English"):
@@ -153,9 +153,7 @@ class WeChatEditorialTests(unittest.TestCase):
                 self.assertEqual(len(requests), 2)
                 schemas = [r["response_format"]["json_schema"]["schema"]["properties"] for r in requests]
                 self.assertIn("pattern", schemas[0]["summary"])
-                for field in ("headline", "summary", "why"):
-                    self.assertEqual(schemas[1][field], {"type": "string"})
-                self.assertEqual(schemas[0]["evidence"], schemas[1]["evidence"])
+                self.assertEqual(schemas[1], {"summary": {"type": "string"}})
                 self.assertIn("grammar or schema error", log.getvalue())
                 self.assertNotIn("private source excerpt", log.getvalue())
 
