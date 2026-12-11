@@ -98,7 +98,10 @@ class WeChatEditorialTests(unittest.TestCase):
             editorial.validate(dict(draft, summary="The system is faster."), "", parts, translation=True)
         with self.assertRaisesRegex(ValueError, "unsupported number"):
             editorial.validate(dict(draft, summary="RTP-LLM uses 48 chips."), "48 chips", parts, translation=True)
-        for headline in ["1234", "→", "推理", "https://example.com"]:
+        with self.assertRaisesRegex(ValueError, "unnamed hardware"):
+            editorial.validate(dict(draft, summary="NVIDIA runs prefill and the PPU runs decoding."),
+                               "", parts, translation=True)
+        for headline in ["1234", "→→", "推理", "https://example.com"]:
             with self.subTest(headline=headline), self.assertRaisesRegex(ValueError, "plain English"):
                 editorial.validate(dict(draft, headline=headline), "", parts, translation=True)
 

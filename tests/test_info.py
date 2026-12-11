@@ -2,6 +2,7 @@ from contextlib import redirect_stderr
 from html import unescape
 import io
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -133,6 +134,57 @@ class InfoTests(unittest.TestCase):
         articles = info.split('id="wechat"', 1)[1]
         for url in [PAPER, self.feeds[1]["url"], "outside.example.org", "wappoc_appmsgcaptcha"]:
             self.assertNotIn(url, articles)
+
+    def test_bound_card_links_for_daily_and_retrospective_without_copying_card_text(self):
+        cases = [(f"{DAY}.md", self.new, DAY), (f"{DAY}.retrospective.md", self.old, "2026-11-22")]
+        expected = {}
+        for name, url, day in cases:
+            key = pages.evidence_id(url)
+            relative = f"sources/{day[:7]}/{day}-{key}-0fdc213a.md"
+            card = self.root / relative
+            card.parent.mkdir(parents=True, exist_ok=True)
+            card.write_text("This sentence exists only in the card body.")
+            digest = self.digests / name
+            digest.write_text(digest.read_text().replace(CARD, relative, 1))
+            expected[url] = "https://github.com/lauthu/ai_infra_news/blob/main/" + relative
+
+        info = unescape(self.build())
+        records = json.loads((self.site / "index.json").read_text())["items"]
+        linked = {r["original_url"]: r["source_card_url"] for r in records if "source_card_url" in r}
+        self.assertEqual(linked, expected)
+        for destination in expected.values():
+            self.assertIn(f'href="{destination}" rel="external noreferrer">Source card</a>', info)
+        self.assertNotIn("This sentence exists only in the card body.", info + str(records))
+        self.assertNotIn(CARD, info + str(records))
+
+    def test_unrelated_missing_and_redirected_files_cannot_be_source_cards(self):
+        key = pages.evidence_id(self.new)
+        month = self.root / "sources" / "2026-12"
+        month.mkdir(parents=True)
+        secret = self.root / "private.md"
+        secret.write_text("Internal annotations")
+        for filename in (f"2026-11-04-{key}-1234abcd.md", f"2026-12-32-{key}-1234abcd.md",
+                         f"2026-12-04-{pages.evidence_id(self.old)}-1234abcd.md",
+                         f"2026-12-04-{key}-not-a-revision.md", "private-note.md"):
+            with self.subTest(filename=filename):
+                candidate = month / filename
+                candidate.write_text("A regular file")
+                self.assertIsNone(pages.source_card_url(self.root, candidate.relative_to(self.root).as_posix(), key))
+        card = month / f"{DAY}-{key}-1234abcd.md"
+        name = card.relative_to(self.root).as_posix()
+        for unsafe in [name, "../" + name, "https://outside.example/" + name, "private.md"]:
+            self.assertIsNone(pages.source_card_url(self.root, unsafe, key))
+        card.symlink_to(secret)
+        self.assertIsNone(pages.source_card_url(self.root, name, key))
+        card.unlink()
+        os.link(secret, card)
+        self.assertIsNone(pages.source_card_url(self.root, name, key))
+        card.unlink()
+        real = self.root / "relocated"
+        month.rename(real)
+        (real / card.name).write_text("A regular file at a different path")
+        month.symlink_to(real, target_is_directory=True)
+        self.assertIsNone(pages.source_card_url(self.root, name, key))
 
     def test_preview_with_only_feed_settings_can_render_the_info_page(self):
         (self.config / "interests.json").unlink()

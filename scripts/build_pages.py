@@ -666,6 +666,7 @@ def info_page(index):
         if not group:
             content.append('<p>No archived articles yet.</p>')
             continue
+        cards = {r["id"]: r["source_card_url"] for r in reversed(group) if "source_card_url" in r}
         seen = set()
         content.append('<ul>')
         for r in group:
@@ -673,7 +674,7 @@ def info_page(index):
                 continue
             seen.add(r["id"])
             day = esc(r.get("published_date") or ("Edition " + r["date"]))
-            card = ' · ' + link("Source card", r["source_card_url"]) if r.get("source_card_url") else ""
+            card = ' · ' + link("Source card", cards[r["id"]]) if r["id"] in cards else ""
             content.append(f'<li><time>{day}</time> · <a href="../{esc(r["permalink"])}">{esc(r["title"])}</a>'
                            f' · {link("WeChat original", r["original_url"])}{card}</li>')
         content.append('</ul>')

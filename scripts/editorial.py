@@ -275,6 +275,13 @@ def validate(draft, title, parts, *, translation=False):
         summary_terms = set(re.findall(r"[a-z][a-z0-9-]*", fields["summary"].casefold()))
         if identifiers and not identifiers.intersection(summary_terms):
             raise ValueError("Summary needs an identifier from the selected passage")
+        # A report can explicitly leave one accelerator unnamed. A familiar English
+        # vendor name in the translation still needs a source attribution.
+        for vendor, local_name in (("nvidia", "英伟达"), ("amd", "超威"), ("intel", "英特尔"),
+                                   ("huawei", "华为"), ("alibaba", "阿里"), ("google", "谷歌")):
+            if (re.search(r"\b" + vendor + r"\b", prose, re.I) and
+                    vendor not in evidence.casefold() and local_name not in evidence):
+                raise ValueError("Translation attributed unnamed hardware to a vendor")
     source = " ".join(parts)
     original_numbers = set(re.findall(r"\d+(?:\.\d+)?", evidence if translation else title + " " + source))
     if set(re.findall(r"\d+(?:\.\d+)?", prose)) - original_numbers:
@@ -347,7 +354,8 @@ def infer(item, text, url):
             allowed = {"Extended verbatim wording requires a paraphrase", "Priority claim lacks author attribution",
                        "Software library or serving engine described as a model",
                        "Editorial text introduced an unsupported number", "Expected plain English prose",
-                       "Summary needs an identifier from the selected passage"}
+                       "Summary needs an identifier from the selected passage",
+                       "Translation attributed unnamed hardware to a vendor"}
             correction = str(exc) if str(exc) in allowed else "Invalid structured response"
             payload["messages"][0]["content"] += (
                 f"\nRewrite the draft in simple English. Correction: {correction}. "
