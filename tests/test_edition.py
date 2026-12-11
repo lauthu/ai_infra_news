@@ -40,14 +40,14 @@ class EditionTests(unittest.TestCase):
             return edition.generate(self.root, DAY, **kw)
 
     def test_paths_links_edits_and_existing_day(self):
-        (self.digest.parent / f"{DAY}.zh.md").write_text("# Earlier edition")
+        (self.digest.parent / f"{DAY}.first.md").write_text("# Earlier edition")
         result = self.run_edition()
         self.assertEqual(result["methods"], {"local model": 1})
         card, = (self.root / "sources").rglob("*.md")
         digest = self.digest.read_text()
         self.assertIn(f"../{card.relative_to(self.root)}", digest)
         self.assertIn("../topics/serving-scheduling.md", digest)
-        self.assertIn(f"{DAY}.zh.md", digest)
+        self.assertIn(f"{DAY}.first.md", digest)
         self.assertIn("＠reader", card.read_text())
         self.assertIn("My own note.", self.topic.read_text())
         self.assertEqual(self.topic.read_text().split(edition.MARK)[1], self.content.split(edition.MARK)[1])

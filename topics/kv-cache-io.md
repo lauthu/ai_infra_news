@@ -3,18 +3,18 @@ id: "kv-cache-io"
 aliases: ["KV cache", "KV 缓存", "分层存储", "exposed load time"]
 ---
 
-# KV cache 命中了，为什么 GPU 还会等待？
+# Why does the GPU wait after a KV cache hit?
 
-## 从哪里开始读
+## Where to start
 
-假设请求要复用一个很长的前缀，KV 在 CPU 内存里已经找到了。GPU 开始计算第一层后，系统可以同时加载后面几层。读这条路径时，可以在时间线上标出两个事件：下一层准备开始计算的时刻，以及它所需的 KV 实际到达的时刻。后一个事件更晚时，两者之差就是这一层暴露出来的等待。[BraidKV 对逐层加载的解释](https://arxiv.org/html/2612.16196v1#S2)
+Imagine a request whose long prefix is already cached in host memory. While the GPU computes one layer, the system can load KV blocks for the next layers. Mark two events on a timeline: when the GPU is ready to start a layer, and when that layer's KV blocks arrive. If the blocks arrive later, the gap is the load time that computation could not hide. [BraidKV's explanation of layerwise loading](https://arxiv.org/html/2612.16196v1#S2)
 
-## 命中率之外还应记录什么
+## What should we measure alongside the hit rate?
 
-2026-12-11。BraidKV 的实验提示，命中层级、前缀中要搬运的 KV 量、后缀提供的计算时间和可用带宽，都值得与 TTFT 一起记录。先对齐硬件、模型和前后缀分布，再比较策略。来源笔记中保留了作者在 H20 与两个 agent workload 上的观察。[BraidKV 知识卡](../sources/2026-12/braidkv-v1.md) · [论文实验设置](https://arxiv.org/html/2612.16196v1#S5.SS1)
+December 11, 2026. BraidKV's experiments suggest recording the tier that served the hit, how much prefix KV had to move, how much suffix computation could overlap the transfer, and how much bandwidth was available. Record time to first token (TTFT) alongside these measurements. When comparing placement policies, match the hardware, model, and prefix and suffix length distributions. The source note gives the authors' observations from two agent workloads on H20 hardware. [BraidKV source note](../sources/2026-12/braidkv-v1.md) · [Experimental setup](https://arxiv.org/html/2612.16196v1#S5.SS1)
 
-## 还想弄清什么
+## Open question
 
-固定前缀长度，只改变后缀长度时，暴露出来的加载时间会如何变化？这可以帮助判断应优先提高读取带宽，还是扩大可与传输重叠的计算窗口。
+At a fixed prefix length, how does changing the suffix length affect the exposed load time? That comparison can help decide whether faster reads or a longer overlap window would save more time.
 
-## 我的笔记
+## My notes

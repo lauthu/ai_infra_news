@@ -209,9 +209,9 @@ def generate(root, day, model=None, preview=None, published_preview=False):
         for relative_topic in sorted(related):
             question = next(q for slug, q in TOPICS.values() if relative_topic == f"topics/{slug}.md")
             text += f"- [{question}](../{relative_topic})\n"
-    older = f"{day}.zh.md"
+    older = f"{day}.first.md"
     if ((root if published_preview else output) / "digests" / older).is_file():
-        text += f"\n[Earlier Chinese edition]({older})\n"
+        text += f"\n[First edition]({older})\n"
     methods = ", ".join(f"{n} {name}" for name, n in sorted(counts.items()))
     text += (f"\n## Coverage\n\n{coverage_text}\n\n"
              f"Editorial methods: {methods}. Source claims are attributed to their publishers.\n")

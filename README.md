@@ -1,6 +1,6 @@
 # news
 
-An English AI infrastructure reading journal for people and agents. Start with the [daily digests](digests/), follow a question into the [topic notes](topics/), and use the [source cards](sources/) to check the original evidence. You can open a checkout in Obsidian or search it with `rg`. The [first edition in Chinese](digests/2026-12-11.zh.md) is preserved.
+An English AI infrastructure reading journal for people and agents. Start with the [daily digests](digests/), follow a question into the [topic notes](topics/), and use the [source cards](sources/) to check the original evidence. You can open a checkout in Obsidian or search it with `rg`. The [first edition](digests/2026-12-11.first.md) covers pipeline scheduling, KV cache placement, and speculative decoding.
 
 ## When and where to read it
 
