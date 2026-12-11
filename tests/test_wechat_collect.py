@@ -64,6 +64,13 @@ class WeChatCollectorTests(unittest.TestCase):
         self.assertEqual(entry["published"], "2026-12-03T16:00:00Z")
         self.assertIn("投机解码", entry["summary"])
         self.assertLessEqual(len(entry["summary"]), 640)
+        raw = collect.ET.fromstring(channel()).find("channel/item")
+        encoded = raw.find("{*}encoded")
+        encoded.text = "<p>微信公众号 2026-12-04 18:01 广东</p><p>跳转微信打开 投机解码机制介绍。</p>"
+        self.assertEqual(collect.wechat_excerpt(raw, "单行导读"), "投机解码机制介绍。")
+        encoded.text = "<p>环境异常，需要验证后继续访问。</p>"
+        self.assertEqual(collect.wechat_excerpt(raw, "有效简介"), "有效简介")
+        self.assertEqual(collect.wechat_excerpt(raw, "访问过于频繁"), "")
         short = channel(["https://mp.weixin.qq.com/s/short"])
         verified = short.replace(b"</link>", f"</link><guid>{escape(LINK)}</guid>".encode())
         same, = collect.parse_feed(verified, FEED["id"], FEED["url"], FEED)

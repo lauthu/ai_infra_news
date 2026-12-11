@@ -8,6 +8,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 HOST = "mp.weixin.qq.com"
 KEYS = ("__biz", "mid", "idx", "sn")
+ARTICLE_GATE = re.compile(r"环境异常.{0,60}验证|访问过于频繁|当前访问频繁|完成验证后.{0,12}继续访问|"
+                          r"此内容因违规无法查看|此内容已被发布者删除|该内容已被发布者删除|"
+                          r"verify (?:that )?you are human|unusual (?:traffic|activity).{0,60}verif", re.I)
 
 
 def canonical_article(url):

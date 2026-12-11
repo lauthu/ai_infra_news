@@ -101,6 +101,21 @@ def field(element, name):
     return "".join(child.itertext()).strip() if child is not None else ""
 
 
+def wechat_excerpt(entry, description):
+    body = field(entry, "encoded").lstrip()
+    # Both public mirrors can prepend their own byline/date/location paragraph.
+    header = re.match(r"<p\b[^>]*>(.{0,1800}?)</p\s*>", body, re.S | re.I)
+    if header:
+        byline = plain_text(header[1], 1800)
+        if len(byline) <= 120 and re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d", byline):
+            body = body[header.end():]
+    for raw in (body, description):
+        excerpt = plain_text(raw, 1200).replace("跳转微信打开", "").strip()
+        if excerpt and not wechat.ARTICLE_GATE.search(excerpt):
+            return re.sub(r"https?://\S+", "", excerpt)[:640].strip()
+    return ""
+
+
 def parse_feed(xml, source, base_url, account_feed=None):
     root = ET.fromstring(xml)
     if account_feed:
@@ -136,10 +151,7 @@ def parse_feed(xml, source, base_url, account_feed=None):
         if account_feed:
             # Some mirrors provide only a tagline in description. Supplement it with
             # a bounded excerpt from the feed itself without fetching any article pages.
-            description = plain_text(summary, 320)
-            excerpt = plain_text(field(entry, "encoded"), 640)
-            summary = excerpt if excerpt.startswith(description) else (description + " " + excerpt).strip()
-            summary = re.sub(r"https?://\S+", "", summary)[:640]
+            summary = wechat_excerpt(entry, summary)
         default_zone = SHANGHAI if account_feed else timezone.utc
         published = timestamp(field(entry, "published") or field(entry, "pubDate"), default_zone)
         updated = timestamp(field(entry, "updated") or field(entry, "date"), default_zone)

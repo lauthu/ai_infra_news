@@ -155,6 +155,39 @@ class EditionTests(unittest.TestCase):
             self.assertEqual(edition.generate(self.root, DAY)["status"], "no_candidates")
         self.assertFalse(self.digest.exists())
 
+    def test_deferred_wechat_can_be_previewed_then_retried_without_an_archive_marker(self):
+        item = dict(ITEM, source="wechat-tencent-tech", title="推理调度改进",
+                    url="https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=1&idx=1&sn=" + "a"*32)
+        failed = ("Title and link only", editorial.fallback(item, "", "Title and link only"))
+        with patch.object(edition.brief, "select", return_value=dict(self.report, candidates=[item])), \
+             patch.object(edition, "show_feed_coverage", return_value=""):
+            with patch.object(editorial, "edit", return_value=failed):
+                result = edition.generate(self.root, DAY)
+                self.assertEqual((result["status"], result["deferred_wechat"], result["candidates"]), ("deferred", 1, 0))
+                for path in (self.digest, self.root / "sources", self.root / "evidence"):
+                    self.assertFalse(path.exists())
+                self.assertEqual(self.topic.read_text(), self.content)
+                with tempfile.TemporaryDirectory() as dest:
+                    preview = edition.generate(self.root, DAY, preview=Path(dest), wechat_preview=True)
+                    self.assertEqual(preview["methods"], {"metadata": 1})
+                    self.assertIn("English interpretation is pending", (Path(dest) / preview["digest"]).read_text())
+            with patch.object(editorial, "edit", return_value=("Verified WeChat article text", DRAFT)):
+                retried = edition.generate(self.root, DAY)
+            self.assertEqual((retried["status"], retried["deferred_wechat"], retried["candidates"]), ("written", 0, 1))
+            self.assertIn(DRAFT["summary"], self.digest.read_text())
+
+    def test_mixed_edition_keeps_only_publishable_cards(self):
+        skipped = dict(ITEM, id="b"*24, title="中文材料", source="wechat-paperweekly")
+        failed = ("Attributed WeChat feed excerpt", editorial.fallback(skipped, "关于算子的材料。", "Feed excerpt"))
+        with patch.object(edition.brief, "select", return_value=dict(self.report, candidates=[skipped, ITEM])), \
+             patch.object(edition, "show_feed_coverage", return_value=""), \
+             patch.object(editorial, "edit", side_effect=[failed, ("Publisher abstract", DRAFT)]):
+            result = edition.generate(self.root, DAY)
+        self.assertEqual((result["status"], result["candidates"], result["deferred_wechat"]), ("written", 1, 1))
+        self.assertEqual(result["methods"], {"local model": 1})
+        self.assertFalse((self.root / edition.source_path(DAY, skipped)).exists())
+        self.assertNotIn("English interpretation is pending", self.digest.read_text())
+
     def test_loopback_chat_contract(self):
         received = {}
 

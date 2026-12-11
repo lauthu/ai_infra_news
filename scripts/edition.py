@@ -194,7 +194,7 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
     report = (published_selection(root, day) if published_preview
               else brief.select(root, day, ignore_existing=preview is not None, wechat_preview=wechat_preview))
     relative = report["digest"]
-    result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}}
+    result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}, "deferred_wechat": 0}
     if report["status"] != "ready":
         return result
     coverage_text = show_feed_coverage(root, day, wechat_only=wechat_preview)
@@ -203,6 +203,11 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         card = source_path(day, item)
         path = destination(output, card)
         coverage, editing = editorial.edit(item, model)
+        if preview is None and item["source"].startswith("wechat-") and editing["mode"] == "metadata":
+            # Only a committed card marks this revision published. Leave it eligible
+            # for another attempt while it still falls inside the selection window.
+            result["deferred_wechat"] += 1
+            continue
         supplement = technical_evidence.supplement(root, item, coverage, editing, day.isoformat())
         if supplement:
             evidence_path, evidence_json = supplement
@@ -221,6 +226,9 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
                     if path_key:
                         related.add(path_key)
                     break
+    if not blocks:
+        result["status"] = "deferred"
+        return result
     text = f"# AI infrastructure reading brief · {day}\n\n" + "\n".join(blocks)
     if related:
         text += "\n## Related reading\n\n"

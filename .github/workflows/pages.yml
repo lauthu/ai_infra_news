@@ -19,6 +19,7 @@ on:
       - 'scripts/**'
       - 'config/**'
       - 'evidence/*.json'
+      - 'sources/**/*.md'
       - '.github/workflows/pages.yml'
 
 permissions: {}
@@ -41,6 +42,7 @@ jobs:
       digest_tree: ${{ steps.render.outputs.digest_tree }}
       scripts_tree: ${{ steps.render.outputs.scripts_tree }}
       config_tree: ${{ steps.render.outputs.config_tree }}
+      sources_tree: ${{ steps.render.outputs.sources_tree }}
       evidence_tree: ${{ steps.render.outputs.evidence_tree }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -99,6 +101,7 @@ jobs:
             echo "digest_tree=$(git rev-parse HEAD:digests)"
             echo "scripts_tree=$(git rev-parse HEAD:scripts)"
             echo "config_tree=$(git rev-parse HEAD:config)"
+            echo "sources_tree=$(git rev-parse HEAD:sources)"
             echo "evidence_tree=$(git rev-parse HEAD:evidence)"
           } >> "$GITHUB_OUTPUT"
       - name: Upload the verified static reading site
@@ -128,13 +131,14 @@ jobs:
           DIGEST_TREE: ${{ needs.build.outputs.digest_tree }}
           SCRIPTS_TREE: ${{ needs.build.outputs.scripts_tree }}
           CONFIG_TREE: ${{ needs.build.outputs.config_tree }}
+          SOURCES_TREE: ${{ needs.build.outputs.sources_tree }}
           EVIDENCE_TREE: ${{ needs.build.outputs.evidence_tree }}
         run: |
           main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [[ "$main" != "$BUILT" ]]; then
             tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$main")
-            if ! jq -e --arg d "$DIGEST_TREE" --arg e "$EVIDENCE_TREE" --arg s "$SCRIPTS_TREE" --arg c "$CONFIG_TREE" \
-              '[.tree[] | {key: .path, value: .sha}] | from_entries | .digests == $d and .evidence == $e and .scripts == $s and .config == $c' \
+            if ! jq -e --arg d "$DIGEST_TREE" --arg e "$EVIDENCE_TREE" --arg s "$SCRIPTS_TREE" --arg c "$CONFIG_TREE" --arg cards "$SOURCES_TREE" \
+              '[.tree[] | {key: .path, value: .sha}] | from_entries | .digests == $d and .evidence == $e and .scripts == $s and .config == $c and .sources == $cards' \
               <<< "$tree" >/dev/null; then
               echo "Newer render inputs are on main. The newer run will publish them." >> "$GITHUB_STEP_SUMMARY"
               exit 0

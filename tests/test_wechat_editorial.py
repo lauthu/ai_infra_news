@@ -1,5 +1,6 @@
 from email.message import Message
 from io import BytesIO
+import json
 import unittest
 from unittest.mock import Mock, patch
 from urllib.request import Request
@@ -64,6 +65,42 @@ class WeChatEditorialTests(unittest.TestCase):
         self.assertEqual(coverage, "Attributed WeChat feed excerpt")
         self.assertEqual(draft["mode"], "local model")
         self.assertEqual(draft["summary"], translated["summary"])
+
+    def test_translation_grammar_and_language_specific_retry(self):
+        excerpt = "在 RTP-LLM 上，团队使用算力型芯片完成预填充，用 PPU 执行解码，通过 eRDMA 传输缓存。"
+        translated = {"headline": "Splitting prefill and decoding", "summary": "RTP-LLM runs decoding on the PPU.",
+                      "why": "How does transferring the cache affect the schedule?", "evidence": 1}
+        drafts = [dict(translated, headline="混合推理"), translated]
+        payloads = []
+
+        def reply(request, timeout):
+            payloads.append(json.loads(request.data))
+            message = {"content": json.dumps(drafts[len(payloads) - 1])}
+            return BytesIO(json.dumps({"choices": [{"message": message}]}).encode())
+
+        with patch.object(editorial, "build_opener", return_value=Mock(open=reply)):
+            result = editorial.infer(ITEM, excerpt, "http://127.0.0.1:8080/v1/chat/completions")
+        self.assertEqual(result["summary"], translated["summary"])
+        self.assertEqual(len(payloads), 2)
+        schema = payloads[0]["response_format"]["json_schema"]["schema"]["properties"]
+        for field in ("summary", "headline", "why"):
+            self.assertRegex("English text.", schema[field]["pattern"])
+            self.assertNotRegex("Chinese words 混在这里", schema[field]["pattern"])
+        self.assertEqual(schema["evidence"]["enum"], [1])
+        self.assertIn("Translate every Chinese word", payloads[1]["messages"][0]["content"])
+        self.assertIn(excerpt, payloads[0]["messages"][1]["content"])
+
+    def test_translation_checks_the_actual_selected_passage(self):
+        parts = ["将训练拆分为并发运行的流水线阶段。", "RTP-LLM 使用 PPU 完成解码。"]
+        draft = {"headline": "Decoding on a separate accelerator", "summary": "RTP-LLM uses a PPU to decode.",
+                 "why": "How does moving decoding change the schedule?", "evidence": 2}
+        with self.assertRaisesRegex(ValueError, "identifier from the selected passage"):
+            editorial.validate(dict(draft, summary="The system is faster."), "", parts, translation=True)
+        with self.assertRaisesRegex(ValueError, "unsupported number"):
+            editorial.validate(dict(draft, summary="RTP-LLM uses 48 chips."), "48 chips", parts, translation=True)
+        for headline in ["1234", "→", "推理", "https://example.com"]:
+            with self.subTest(headline=headline), self.assertRaisesRegex(ValueError, "plain English"):
+                editorial.validate(dict(draft, headline=headline), "", parts, translation=True)
 
 
 if __name__ == "__main__":

@@ -26,12 +26,17 @@ else:
 DAY_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.md")
 REVIEW_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.retrospective\.md")
 FIRST_FILE = "2026-12-11.first.md"
-CARD = r"\[Source note\]\(\.\./sources/\d{4}-\d{2}/[A-Za-z0-9_-]+\.md\)"
+CARD = r"\[Source note\]\(\.\./(?P<card>sources/\d{4}-\d{2}/[A-Za-z0-9_-]+\.md)\)"
+CARD_NAME = re.compile(r"sources/(?P<month>[0-9]{4}-[0-9]{2})/(?P<day>(?P=month)-[0-9]{2})-"
+                       r"(?P<id>[a-f0-9]{24})-[a-f0-9]{8}\.md")
+SOURCE_REPOSITORY = "https://github.com/lauthu/ai_infra_news/blob/main/"
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
         r"FlashInfer releases|Reading inbox|WeChat); (?:verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
         r"publisher page description|feed excerpt|title and link only); (?:local model|source excerpt|metadata)\.\*")
-TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + r" · \[Original source\]\((https://[^\s()<>]+)\)")
-FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]\((https://[^\s()<>]+)\)")
+ORIGINAL_LINK = r" · \[Original source\]\((?P<original>https://[^\s()<>]+)\)"
+TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + ORIGINAL_LINK)
+FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]"
+                           r"\((?P<original>https://[^\s()<>]+)\)")
 END = {"related reading", "further reading", "coverage", "collection coverage", "reader notes",
        "personal notes", "my notes", "private notes", "internal notes", "notes", "comments", "annotations"}
 RELEASES = {"sgl-project/sglang": "SGLang", "vllm-project/vllm": "vLLM", "flashinfer-ai/flashinfer": "FlashInfer"}
@@ -52,6 +57,7 @@ class Item:
     publisher: str
     url: str
     published_date: str = ""
+    card: str = ""
 
 
 @dataclass(frozen=True)
@@ -169,11 +175,11 @@ def parse_edition(text, day, first=False, report=None):
         match = (FIRST_TRAILER if first else TRAILER).fullmatch(body[-1])
         if not match:
             continue
-        source = original(match[2])
+        source = original(match["original"])
         body = body[:-1] + [match[1]]
         content = [plain(field) for field in [title] + body]
         if source and all(content):
-            items.append(Item(content[0], tuple(content[1:]), *source, published))
+            items.append(Item(content[0], tuple(content[1:]), *source, published, match["card"]))
     omitted = len(sections) - len(items)
     if omitted and report:
         report(f"{day}: omitted {omitted} unrecognized or unsafe item section(s)")
@@ -205,7 +211,7 @@ def parse_retrospective(text, day):
             highlights.append((plain(mark[1]), mark[2]))
             continue
         raise ValueError("Unknown public retrospective preamble")
-    trailer = re.compile(r"(.+?) " + CARD + r" · \[Original source\]\((https://[^\s()<>]+)\)")
+    trailer = re.compile(r"(.+?) " + CARD + ORIGINAL_LINK)
     for section in sections[1:]:
         title, *body = section.strip().split("\n\n")
         anchor = None
@@ -217,13 +223,13 @@ def parse_retrospective(text, day):
             raise ValueError(f"Missing publication date or paragraphs in {title}")
         published = date.fromisoformat(body[0][10:])
         tail = trailer.fullmatch(body[2])
-        source = original(tail[2]) if tail else None
+        source = original(tail["original"]) if tail else None
         if not (source and start <= published <= day) or (anchor and anchor[1] != evidence_id(source[1])):
             raise ValueError(f"Invalid public source or date for {title}")
         fields = [plain(t) for t in (title, body[1], tail[1])]
         if not all(fields):
             raise ValueError(f"Invalid public retrospective prose for {title}")
-        items.append(Item(fields[0], tuple(fields[1:]), *source, published.isoformat()))
+        items.append(Item(fields[0], tuple(fields[1:]), *source, published.isoformat(), tail["card"]))
     ids = {evidence_id(item.url) for item in items}
     if not items or not scope or any(key not in ids for _, key in highlights):
         raise ValueError("Retrospective needs entries, coverage and valid highlight targets")
@@ -367,6 +373,24 @@ def related_citation(citation, source):
     return False
 
 
+def source_card_url(root, relative, key):
+    """Link only ID-bound, conventionally named public cards. Never read their contents."""
+    name = CARD_NAME.fullmatch(relative)
+    if not name or name["id"] != key:
+        return None
+    try:
+        date.fromisoformat(name["day"])
+        card = root / relative
+        if card.parent.parent.is_symlink() or card.parent.is_symlink():
+            return None
+        info = card.lstat()
+    except (ValueError, OSError):
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        return None
+    return SOURCE_REPOSITORY + relative
+
+
 def make_records(root, editions, accounts=()):
     """Each appearance has its own record so revisions retain their evidence and reading context."""
     records, appearances = [], {}
@@ -398,6 +422,9 @@ def make_records(root, editions, accounts=()):
             }
             if item.publisher == "WeChat":
                 record["source_type"] = "wechat"
+                card_url = source_card_url(root, item.card, key)
+                if card_url:
+                    record["source_card_url"] = card_url
                 account = by_biz.get(wechat.article_biz(item.url))
                 if account:
                     record.update(source_id=account["id"], publisher=account["name"], account_name=account["account"])
@@ -625,7 +652,8 @@ def info_page(index):
             for query in review["arxiv_queries"]:
                 content.append(f'<p>{esc(query["label"])}</p><pre><code>{esc(query["query"])}</code></pre>')
     content.append('</section><section id="wechat"><h2>WeChat articles</h2>'
-                   '<p>Selected articles, newest first within each account. Dates are publication dates in Shanghai.</p>')
+                   '<p>Selected articles, newest first within each account. Dates are publication dates in Shanghai. '
+                   'Source cards provide English notes and links to publicly readable copies when available.</p>')
     articles = [r for r in index["items"] if r.get("source_type") == "wechat"]
     accounts = list(settings["wechat_accounts"])
     if any(not r.get("source_id") for r in articles):
@@ -645,8 +673,9 @@ def info_page(index):
                 continue
             seen.add(r["id"])
             day = esc(r.get("published_date") or ("Edition " + r["date"]))
+            card = ' · ' + link("Source card", r["source_card_url"]) if r.get("source_card_url") else ""
             content.append(f'<li><time>{day}</time> · <a href="../{esc(r["permalink"])}">{esc(r["title"])}</a>'
-                           f' · {link("WeChat original", r["original_url"])}</li>')
+                           f' · {link("WeChat original", r["original_url"])}{card}</li>')
         content.append('</ul>')
     content.append('</section></main>')
     return document("Info", "../", "".join(content), edition_nav=False)

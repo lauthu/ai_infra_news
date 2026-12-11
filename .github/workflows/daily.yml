@@ -119,10 +119,22 @@ jobs:
             echo "::warning::Local model unavailable; the edition will use its disclosed fallback."
           fi
       - name: Write the English edition
+        id: edition
         if: steps.plan.outputs.mode == 'daily' && steps.plan.outputs.exists != 'true' && steps.select.outputs.count > 0
         env:
           DAY: ${{ steps.plan.outputs.day }}
-        run: python3 scripts/edition.py --date "$DAY"
+        run: |
+          python3 scripts/edition.py --date "$DAY" > "$RUNNER_TEMP/editorial-result.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          result = json.loads((Path(os.environ['RUNNER_TEMP']) / 'editorial-result.json').read_text())
+          print(result)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('status=' + result['status'], file=out)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              print(f"WeChat articles deferred for evidence or English translation: {result['deferred_wechat']}.", file=out)
+          PY
       - name: Re-edit the published shortlist for review
         if: steps.plan.outputs.mode == 'published'
         env:
@@ -166,11 +178,14 @@ jobs:
           DAY: ${{ steps.plan.outputs.day }}
           EXISTING: ${{ steps.plan.outputs.exists }}
           COUNT: ${{ steps.select.outputs.count }}
+          STATUS: ${{ steps.edition.outputs.status }}
         run: |
           python3 scripts/check.py
           if [[ "$EXISTING" == true ]]; then
             echo "deliver=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$COUNT" == 0 ]]; then
+          elif [[ "$STATUS" == deferred ]]; then
+            echo "All selected articles were deferred. The archive stays open for a retry." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$COUNT" == 0 || "$STATUS" == no_candidates ]]; then
             echo "No relevant updates for $DAY." >> "$GITHUB_STEP_SUMMARY"
           else
             test -s "digests/$DAY.md"
