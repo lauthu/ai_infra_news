@@ -1,4 +1,4 @@
-"""Validate the editorial changes and deliver a commit-pinned edition as a private issue."""
+"""Validate the editorial changes and deliver a commit-pinned edition as a repository issue."""
 
 import argparse
 from datetime import date
@@ -111,8 +111,8 @@ def deliver(repo, day, commit):
         raise ValueError("A full published Git commit is required")
     base = f"repos/{repo}"
     info = api(base)
-    if not info["private"] or info["owner"]["type"] != "User":
-        raise ValueError("Delivery requires a private personal repository")
+    if info["full_name"].casefold() != repo.casefold() or info["owner"]["type"] != "User":
+        raise ValueError("Delivery requires the specified personal repository")
     owner = info["owner"]["login"]
     # Read the published content before checking or creating a notification.
     digest = api(f"{base}/contents/digests/{day}.md?ref={commit}", raw=True)
@@ -168,7 +168,7 @@ def main():
         print(url)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-                print(f"Delivered the {args.date} edition in [this private issue]({url}).", file=out)
+                print(f"Delivered the {args.date} edition in [this issue]({url}).", file=out)
 
 
 if __name__ == "__main__":

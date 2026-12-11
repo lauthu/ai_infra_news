@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   edit:
-    if: github.ref == 'refs/heads/main' && github.repository == 'lauthu/news'
+    if: github.ref == 'refs/heads/main' && github.repository == 'lauthu/ai_infra_news'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     permissions:
@@ -171,13 +171,13 @@ jobs:
         with:
           name: ${{ needs.edit.outputs.artifact }}
           path: ${{ runner.temp }}/packet
-      - name: Publish to the private archive
+      - name: Publish to the archive
         id: push
         env:
           DAY: ${{ needs.edit.outputs.day }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" == true ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.full_name == "lauthu/ai_infra_news" and .private == false')" == true ]]
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           for attempt in 1 2 3; do
@@ -217,3 +217,13 @@ jobs:
           DAY: ${{ needs.edit.outputs.day }}
           COMMIT: ${{ needs.publish.outputs.commit }}
         run: python3 scripts/notify.py issue --date "$DAY" --repo "$GITHUB_REPOSITORY" --commit "$COMMIT"
+
+  public_pages:
+    needs: publish
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      source_sha: ${{ needs.publish.outputs.commit }}

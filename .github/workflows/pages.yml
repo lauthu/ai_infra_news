@@ -1,0 +1,135 @@
+name: Publish public reading site
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Archived commit on main
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Optional full SHA already on main. Rendering includes newer editions on main.
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'digests/*.md'
+      - 'scripts/build_pages.py'
+      - '.github/workflows/pages.yml'
+
+permissions: {}
+# All three entry points share a lock. GitHub may reorder pending runs, so each
+# starts from the latest main and verifies the render inputs before deployment.
+concurrency:
+  group: news-public-reading-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'lauthu/ai_infra_news' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.render.outputs.artifact }}
+      commit: ${{ steps.render.outputs.commit }}
+      digest_tree: ${{ steps.render.outputs.digest_tree }}
+      renderer_blob: ${{ steps.render.outputs.renderer_blob }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Render the public editions from current main
+        id: render
+        env:
+          REQUESTED: ${{ inputs.source_sha }}
+        run: |
+          if [[ -n "$REQUESTED" ]]; then
+            [[ "$REQUESTED" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$REQUESTED" HEAD
+          fi
+          site="$RUNNER_TEMP/public-site"
+          mkdir "$site"
+          python3 scripts/build_pages.py --output "$site"
+          python3 - "$site" <<'PY'
+          from datetime import date
+          from pathlib import Path
+          import re, sys
+
+          site = Path(sys.argv[1])
+          expected = {'index.html', 'styles.css'}
+          for note in Path('digests').glob('*.md'):
+              if re.fullmatch(r'\d{4}-\d{2}-\d{2}', note.stem):
+                  expected.add(f'{date.fromisoformat(note.stem)}/index.html')
+          if Path('digests/2026-12-11.first.md').is_file():
+              expected.add('2026-12-11-first/index.html')
+          directories = {str(Path(name).parent) for name in expected} - {'.'}
+          actual = set()
+          for path in site.rglob('*'):
+              name = path.relative_to(site).as_posix()
+              if path.is_symlink():
+                  raise SystemExit('Refusing symlinks in the public artifact.')
+              if path.is_dir() and name in directories:
+                  continue
+              if name not in expected or not path.is_file() or path.stat().st_nlink != 1:
+                  raise SystemExit('Unexpected path in the public artifact.')
+              if path.stat().st_size == 0:
+                  raise SystemExit('Unexpected empty public file.')
+              actual.add(name)
+          if not {'index.html', 'styles.css'} <= actual or not any('/' in name for name in actual):
+              raise SystemExit('Incomplete public artifact.')
+          PY
+          {
+            echo "artifact=public-html-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "digest_tree=$(git rev-parse HEAD:digests)"
+            echo "renderer_blob=$(git rev-parse HEAD:scripts/build_pages.py)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload only verified HTML and CSS
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          name: ${{ steps.render.outputs.artifact }}
+          path: ${{ runner.temp }}/public-site/
+          retention-days: 3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Check whether main still has these public inputs
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ needs.build.outputs.commit }}
+          DIGEST_TREE: ${{ needs.build.outputs.digest_tree }}
+          RENDERER_BLOB: ${{ needs.build.outputs.renderer_blob }}
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main" != "$BUILT" ]]; then
+            tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$main" --jq '.tree[] | select(.path=="digests") | .sha')
+            renderer=$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/build_pages.py?ref=$main" --jq .sha)
+            if [[ "$tree" != "$DIGEST_TREE" || "$renderer" != "$RENDERER_BLOB" ]]; then
+              echo "Newer render inputs are on main. The newer run will publish them." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Deploy the static reading site
+        id: deployment
+        if: steps.fresh.outputs.publish == 'true'
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

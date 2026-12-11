@@ -11,7 +11,7 @@ import notify
 DAY = date(2026, 12, 11)
 SHA = "a" * 40
 REPO = "reader/news"
-INFO = {"private": True, "owner": {"type": "User", "login": "reader"}}
+INFO = {"private": False, "full_name": REPO, "owner": {"type": "User", "login": "reader"}}
 DIGEST = """---
 date: 2026-12-11
 ---
@@ -53,7 +53,7 @@ class NotificationTests(unittest.TestCase):
         self.assertNotIn("date: 2026", created["body"])
         self.assertEqual(len(calls), 5)
 
-    def test_closed_issue_is_reused_and_public_repo_is_rejected(self):
+    def test_closed_issue_is_reused_and_wrong_repo_is_rejected(self):
         old_commit = "b" * 40
         _, old = notify.issue_details(REPO, "reader", DAY, old_commit, DIGEST)
         previous = {"user": {"login": notify.BOT}, "body": old["body"], "number": 4,
@@ -71,7 +71,7 @@ class NotificationTests(unittest.TestCase):
                     self.assertFalse(any("data" in call.kwargs for call in api.call_args_list))
                     if legacy:
                         self.assertEqual(api.call_args.args[0], f"repos/{REPO}/contents/digests/{DAY}.md?ref={old_commit}")
-        with patch.object(notify, "api", return_value={**INFO, "private": False}) as api:
+        with patch.object(notify, "api", return_value={**INFO, "full_name": "another/repo"}) as api:
             with self.assertRaises(ValueError):
                 notify.deliver(REPO, DAY, SHA)
             self.assertEqual(api.call_count, 1)

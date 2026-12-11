@@ -115,7 +115,7 @@ def passage(item):
     source, url = item["source"], item["url"]
     if approved(source, url):
         try:
-            request = Request(url, headers={"User-Agent": "news/1.0 (private AI infrastructure reading digest)",
+            request = Request(url, headers={"User-Agent": "ai_infra_news/1.0 (AI infrastructure reading digest)",
                                             "Accept": "text/html"})
             with build_opener(SourceRedirect(source)).open(request, timeout=8) as response:
                 if response.headers.get_content_type() == "text/html":
