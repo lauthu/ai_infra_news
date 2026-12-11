@@ -1,0 +1,14 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649810162&idx=1&sn=882d2ca1456890bf3ea4bb5b940a96f0",
+  "analysis": "The WeChat AI team describes how inference demand can trigger a training checkpoint and release resources. The article also distinguishes the internal GCore platform from its publicly available WeChat-YATT training project.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649810162&idx=1&sn=882d2ca1456890bf3ea4bb5b940a96f0",
+  "tags": [
+    "RL infrastructure",
+    "RDMA",
+    "Training orchestration",
+    "Resource scheduling"
+  ],
+  "metrics": [],
+  "figures": [],
+  "formulas": []
+}

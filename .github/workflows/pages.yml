@@ -17,6 +17,7 @@ on:
     paths:
       - 'digests/*.md'
       - 'scripts/**'
+      - 'config/**'
       - 'evidence/*.json'
       - '.github/workflows/pages.yml'
 
@@ -39,6 +40,7 @@ jobs:
       commit: ${{ steps.render.outputs.commit }}
       digest_tree: ${{ steps.render.outputs.digest_tree }}
       scripts_tree: ${{ steps.render.outputs.scripts_tree }}
+      config_tree: ${{ steps.render.outputs.config_tree }}
       evidence_tree: ${{ steps.render.outputs.evidence_tree }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -64,7 +66,7 @@ jobs:
           import re, sys
 
           site = Path(sys.argv[1])
-          assets = {'index.html', 'styles.css', 'index.json', 'search.js', 'search/index.html'}
+          assets = {'index.html', 'styles.css', 'index.json', 'info/index.html', 'search.js', 'search/index.html'}
           expected = set(assets)
           for note in Path('digests').glob('*.md'):
               if re.fullmatch(r'\d{4}-\d{2}-\d{2}', note.stem):
@@ -96,6 +98,7 @@ jobs:
             echo "commit=$(git rev-parse HEAD)"
             echo "digest_tree=$(git rev-parse HEAD:digests)"
             echo "scripts_tree=$(git rev-parse HEAD:scripts)"
+            echo "config_tree=$(git rev-parse HEAD:config)"
             echo "evidence_tree=$(git rev-parse HEAD:evidence)"
           } >> "$GITHUB_OUTPUT"
       - name: Upload the verified static reading site
@@ -124,13 +127,14 @@ jobs:
           BUILT: ${{ needs.build.outputs.commit }}
           DIGEST_TREE: ${{ needs.build.outputs.digest_tree }}
           SCRIPTS_TREE: ${{ needs.build.outputs.scripts_tree }}
+          CONFIG_TREE: ${{ needs.build.outputs.config_tree }}
           EVIDENCE_TREE: ${{ needs.build.outputs.evidence_tree }}
         run: |
           main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [[ "$main" != "$BUILT" ]]; then
             tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$main")
-            if ! jq -e --arg d "$DIGEST_TREE" --arg e "$EVIDENCE_TREE" --arg s "$SCRIPTS_TREE" \
-              '[.tree[] | {key: .path, value: .sha}] | from_entries | .digests == $d and .evidence == $e and .scripts == $s' \
+            if ! jq -e --arg d "$DIGEST_TREE" --arg e "$EVIDENCE_TREE" --arg s "$SCRIPTS_TREE" --arg c "$CONFIG_TREE" \
+              '[.tree[] | {key: .path, value: .sha}] | from_entries | .digests == $d and .evidence == $e and .scripts == $s and .config == $c' \
               <<< "$tree" >/dev/null; then
               echo "Newer render inputs are on main. The newer run will publish them." >> "$GITHUB_STEP_SUMMARY"
               exit 0

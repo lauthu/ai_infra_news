@@ -100,6 +100,27 @@ class EditionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires a separate"):
             edition.generate(self.root, DAY, published_preview=True)
 
+    def test_wechat_preview_requires_isolation_and_calls_the_normal_editor(self):
+        self.digest.write_text("# Published")
+        with self.assertRaisesRegex(ValueError, "requires a separate"):
+            edition.generate(self.root, DAY, wechat_preview=True)
+        item = dict(ITEM, source="wechat-tencent-tech", title="推理调度改进",
+                    url="https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=1&idx=1&sn=" + "a"*32)
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            with self.assertRaisesRegex(ValueError, "either"):
+                edition.generate(self.root, DAY, preview=output, published_preview=True, wechat_preview=True)
+            with patch.object(edition.brief, "select", return_value=dict(self.report, candidates=[item])) as select, \
+                 patch.object(edition, "show_feed_coverage", return_value=""), \
+                 patch.object(editorial, "edit", return_value=("Attributed WeChat feed excerpt", DRAFT)) as edit:
+                result = edition.generate(self.root, DAY, preview=output, wechat_preview=True)
+            select.assert_called_once_with(self.root, DAY, ignore_existing=True, wechat_preview=True)
+            edit.assert_called_once_with(item, None)
+            self.assertEqual(result["methods"], {"local model": 1})
+            self.assertIn(DRAFT["summary"], (output / result["digest"]).read_text())
+        self.assertEqual(self.digest.read_text(), "# Published")
+        self.assertFalse((self.root / "sources").exists())
+
     def test_untrusted_inputs_and_multilingual_fallback(self):
         with self.assertRaises(ValueError):
             edition.source_path(DAY, dict(ITEM, id="../../outside"))

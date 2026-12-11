@@ -1,0 +1,21 @@
+{
+  "analysis": "The authors tune pipeline settings separately under an equal GPU budget. The reported gain is the best measured 30B configuration. Their eight-stage 30B comparison also shows that finer partitions can expose waiting on recurrent dependencies and leave Loop-PP behind the unrolled baseline.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724314&idx=2&sn=dd6c3524f03723b5ce879079cbb5acfb",
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724314&idx=2&sn=dd6c3524f03723b5ce879079cbb5acfb",
+  "tags": [
+    "pipeline parallelism",
+    "training compiler",
+    "distributed training",
+    "MoE"
+  ],
+  "metrics": [
+    {
+      "label": "Best observed training throughput gain",
+      "value": 12.7,
+      "unit": "%",
+      "baseline": "Best measured configuration of the compute-matched Unrolled baseline",
+      "conditions": "30B-A3B MoE, same 32-GPU budget and global batch size 512. Each implementation could tune pipeline and microbatch settings. The paper does not name the accelerator model.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724314&idx=2&sn=dd6c3524f03723b5ce879079cbb5acfb"
+    }
+  ]
+}

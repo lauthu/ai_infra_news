@@ -1,0 +1,24 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649808258&idx=1&sn=4954a3eef1bc7617fc57abd0fafbd0c3",
+  "analysis": "The measured endpoint was an accessible mount of one workspace. The separate 4000-agent requirement described in the case study was a deployment goal and was not the scale of this timing test.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649808258&idx=1&sn=4954a3eef1bc7617fc57abd0fafbd0c3",
+  "tags": [
+    "Agent sandboxes",
+    "Snapshots",
+    "On-demand storage",
+    "Cold start"
+  ],
+  "metrics": [
+    {
+      "label": "Time to mount and access an existing workspace",
+      "value": 320,
+      "unit": "ms",
+      "baseline": "The same recovery across regions was reported at 2049 ms",
+      "conditions": "One 50 GB workspace, same-region destination node. This covers mount and access to existing files. Application startup and full workspace materialization were outside the timing.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649808258&idx=1&sn=4954a3eef1bc7617fc57abd0fafbd0c3",
+      "baseline_value": 2049
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

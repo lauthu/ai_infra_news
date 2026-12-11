@@ -1,0 +1,14 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649808258&idx=2&sn=5ac2a5154f7b50cbda4ca96997130515",
+  "analysis": "The evaluation framework exposes packing, fragmentation and scheduling latency. Filesystem-only snapshots also let new sandboxes reuse a prepared environment without retaining the guest's memory image.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649808258&idx=2&sn=5ac2a5154f7b50cbda4ca96997130515",
+  "tags": [
+    "Agent sandboxes",
+    "Placement",
+    "JuiceFS",
+    "Observability"
+  ],
+  "metrics": [],
+  "figures": [],
+  "formulas": []
+}

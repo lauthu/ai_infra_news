@@ -33,7 +33,8 @@ def search(items, query, limit):
             connection.execute(
                 "INSERT INTO docs(rowid, title, tags, prose, evidence) VALUES(?, ?, ?, ?, ?)",
                 (i, item["title"], " ".join(item["tags"]),
-                 " ".join(item.get(k) or "" for k in ("publisher", "summary", "analysis", "editorial_context",
+                 " ".join(item.get(k) or "" for k in ("publisher", "account_name", "source_id", "source_type",
+                                                       "summary", "analysis", "editorial_context",
                                                        "published_date", "edition")),
                  " ".join(evidence)),
             )

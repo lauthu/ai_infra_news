@@ -7,9 +7,15 @@ import re
 import sys
 import time
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+if __package__:
+    from . import wechat
+else:
+    import wechat
 
 
 HOSTS = {
@@ -20,6 +26,12 @@ HOSTS = {
 }
 RELEASES = {"sglang-releases": "sgl-project/sglang", "vllm-releases": "vllm-project/vllm",
             "flashinfer-releases": "flashinfer-ai/flashinfer"}
+WECHAT_ACCOUNTS = {feed["id"]: feed for feed in
+                   json.loads((Path(__file__).resolve().parents[1] / "config/feeds.json").read_text(encoding="utf-8"))
+                   if feed.get("type") == "wechat"}
+WECHAT_GATE = re.compile(r"环境异常.{0,60}验证|访问过于频繁|当前访问频繁|完成验证后.{0,12}继续访问|"
+                         r"此内容因违规无法查看|此内容已被发布者删除|该内容已被发布者删除|"
+                         r"verify (?:that )?you are human|unusual (?:traffic|activity).{0,60}verif", re.I)
 CJK = re.compile(r"[\u3400-\u9fff]")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
         "source", "track", "wbr"}
@@ -46,6 +58,9 @@ def public_url(raw):
 
 
 def approved(source, url):
+    if source.startswith("wechat-"):
+        account = WECHAT_ACCOUNTS.get(source)
+        return bool(account and wechat.article_biz(url) == account["biz"])
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port not in (443, None):
         return False
@@ -61,6 +76,8 @@ class SourceRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not approved(self.source, newurl):
             raise ValueError("redirect left the source allowlist")
+        if self.source in WECHAT_ACCOUNTS and wechat.canonical_article(newurl) != wechat.canonical_article(req.full_url):
+            raise ValueError("redirect left the original WeChat article")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -111,26 +128,83 @@ class EvidenceHTML(HTMLParser):
                 break
 
 
+class WeChatHTML(HTMLParser):
+    """Separate the account byline and the article body from WeChat's page chrome."""
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.nickname = []
+        self.body = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in VOID:
+            return
+        attrs = dict(attrs)
+        classes = (attrs.get("class") or "").split()
+        target = self.stack[-1][1] if self.stack else ""
+        if target == "skip" or tag in {"script", "style", "noscript", "template", "nav", "aside", "footer"}:
+            target = "skip"
+        elif attrs.get("id") == "js_name" or "rich_media_meta_nickname" in classes:
+            target = "nickname"
+        elif attrs.get("id") == "js_content" or "rich_media_content" in classes:
+            target = "body"
+        self.stack.append((tag, target))
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                if self.stack[index][1] == "body" and tag in {"p", "section", "div", "li", "h2", "h3"}:
+                    self.body.append(" ")
+                del self.stack[index:]
+                break
+
+    def handle_data(self, text):
+        target = self.stack[-1][1] if self.stack else ""
+        if target == "nickname":
+            self.nickname.append(text)
+        elif target == "body":
+            self.body.append(text)
+
+    def article(self, account):
+        body = clean("".join(self.body))
+        if clean("".join(self.nickname)) == account and len(body) >= 30 and not WECHAT_GATE.search(body[:300]):
+            return body[:2200]
+        return ""
+
+
 def passage(item):
     source, url = item["source"], item["url"]
+    wechat_feed = WECHAT_ACCOUNTS.get(source)
+    if source.startswith("wechat-") and not approved(source, url):
+        return "Title and link only", ""
     if approved(source, url):
         try:
             request = Request(url, headers={"User-Agent": "ai_infra_news/1.0 (AI infrastructure reading digest)",
                                             "Accept": "text/html"})
             with build_opener(SourceRedirect(source)).open(request, timeout=8) as response:
                 if response.headers.get_content_type() == "text/html":
-                    reader = EvidenceHTML()
                     data = response.read(1024 * 1024)
+                    reader = WeChatHTML() if wechat_feed else EvidenceHTML()
                     reader.feed(data.decode(response.headers.get_content_charset() or "utf-8", errors="replace"))
-                    if reader.abstract:
+                    if wechat_feed:
+                        body = reader.article(wechat_feed["account"])
+                        if body:
+                            return "Verified WeChat article text", body
+                    elif reader.abstract:
                         return "Publisher abstract", reader.abstract[:2200]
-                    if reader.paragraphs:
+                    elif reader.paragraphs:
                         return "Selected paragraphs from the original", " ".join(reader.paragraphs)[:2200]
-                    if len(reader.description) >= 35:
+                    elif len(reader.description) >= 35:
                         return "Publisher page description", reader.description[:1200]
         except (OSError, ValueError, URLError, LookupError, http.client.HTTPException):
             pass
-    return ("Feed excerpt", clean(item["summary"])[:1500]) if item["summary"] else ("Title and link only", "")
+    excerpt = clean(item["summary"])[:1500]
+    if wechat_feed:
+        if len(excerpt) < 12 or excerpt == clean(item["title"]) or WECHAT_GATE.search(excerpt):
+            return "Title and link only", ""
+        return "Attributed WeChat feed excerpt", excerpt
+    return ("Feed excerpt", excerpt) if excerpt else ("Title and link only", "")
 
 
 def model_url(url):

@@ -16,8 +16,10 @@ from typing import Optional
 from urllib.parse import quote, unquote, urlsplit
 
 if __package__:
+    from . import wechat
     from .technical_evidence import evidence_id, load_evidence
 else:
+    import wechat
     from technical_evidence import evidence_id, load_evidence
 
 
@@ -26,7 +28,7 @@ REVIEW_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.retrospective\.md")
 FIRST_FILE = "2026-12-11.first.md"
 CARD = r"\[Source note\]\(\.\./sources/\d{4}-\d{2}/[A-Za-z0-9_-]+\.md\)"
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
-        r"FlashInfer releases|Reading inbox); (?:publisher abstract|selected paragraphs from the original|"
+        r"FlashInfer releases|Reading inbox|WeChat); (?:verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
         r"publisher page description|feed excerpt|title and link only); (?:local model|source excerpt|metadata)\.\*")
 TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + r" · \[Original source\]\((https://[^\s()<>]+)\)")
 FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]\((https://[^\s()<>]+)\)")
@@ -60,6 +62,7 @@ class Edition:
     window_start: Optional[date] = None
     scope: tuple = ()
     highlights: tuple = ()
+    arxiv_queries: tuple = ()
 
     @property
     def slug(self):
@@ -93,6 +96,11 @@ def plain(raw):
 
 
 def original(raw):
+    if raw.startswith("https://mp.weixin.qq.com/"):
+        cleaned = wechat.canonical_article(raw)
+        if cleaned and (wechat.article_biz(cleaned) or re.fullmatch(r"/s/[A-Za-z0-9_-]{16,64}", urlsplit(cleaned).path)):
+            return "WeChat", cleaned
+        return None
     if not raw.isascii() or not re.fullmatch(r"https://[A-Za-z0-9./_#~-]+", raw):
         return None
     try:
@@ -120,8 +128,6 @@ def original(raw):
         for repo, name in RELEASES.items():
             if re.fullmatch("/" + re.escape(repo) + r"/releases/tag/[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", path):
                 return name + " releases", raw
-    if host == "mp.weixin.qq.com" and re.fullmatch(r"/s/[A-Za-z0-9_-]{16,64}", path):
-        return "WeChat", raw
     return None
 
 
@@ -149,6 +155,15 @@ def parse_edition(text, day, first=False, report=None):
     items = []
     for title, body in sections:
         body = "\n".join(body).strip().split("\n\n")
+        published = ""
+        if not first and len(body) == 3 and re.fullmatch(r"Published \d{4}-\d{2}-\d{2}", body[0]):
+            try:
+                day_of_source = date.fromisoformat(body.pop(0)[10:])
+            except ValueError:
+                continue
+            if day_of_source > day:
+                continue
+            published = day_of_source.isoformat()
         if len(body) != (1 if first else 2) or any("\n" in block for block in body):
             continue
         match = (FIRST_TRAILER if first else TRAILER).fullmatch(body[-1])
@@ -158,7 +173,7 @@ def parse_edition(text, day, first=False, report=None):
         body = body[:-1] + [match[1]]
         content = [plain(field) for field in [title] + body]
         if source and all(content):
-            items.append(Item(content[0], tuple(content[1:]), *source))
+            items.append(Item(content[0], tuple(content[1:]), *source, published))
     omitted = len(sections) - len(items)
     if omitted and report:
         report(f"{day}: omitted {omitted} unrecognized or unsafe item section(s)")
@@ -174,13 +189,17 @@ def parse_retrospective(text, day):
     if not header or header[2] != day.isoformat():
         raise ValueError("Retrospective title must match its edition date")
     start = date.fromisoformat(header[1])
-    scope, highlights, items = [], [], []
+    scope, highlights, items, queries = [], [], [], []
     for line in filter(None, preamble[1:]):
         if line.startswith("**Scope** — "):
             note = plain(line[len("**Scope** — "):])
             if note:
                 scope.append(note)
                 continue
+        query = re.fullmatch(r"\*\*arXiv query\*\* — ([A-Za-z ]{1,70}) · `([A-Za-z0-9 .:\"()\[\]-]{1,500})`", line)
+        if query:
+            queries.append((query[1], query[2]))
+            continue
         mark = re.fullmatch(r"- \[(.+?)\]\(#item-([0-9a-f]{24})\)", line)
         if mark and plain(mark[1]):
             highlights.append((plain(mark[1]), mark[2]))
@@ -208,7 +227,7 @@ def parse_retrospective(text, day):
     ids = {evidence_id(item.url) for item in items}
     if not items or not scope or any(key not in ids for _, key in highlights):
         raise ValueError("Retrospective needs entries, coverage and valid highlight targets")
-    return Edition(day, False, tuple(items), start, tuple(scope), tuple(highlights))
+    return Edition(day, False, tuple(items), start, tuple(scope), tuple(highlights), tuple(queries))
 
 
 def read_editions(root, report=None):
@@ -286,6 +305,8 @@ meter::-moz-meter-bar{background:#7790a6}.reported::-moz-meter-bar{background:#2
 input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;border-radius:.2rem;max-width:32rem;width:100%}
 .search{max-width:56rem;margin-block:2rem}.search label{display:block;font-weight:600;margin-bottom:.3rem}
 .results li{border-top:1px solid var(--rule);padding:.9rem 0}.results h2{font-size:1.05rem;margin-bottom:.25rem}
+.info section{border-top:1px solid var(--rule);margin-top:1.5rem;padding-top:1.25rem;scroll-margin-top:1rem}
+.info li{margin:.3rem 0}.info time{font-variant-numeric:tabular-nums;color:var(--muted)}
 .count{margin:.5rem 0 1.15rem}[hidden]{display:none!important}
 @media(max-width:48rem){.wrap{width:calc(100% - 2rem)}.doc{display:flex;flex-direction:column-reverse;gap:1rem;margin-block:1.25rem}.side{border:0;border-top:1px solid var(--rule);padding:1rem 0}.mast .wrap{gap:.5rem}.mobile-nav{display:inline}.search{margin-block:1.25rem}}
 @media(max-width:32rem){.metric-table thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
@@ -326,6 +347,8 @@ TAG_PATTERNS = {
 
 def related_citation(citation, source):
     """Evidence may link into the cited work or its public release repository."""
+    if wechat.canonical_article(source):
+        return citation == wechat.canonical_article(source)
     base, _, anchor = citation.partition("#")
     if anchor and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}", anchor):
         return False
@@ -344,9 +367,10 @@ def related_citation(citation, source):
     return False
 
 
-def make_records(root, editions):
+def make_records(root, editions, accounts=()):
     """Each appearance has its own record so revisions retain their evidence and reading context."""
     records, appearances = [], {}
+    by_biz = {a["biz"]: a for a in accounts}
     for edition in editions:
         seen = set()
         for item in edition.items:
@@ -372,6 +396,11 @@ def make_records(root, editions):
                 "metrics": evidence.get("metrics", []), "figures": evidence.get("figures", []),
                 "result_tables": evidence.get("result_tables", []),
             }
+            if item.publisher == "WeChat":
+                record["source_type"] = "wechat"
+                account = by_biz.get(wechat.article_biz(item.url))
+                if account:
+                    record.update(source_id=account["id"], publisher=account["name"], account_name=account["account"])
             if item.published_date:
                 record["published_date"] = item.published_date
             if context and context != record["analysis"]:
@@ -385,15 +414,40 @@ def make_records(root, editions):
     return records
 
 
+def source_settings(root):
+    """Project the public parts of the checkout's subscription and topic settings."""
+    def load(name, default):
+        path = root / "config" / name
+        if path.is_symlink() or path.parent.is_symlink():
+            raise ValueError("Source settings must be regular files")
+        if not path.exists():  # Standalone previews can contain only digest Markdown.
+            return default
+        if not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > 256_000:
+            raise ValueError("Invalid source settings file")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    feeds = load("feeds.json", [])
+    settings = load("interests.json", {})
+    accounts = [{k: f[k] for k in ("id", "name", "account", "biz")} for f in feeds if f.get("type") == "wechat"]
+    arxiv = next((f["url"] for f in feeds if f["id"] == "arxiv"), "")
+    categories = [c for c in urlsplit(arxiv).path.rsplit("/", 1)[-1].split("+")
+                  if re.fullmatch(r"[a-z-]+(?:\.[A-Za-z-]+)?", c)]
+    return {"arxiv_categories": categories, "lookback_days": settings.get("lookback_days"),
+            "topics": settings.get("topics", {}), "wechat_accounts": accounts}
+
+
 def public_index(root, *, editions=None):
     """Return the same safe, searchable public projection used by the static site."""
     root = root.resolve(strict=True)
     editions = read_editions(root) if editions is None else editions
     reviews = [{"edition": e.slug, "start_date": e.window_start.isoformat(), "end_date": e.day.isoformat(),
-                "scope": list(e.scope), "highlights": [{"text": text, "permalink": f"{e.slug}/#item-{key}"}
+                "scope": list(e.scope), "arxiv_queries": [{"label": label, "query": q} for label, q in e.arxiv_queries],
+                "highlights": [{"text": text, "permalink": f"{e.slug}/#item-{key}"}
                                                  for text, key in e.highlights]}
                for e in editions if e.window_start]
-    return {"schema_version": 1, "items": make_records(root, editions), "retrospectives": reviews}
+    settings = source_settings(root)
+    return {"schema_version": 1, "items": make_records(root, editions, settings["wechat_accounts"]),
+            "retrospectives": reviews, "sources": settings}
 
 
 def link(label, url):
@@ -466,9 +520,9 @@ def technical_html(record):
     return "".join(out)
 
 
-def document(title, prefix, content, searching=False):
+def document(title, prefix, content, searching=False, edition_nav=True):
     search_script = '<script defer src="../search.js"></script>' if searching else ""
-    jump = '' if searching else '<a class="mobile-nav" href="#edition-nav">Editions</a>'
+    jump = '' if searching or not edition_nav else '<a class="mobile-nav" href="#edition-nav">Editions</a>'
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
@@ -477,7 +531,7 @@ def document(title, prefix, content, searching=False):
 <link rel="alternate" type="application/json" title="Agent search index" href="{prefix}index.json">{search_script}</head>
 <body><a class="skip" href="#content">Skip to content</a><header class="mast"><div class="wrap">
 <a class="brand" href="{prefix}./">AI Infra News</a><nav aria-label="Site">{jump}<a href="{prefix}search/">Search</a>
-<a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
+<a href="{prefix}info/">Info</a> <a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
 '''
 
 
@@ -527,7 +581,9 @@ def search_page(records):
     for r in records:
         # The same public fields used by the JSON index are searchable, including mathematical notation.
         fields = [r[key] for key in ("id", "title", "summary", "analysis", "publisher", "date", "edition")]
-        fields += [r.get("published_date", ""), r.get("editorial_context", ""), r.get("metric_provenance", "")] + r["tags"]
+        fields.extend(r.get(k, "") for k in ("source_id", "account_name", "source_type", "published_date",
+                                             "editorial_context", "metric_provenance"))
+        fields.extend(r["tags"])
         for category in ("metrics", "formulas", "figures"):
             for entry in r[category]:
                 fields.extend(str(v) for k, v in entry.items() if k != "source_url")
@@ -545,6 +601,55 @@ def search_page(records):
                'autocomplete="off"><p class="count" id="matches" aria-live="polite">'
                f'{len(rows)} items</p><ul class="results">{"".join(rows)}</ul></main>')
     return document("Search", "../", content, searching=True)
+
+
+def info_page(index):
+    esc = html.escape
+    settings = index["sources"]
+    categories = ", ".join(f'<code>{esc(c)}</code>' for c in settings["arxiv_categories"])
+    content = ['<main id="content" class="wrap search info"><h1>Sources and selection</h1>',
+               '<p><a href="#arxiv">arXiv keywords</a> · <a href="#wechat">WeChat articles</a></p>',
+               '<section id="arxiv"><h2>arXiv subscriptions and keywords</h2>']
+    if categories:
+        content.append(f'<p>Daily arXiv RSS subscriptions: {categories}.</p>')
+    if settings["lookback_days"] is not None:
+        content.append(f'<p>The selector checks the past {int(settings["lookback_days"])} Shanghai calendar days. '
+                       'It ranks recent feed entries by topic matches in the title, description and source identifier. '
+                       'Title matches carry more weight.</p>')
+    for topic, terms in settings["topics"].items():
+        content.append(f'<h3>{esc(topic)}</h3><p>' + " · ".join(esc(term) for term in terms) + '</p>')
+    for review in index["retrospectives"]:
+        if review["arxiv_queries"]:
+            content.append(f'<h3>Historical queries · {esc(review["start_date"])} to {esc(review["end_date"])}</h3>')
+            content.append('<p>These arXiv API searches were used for this retrospective. The submission times are UTC.</p>')
+            for query in review["arxiv_queries"]:
+                content.append(f'<p>{esc(query["label"])}</p><pre><code>{esc(query["query"])}</code></pre>')
+    content.append('</section><section id="wechat"><h2>WeChat articles</h2>'
+                   '<p>Selected articles, newest first within each account. Dates are publication dates in Shanghai.</p>')
+    articles = [r for r in index["items"] if r.get("source_type") == "wechat"]
+    accounts = list(settings["wechat_accounts"])
+    if any(not r.get("source_id") for r in articles):
+        accounts.append({"id": None, "name": "Other WeChat articles", "account": ""})
+    for account in accounts:
+        title = " · ".join(esc(s) for s in dict.fromkeys((account["name"], account["account"])) if s)
+        content.append(f'<h3>{title}</h3>')
+        group = sorted((r for r in articles if r.get("source_id") == account["id"]),
+                       key=lambda r: (r.get("published_date", ""), r["date"]), reverse=True)
+        if not group:
+            content.append('<p>No archived articles yet.</p>')
+            continue
+        seen = set()
+        content.append('<ul>')
+        for r in group:
+            if r["id"] in seen:
+                continue
+            seen.add(r["id"])
+            day = esc(r.get("published_date") or ("Edition " + r["date"]))
+            content.append(f'<li><time>{day}</time> · <a href="../{esc(r["permalink"])}">{esc(r["title"])}</a>'
+                           f' · {link("WeChat original", r["original_url"])}</li>')
+        content.append('</ul>')
+    content.append('</section></main>')
+    return document("Info", "../", "".join(content), edition_nav=False)
 
 
 def inside(path, parent):
@@ -581,6 +686,7 @@ def build(root, output):
     for record in records:
         by_edition[record["edition"]].append(record)
     files = {
+        "info/index.html": info_page(index),
         "index.html": page(editions[0], editions, by_edition[editions[0].slug], True),
         "index.json": json.dumps(index, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
         "styles.css": CSS + "\n", "search.js": SEARCH_JS, "search/index.html": search_page(records),

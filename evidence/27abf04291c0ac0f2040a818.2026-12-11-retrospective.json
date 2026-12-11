@@ -1,0 +1,23 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649810004&idx=1&sn=b35ba02a3ba02c7204c12a483b58e9a8",
+  "analysis": "The article separates the latency of single requests from aggregate output throughput. The high-concurrency test compares DFly2 with MTP while holding draft length fixed.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649810004&idx=1&sn=b35ba02a3ba02c7204c12a483b58e9a8",
+  "tags": [
+    "Speculative decoding",
+    "Sparse attention",
+    "KV cache",
+    "Disaggregated serving"
+  ],
+  "metrics": [
+    {
+      "label": "Output throughput improvement over MTP",
+      "value": 26,
+      "unit": "%",
+      "baseline": "Single-layer MTP on the same Hy4 service",
+      "conditions": "32K input, 512 output tokens and concurrency 512. Both configurations draft four tokens per step. The article does not identify the accelerator for this comparison.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649810004&idx=1&sn=b35ba02a3ba02c7204c12a483b58e9a8"
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

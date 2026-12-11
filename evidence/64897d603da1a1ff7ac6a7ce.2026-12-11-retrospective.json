@@ -1,0 +1,24 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077091&idx=2&sn=c7e238b5f0cab22298d3d2f4f9196b44",
+  "analysis": "The nominal six-bit budget includes higher-precision exceptions and scale metadata. The per-request measurement isolates recurrent state from model weights and from conventional attention KV.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077091&idx=2&sn=c7e238b5f0cab22298d3d2f4f9196b44",
+  "tags": [
+    "Recurrent state",
+    "Quantization",
+    "SGLang",
+    "GPU memory"
+  ],
+  "metrics": [
+    {
+      "label": "Recurrent state per request",
+      "value": 28.6,
+      "unit": "MiB",
+      "baseline": "FP32 recurrent state",
+      "conditions": "Qwen3.8-27B with nominal six-bit STEPQuant state. The memory comparison covers the recurrent state for one request.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077091&idx=2&sn=c7e238b5f0cab22298d3d2f4f9196b44",
+      "baseline_value": 144
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

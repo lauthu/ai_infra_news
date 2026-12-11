@@ -1,0 +1,24 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651079314&idx=1&sn=10a29303aa4dcf8823d6a34b31d62332",
+  "analysis": "The report estimates the card mix by balancing measured single-instance throughputs. Its relative prices and imposed draft acceptance length are assumptions, so the cost comparison cannot be applied unchanged to another service.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651079314&idx=1&sn=10a29303aa4dcf8823d6a34b31d62332",
+  "tags": [
+    "Disaggregated serving",
+    "RDMA",
+    "KV cache",
+    "Heterogeneous accelerators"
+  ],
+  "metrics": [
+    {
+      "label": "Throughput per relative card cost",
+      "value": 1.37,
+      "unit": "x",
+      "baseline": "Homogeneous PPU deployment under the same card-price assumptions",
+      "conditions": "DeepSeek-V4-Flash, 32K input and 1024 output tokens, 75% input-token cache hits. TPOT at most 15 ms, average acceptance fixed at 3.3. One PPU costs 1.6 times chip A.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651079314&idx=1&sn=10a29303aa4dcf8823d6a34b31d62332",
+      "baseline_value": 1
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

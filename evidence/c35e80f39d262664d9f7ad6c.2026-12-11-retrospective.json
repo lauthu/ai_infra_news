@@ -1,0 +1,23 @@
+{
+  "analysis": "The article separates an approximately two-and-a-half-minute initial estimate from a controlled comparison after pre-pulling the image and warming weight-file pages. The measured endpoint includes real model loading and a complete short response. Startup was measured in eager mode.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247512965&idx=1&sn=586669b4c9bf2dd547b6766a6953e1a9",
+  "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247512965&idx=1&sn=586669b4c9bf2dd547b6766a6953e1a9",
+  "tags": [
+    "inference serving",
+    "cold starts",
+    "vLLM",
+    "weight loading",
+    "GPU memory"
+  ],
+  "metrics": [
+    {
+      "label": "Startup through first complete short response",
+      "value": 11.74,
+      "unit": "s",
+      "baseline_value": 43.12,
+      "baseline": "Stock vLLM startup with the same image and file cache preparation",
+      "conditions": "Qwen2.5-7B-Instruct BF16, one NVIDIA A10, vLLM 0.24 series, 4 CPU cores, 32 GiB RAM, eager mode and 2,048-token context. Both runs had 14,944 KV-cache tokens.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247512965&idx=1&sn=586669b4c9bf2dd547b6766a6953e1a9"
+    }
+  ]
+}

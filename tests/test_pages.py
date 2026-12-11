@@ -59,7 +59,7 @@ class PagesTests(unittest.TestCase):
         (self.root / "topics/never-publish.md").write_text("Private topic sentinel")
         self.assertEqual(pages.build(self.root, self.output), (1, 1))
         self.assertEqual(sorted(str(p.relative_to(self.output)) for p in self.output.rglob("*") if p.is_file()),
-                         [f"{DAY}/index.html", "index.html", "index.json", "search.js", "search/index.html", "styles.css"])
+                         [f"{DAY}/index.html", "index.html", "index.json", "info/index.html", "search.js", "search/index.html", "styles.css"])
         page = (self.output / DAY / "index.html").read_text()
         self.assertIn("A safe &amp; useful result", page)
         for forbidden in ("private", "never-publish", "local model", "publisher abstract", "Related reading",

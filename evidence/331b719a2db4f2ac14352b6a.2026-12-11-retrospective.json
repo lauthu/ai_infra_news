@@ -1,0 +1,30 @@
+{
+  "analysis": "The article covers both cross-tokenizer distillation and offline execution. Its reported savings compare offline and online SWE-OPD on the same internal training dataset. Peak GPU allocation and total GPU-hours measure different costs, and coding-task outcomes are evaluated separately.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724165&idx=2&sn=970124cd12052db880a1504e2ffc481f",
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724165&idx=2&sn=970124cd12052db880a1504e2ffc481f",
+  "tags": [
+    "distributed training",
+    "distillation",
+    "rollout",
+    "GPU-hours"
+  ],
+  "metrics": [
+    {
+      "label": "Peak GPU allocation",
+      "value": 32,
+      "unit": "GPUs",
+      "baseline_value": 64,
+      "baseline": "Concurrent online SWE-OPD implementation",
+      "conditions": "Internal coding-agent training experiments using the same dataset and hardware. The offline stages reused one allocation.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724165&idx=2&sn=970124cd12052db880a1504e2ffc481f"
+    },
+    {
+      "label": "GPU-hour reduction for GLM-4.5-Air",
+      "value": 72.6,
+      "unit": "%",
+      "baseline": "Online SWE-OPD end-to-end GPU-hours",
+      "conditions": "GLM-4.5-Air on the internal dataset, including failed and retried rollouts. All runs used the same hardware; the cost table does not name the GPU model.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724165&idx=2&sn=970124cd12052db880a1504e2ffc481f"
+    }
+  ]
+}

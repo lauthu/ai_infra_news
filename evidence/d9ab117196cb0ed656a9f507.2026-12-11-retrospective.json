@@ -1,0 +1,11 @@
+{
+  "analysis": "The account covers several ATC papers and forum talks. Its xMaaS section describes roughly 300,000 applications and 70,000 model variants across a heterogeneous serving fleet. The linked research paper defines the platform and the observation window. This is an observational workload characterization.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247512863&idx=1&sn=6bb494cb5f4f8cfc53945efeea17c50a",
+  "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247512863&idx=1&sn=6bb494cb5f4f8cfc53945efeea17c50a",
+  "tags": [
+    "inference serving",
+    "production traces",
+    "cluster scheduling",
+    "GPU memory"
+  ]
+}

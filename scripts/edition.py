@@ -67,12 +67,14 @@ def source_path(day, item):
     return f"sources/{day:%Y-%m}/{day}-{item['id']}-{rev}.md"
 
 
-def show_feed_coverage(root, day):
+def show_feed_coverage(root, day, *, wechat_only=False):
     config = json.loads((root / "config/feeds.json").read_text(encoding="utf-8"))
     with sqlite3.connect((root / ".state/news.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
         states = {row[0]: row[1:] for row in db.execute("SELECT source,last_attempt,error FROM feed_state")}
     ok, failed, missing = [], [], []
     for feed in config:
+        if wechat_only and feed.get("type") != "wechat":
+            continue
         name = feed["id"]
         if name not in states:
             missing.append(name)
@@ -85,8 +87,9 @@ def show_feed_coverage(root, day):
             failed.append(name)
         else:
             ok.append(name)
+    source_names = {f["id"]: f["name"] for f in config if f.get("type") == "wechat"}
     def names(group):
-        return ", ".join(SOURCES.get(n, editorial.safe_text(n)) for n in group) or "none"
+        return ", ".join(editorial.safe_text(source_names.get(n) or SOURCES.get(n, n)) for n in group) or "none"
     return (f"Feeds fetched successfully: {names(ok)}.\n\n"
             f"Failed feeds: {names(failed)}. No recorded attempt on this date: {names(missing)}.")
 
@@ -105,6 +108,12 @@ def make_entry(item, editing, coverage, card):
     why = s(editing["why"])
     mode = editing["mode"]
     provider = SOURCES.get(item["source"], s(item["source"]))
+    published_line = ""
+    if item["source"].startswith("wechat-"):
+        provider = "WeChat"
+        published = brief.timestamp(item["published"])
+        if published:
+            published_line = f"Published {published.astimezone(brief.SHANGHAI).date()}\n\n"
     fields = {k: item[k] for k in ("id", "updated", "published", "source", "url")}
     fields["coverage"] = coverage
     meta = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items())
@@ -119,7 +128,7 @@ def make_entry(item, editing, coverage, card):
             f"Original title: {original_title}\n\n## Summary\n\n{summary}\n\n"
             f"## Why read it\n\n{why}\n\n## Evidence and limits\n\n"
             f"Coverage: {coverage}. Editorial method: {mode}. {evidence} {source_link(item)}\n")
-    block = (f"## {headline}\n\n{summary}\n\n{why} "
+    block = (f"## {headline}\n\n{published_line}{summary}\n\n{why} "
              f"*{provider}; {coverage.lower()}; {mode}.* {links}\n")
     return body, block
 
@@ -167,7 +176,7 @@ def published_selection(root, day):
     return {"status": "ready", "digest": relative, "candidates": candidates}
 
 
-def generate(root, day, model=None, preview=None, published_preview=False):
+def generate(root, day, model=None, preview=None, published_preview=False, *, wechat_preview=False):
     root = root.resolve()
     if model:
         editorial.model_url(model)
@@ -178,13 +187,17 @@ def generate(root, day, model=None, preview=None, published_preview=False):
         raise ValueError("Use an empty preview directory")
     if published_preview and preview is None:
         raise ValueError("--published-preview requires a separate --preview directory")
+    if wechat_preview and preview is None:
+        raise ValueError("--wechat-preview requires a separate --preview directory")
+    if wechat_preview and published_preview:
+        raise ValueError("Choose either the WeChat shortlist or the published shortlist")
     report = (published_selection(root, day) if published_preview
-              else brief.select(root, day, ignore_existing=preview is not None))
+              else brief.select(root, day, ignore_existing=preview is not None, wechat_preview=wechat_preview))
     relative = report["digest"]
     result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}}
     if report["status"] != "ready":
         return result
-    coverage_text = show_feed_coverage(root, day)
+    coverage_text = show_feed_coverage(root, day, wechat_only=wechat_preview)
     files, blocks, related, counts = {}, [], set(), Counter()
     for item in report["candidates"]:
         card = source_path(day, item)
@@ -236,11 +249,14 @@ def main():
                         help="Write the next unarchived candidates to a separate empty directory")
     parser.add_argument("--published-preview", action="store_true",
                         help="With --preview, reuse the same published bot edition's cached input revisions")
+    parser.add_argument("--wechat-preview", action="store_true",
+                        help="With --preview, reselect eligible WeChat articles even after publication")
     parser.add_argument("--model-url", default=os.environ.get("NEWS_MODEL_URL"),
                         help="Loopback llama.cpp chat completion endpoint")
     args = parser.parse_args()
     try:
-        result = generate(args.root, args.date, args.model_url, args.preview, args.published_preview)
+        result = generate(args.root, args.date, args.model_url, args.preview, args.published_preview,
+                          wechat_preview=args.wechat_preview)
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.exit(1, f"edition: {error}\n")
     json.dump(result, sys.stdout, ensure_ascii=False)

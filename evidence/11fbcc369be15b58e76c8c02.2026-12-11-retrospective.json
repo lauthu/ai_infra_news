@@ -1,0 +1,24 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651074900&idx=2&sn=9e3dc407e5451c7ff8aef36fd598f6ce",
+  "analysis": "Distilled LSA freezes the original model and learns projections for the indexer. The reported layer speedups grow with context length and do not measure whole-model serving latency.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651074900&idx=2&sn=9e3dc407e5451c7ff8aef36fd598f6ce",
+  "tags": [
+    "Sparse attention",
+    "Long context",
+    "Indexing",
+    "Prefill"
+  ],
+  "metrics": [
+    {
+      "label": "Index size per attention layer",
+      "value": 246,
+      "unit": "MiB",
+      "baseline": "Native GLM-5.3-Flash sparse attention index",
+      "conditions": "10 million input tokens. This measures the index for one attention layer, excluding the rest of the model.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651074900&idx=2&sn=9e3dc407e5451c7ff8aef36fd598f6ce",
+      "baseline_value": 331
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

@@ -1,0 +1,11 @@
+{
+  "analysis": "The author describes an early Nestor multi-node run in which a wrapper obscured the distributed module and gradients synchronized on every microbatch. Looking at model FLOP utilization and collective timing helped distinguish a systems issue from the architecture comparison. This is a practitioner report with specific examples.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247723871&idx=1&sn=a8f888df860483ed27d6d9cf1df5a10c",
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247723871&idx=1&sn=a8f888df860483ed27d6d9cf1df5a10c",
+  "tags": [
+    "distributed training",
+    "scaling laws",
+    "GPU utilization",
+    "gradient accumulation"
+  ]
+}

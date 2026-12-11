@@ -17,6 +17,11 @@ from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
+if __package__:
+    from . import wechat
+else:
+    import wechat
+
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 MAX_FEED_BYTES = 16 * 1024 * 1024
@@ -29,7 +34,7 @@ def utc(value):
     return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def timestamp(text):
+def timestamp(text, default_zone=timezone.utc):
     if not text:
         return ""
     try:
@@ -39,7 +44,7 @@ def timestamp(text):
             parsed = parsedate_to_datetime(text)
         except (TypeError, ValueError, OverflowError):
             return ""
-    return utc(parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed)
+    return utc(parsed.replace(tzinfo=default_zone) if parsed.tzinfo is None else parsed)
 
 
 def plain_text(value, limit):
@@ -55,6 +60,14 @@ def urls(value, revision_hint=""):
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
         raise ValueError("source requires a public HTTP(S) article URL")
     host = parts.hostname.lower()
+    if host == wechat.HOST:
+        link = wechat.canonical_article(value.strip())
+        if not link:
+            raise ValueError("expected an official WeChat article URL")
+        # Keep the existing inbox ID convention for links shared before account feeds existed.
+        canonical = urlsplit(link)
+        query = urlencode(sorted(parse_qsl(canonical.query)))
+        return urlunsplit((canonical.scheme, canonical.netloc, canonical.path, query, "")), link, ""
     arxiv = ARXIV_ID.fullmatch(parts.path) if host in ("arxiv.org", "www.arxiv.org", "export.arxiv.org") else None
     if arxiv:
         base = "https://arxiv.org/abs/" + arxiv[1]
@@ -64,8 +77,6 @@ def urls(value, revision_hint=""):
     args = []
     for key, val in parse_qsl(parts.query, keep_blank_values=True):
         if key.startswith("utm_") or key in ("fbclid", "gclid"):
-            continue
-        if host == "mp.weixin.qq.com" and key not in ("__biz", "mid", "idx", "sn"):
             continue
         args.append((key, val))
     query = urlencode(args)
@@ -90,8 +101,14 @@ def field(element, name):
     return "".join(child.itertext()).strip() if child is not None else ""
 
 
-def parse_feed(xml, source, base_url):
+def parse_feed(xml, source, base_url, account_feed=None):
     root = ET.fromstring(xml)
+    if account_feed:
+        channel = root.find("channel")
+        if root.tag != "rss" or channel is None or field(channel, "title") != account_feed["account"]:
+            raise ValueError("WeChat feed channel does not match the configured account")
+        if not channel.findall("item"):
+            raise ValueError("WeChat feed contains no articles")
     if root.tag == "rss" and root.find("channel") is not None:
         entries = root.findall("channel/item")
     elif root.tag == "{http://www.w3.org/2005/Atom}feed":
@@ -101,14 +118,33 @@ def parse_feed(xml, source, base_url):
     result = []
     for entry in entries:
         link = field(entry, "link")
+        if account_feed:
+            link = wechat.canonical_article(link)
+            # A provider can serve a short link while identifying the same item
+            # with its long RSS permalink. Use the account-bearing URL on both mirrors.
+            guid = entry.find("guid")
+            if link and not wechat.article_biz(link) and guid is not None and guid.get("isPermaLink", "true") == "true":
+                link = wechat.canonical_article(field(entry, "guid"))
+            if not link or not account_feed.get("biz") or wechat.article_biz(link) != account_feed["biz"]:
+                raise ValueError("WeChat article does not identify the configured account")
         if not link:
             link = next((e.get("href", "") for e in entry.findall("{*}link")
                          if e.get("rel", "alternate") == "alternate"), "")
         if not link:
             continue
         summary = field(entry, "summary") or field(entry, "description") or field(entry, "content")
-        published = timestamp(field(entry, "published") or field(entry, "pubDate"))
-        updated = timestamp(field(entry, "updated") or field(entry, "date"))
+        if account_feed:
+            # Some mirrors provide only a tagline in description. Supplement it with
+            # a bounded excerpt from the feed itself without fetching any article pages.
+            description = plain_text(summary, 320)
+            excerpt = plain_text(field(entry, "encoded"), 640)
+            summary = excerpt if excerpt.startswith(description) else (description + " " + excerpt).strip()
+            summary = re.sub(r"https?://\S+", "", summary)[:640]
+        default_zone = SHANGHAI if account_feed else timezone.utc
+        published = timestamp(field(entry, "published") or field(entry, "pubDate"), default_zone)
+        updated = timestamp(field(entry, "updated") or field(entry, "date"), default_zone)
+        if account_feed and (not field(entry, "title") or not published):
+            raise ValueError("WeChat article has no title or publication date")
         if source == "meituan" and not published:
             match = re.match(r"https?://tech\.meituan\.com/(\d{4})/(\d{2})/(\d{2})/", link)
             if match:
@@ -186,23 +222,38 @@ def save(db, entry, seen):
     """, dict(entry, seen=seen, manual=int(is_inbox), submitted=submitted))
 
 
-def fetch(feed, cached):
+def fetch_url(feed, url, cached):
     headers = {"User-Agent": "news/1.0 (personal AI infra feed reader)", "Accept": "application/atom+xml, application/rss+xml, application/xml"}
-    if cached and cached["url"] == feed["url"]:
+    if cached and cached["url"] == url:
         if cached["etag"]:
             headers["If-None-Match"] = cached["etag"]
         if cached["modified"]:
             headers["If-Modified-Since"] = cached["modified"]
     try:
-        with urlopen(Request(feed["url"], headers=headers), timeout=25) as resp:
+        with urlopen(Request(url, headers=headers), timeout=25) as resp:
             data = resp.read(MAX_FEED_BYTES + 1)
             if len(data) > MAX_FEED_BYTES:
                 raise ValueError("feed exceeds size limit")
-            return parse_feed(data, feed["id"], resp.url), resp.headers.get("ETag"), resp.headers.get("Last-Modified")
+            account = feed if feed.get("type") == "wechat" else None
+            return parse_feed(data, feed["id"], resp.url, account), resp.headers.get("ETag"), resp.headers.get("Last-Modified")
     except HTTPError as exc:
-        if exc.code == 304 and cached:
+        if exc.code == 304 and cached and cached["url"] == url and (cached["etag"] or cached["modified"]):
             return [], cached["etag"], cached["modified"]
         raise
+
+
+def fetch(feed, cached):
+    try:
+        return fetch_url(feed, feed["url"], cached)
+    except OSError:
+        fallback = feed.get("fallback_url")
+        if feed.get("type") != "wechat" or not fallback:
+            raise
+    # A transport failure can use the other public mirror. A mismatched channel or
+    # invalid article fails the original fetch. Validators belong to a specific URL.
+    rows, _, _ = fetch_url(feed, fallback, None)
+    print(f"{feed['id']}: using fallback feed", file=sys.stderr)
+    return rows, None, None
 
 
 def read_inbox(root):
@@ -222,9 +273,13 @@ def read_inbox(root):
                     continue
 
 
-def run(root, day):
+def run(root, day, *, wechat_only=False):
     seen = utc(datetime.now(timezone.utc))
     feeds = json.loads((root / "config/feeds.json").read_text(encoding="utf-8"))
+    if wechat_only:
+        feeds = [feed for feed in feeds if feed.get("type") == "wechat"]
+        if not feeds:
+            raise ValueError("No WeChat accounts are configured")
     db = database(root)
     failures = 0
     try:
@@ -256,7 +311,7 @@ def run(root, day):
         with db:
             db.execute("BEGIN IMMEDIATE")
             count = 0
-            for entry in read_inbox(root):
+            for entry in (() if wechat_only else read_inbox(root)):
                 save(db, entry, seen)
                 count += 1
         print(f"inbox: {count}; day={day} Asia/Shanghai; feed_failures={failures}/{len(feeds)}")
@@ -270,5 +325,6 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(SHANGHAI).date(),
                         help="Digest date (Asia/Shanghai), fetch always reads live feeds.")
+    parser.add_argument("--wechat-only", action="store_true", help="Collect only the configured WeChat account feeds")
     args = parser.parse_args()
-    sys.exit(run(args.root, args.date))
+    sys.exit(run(args.root, args.date, wechat_only=args.wechat_only))

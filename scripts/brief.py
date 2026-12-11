@@ -160,10 +160,10 @@ def candidate(row, patterns, revisions, start, end):
     return score, latest, result
 
 
-def select(root, day, now=None, *, ignore_existing=False):
+def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False):
     digest = f"digests/{day.isoformat()}.md"
     result = {"date": day.isoformat(), "status": "no_candidates", "digest": digest, "candidates": []}
-    if not ignore_existing and (root / digest).is_file():
+    if not ignore_existing and not wechat_preview and (root / digest).is_file():
         result["status"] = "existing_digest"
         return result
 
@@ -176,12 +176,19 @@ def select(root, day, now=None, *, ignore_existing=False):
     end = min(now or datetime.now(UTC), local_end.astimezone(UTC))
     start = local_start.astimezone(UTC)
     patterns = topic_patterns(config)
-    revisions = archived_revisions(root)
+    accounts = None
+    if wechat_preview:
+        feeds = json.loads((root / "config/feeds.json").read_text(encoding="utf-8"))
+        accounts = {feed["id"] for feed in feeds if feed.get("type") == "wechat"}
+    # A translation preview can replay an already-published revision.
+    revisions = {} if wechat_preview else archived_revisions(root)
     db_uri = (root / ".state" / "news.sqlite3").resolve().as_uri() + "?mode=ro"
     ranked = []
     with sqlite3.connect(db_uri, uri=True) as db:
         db.row_factory = sqlite3.Row
         for row in db.execute("SELECT * FROM items"):
+            if accounts is not None and row["source"] not in accounts:
+                continue
             match = candidate(row, patterns, revisions, start, end)
             if match:
                 ranked.append(match)
@@ -209,9 +216,11 @@ def main():
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(SHANGHAI).date(),
                         help="Shanghai calendar day (YYYY-MM-DD)")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--wechat-preview", action="store_true",
+                        help="Re-rank the configured WeChat accounts for an editorial preview")
     args = parser.parse_args()
     try:
-        result = select(args.root.resolve(), args.date)
+        result = select(args.root.resolve(), args.date, wechat_preview=args.wechat_preview)
     except (OSError, ValueError, sqlite3.Error, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"brief: {exc}\n")
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)

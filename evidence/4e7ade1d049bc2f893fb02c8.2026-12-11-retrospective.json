@@ -1,0 +1,24 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651075302&idx=3&sn=3638e59c38cbc04d5ff6d800abd49c51",
+  "analysis": "On Qwen3.8-Flash-Next, all prompt tokens except the last stop after layer 31 of 48, with writers supplying later memories. Compressed recurrent state grows between compaction cycles. The evaluation measures accuracy statistically rather than claiming identical output.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651075302&idx=3&sn=3638e59c38cbc04d5ff6d800abd49c51",
+  "tags": [
+    "Hybrid attention",
+    "Prefill",
+    "Recurrent state",
+    "SGLang"
+  ],
+  "metrics": [
+    {
+      "label": "Mean recurrent state per request during a compression cycle",
+      "value": 43.4,
+      "unit": "MB",
+      "baseline": "Uncompressed recurrent state for the same model",
+      "conditions": "Qwen3.8-Flash-Next. The representation starts at 29.2 MB immediately after compaction and grows as new state updates accumulate. Attention KV is separate.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651075302&idx=3&sn=3638e59c38cbc04d5ff6d800abd49c51",
+      "baseline_value": 113.2
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

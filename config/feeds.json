@@ -5,5 +5,29 @@
   {"id": "meituan", "url": "https://tech.meituan.com/rss.xml"},
   {"id": "sglang-releases", "url": "https://github.com/sgl-project/sglang/releases.atom"},
   {"id": "vllm-releases", "url": "https://github.com/vllm-project/vllm/releases.atom"},
-  {"id": "flashinfer-releases", "url": "https://github.com/flashinfer-ai/flashinfer/releases.atom"}
+  {"id": "flashinfer-releases", "url": "https://github.com/flashinfer-ai/flashinfer/releases.atom"},
+  {
+    "id": "wechat-tencent-tech", "type": "wechat", "name": "Tencent Technical Engineering",
+    "account": "腾讯技术工程", "biz": "MjM5ODYwMjI2MA==",
+    "url": "https://wechat2rss.xlab.app/feed/9685937b45fe9c7a526dbc32e4f24ba879a65b9a.xml",
+    "fallback_url": "https://wechat2rss.bestblogs.dev/feed/1e0ac39f8952b2e7f0807313cf2633d25078a171.xml"
+  },
+  {
+    "id": "wechat-alibaba-tech", "type": "wechat", "name": "Alibaba Technology",
+    "account": "阿里技术", "biz": "Mzg4NTczNzg2OA==",
+    "url": "https://wechat2rss.xlab.app/feed/6e1f9b775f7a5841ac1a94310f0478b45a02ec01.xml",
+    "fallback_url": "https://wechat2rss.bestblogs.dev/feed/6535a444e9651fecae3383363be7589acdebe2b6.xml"
+  },
+  {
+    "id": "wechat-jiqizhixin", "type": "wechat", "name": "Synced (Machine Intelligence)",
+    "account": "机器之心", "biz": "MzA3MzI4MjgzMw==",
+    "url": "https://wechat2rss.xlab.app/feed/51e92aad2728acdd1fda7314be32b16639353001.xml",
+    "fallback_url": "https://wechat2rss.bestblogs.dev/feed/8d97af31b0de9e48da74558af128a4673d78c9a3.xml"
+  },
+  {
+    "id": "wechat-paperweekly", "type": "wechat", "name": "PaperWeekly",
+    "account": "PaperWeekly", "biz": "MzIwMTc4ODE0Mw==",
+    "url": "https://wechat2rss.xlab.app/feed/3be891c2f4e526629ab055a297cc2cd6c1f0a563.xml",
+    "fallback_url": "https://wechat2rss.bestblogs.dev/feed/0120e999fc95e098c74bd5482a2a4c8407c42c38.xml"
+  }
 ]

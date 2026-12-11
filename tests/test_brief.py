@@ -88,6 +88,22 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.select(), {"date": "2026-12-11", "status": "existing_digest",
                                         "digest": "digests/2026-12-11.md", "candidates": []})
 
+    def test_wechat_preview_replays_only_configured_relevant_revisions(self):
+        (self.root / "digests").mkdir()
+        (self.root / "digests/2026-12-11.md").write_text("# Published")
+        (self.root / "config/feeds.json").write_text(json.dumps([
+            {"id": "wechat-one", "type": "wechat"}, {"id": "blog"}]))
+        for name in ("a", "b", "c"):
+            self.item(name, source="wechat-one")
+        self.item("off-topic", title="Music", source="wechat-one")
+        self.item("stale", source="wechat-one", published="2026-11-01T00:00:00Z", updated="2026-11-01T00:00:00Z")
+        self.item("not-configured", source="wechat-retired")
+        self.item("blog", source="blog")
+        self.commit_card("a.md", "---\nid: a\nupdated: 2026-12-10T23:00:00Z\n---\n")
+        replay = brief.select(self.root, self.today, self.now, wechat_preview=True)
+        self.assertEqual([x["id"] for x in replay["candidates"]], ["a", "b"])
+        self.assertEqual(self.select()["status"], "existing_digest")
+
     def test_today_hand_share_can_surface_old_feed_item_once(self):
         old = "2026-11-10T06:00:00Z"
         shared = "2026-12-11T05:00:00Z"

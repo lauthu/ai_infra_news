@@ -1,0 +1,24 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077389&idx=3&sn=1da4ce6e26c108ec5f8ee54c6f864afe",
+  "analysis": "The target still verifies emitted tokens. Acceptance lengths and speed depend on the task and on how much verification time the target leaves for refining candidate blocks.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077389&idx=3&sn=1da4ce6e26c108ec5f8ee54c6f864afe",
+  "tags": [
+    "Speculative decoding",
+    "Draft models",
+    "Decode latency",
+    "GPU scheduling"
+  ],
+  "metrics": [
+    {
+      "label": "Single-request decoding speed",
+      "value": 1361,
+      "unit": "tokens/s",
+      "baseline": "DSpark with a separate drafting GPU",
+      "conditions": "Qwen3-8B, MATH-500, two NVIDIA GB200 GPUs and batch size one. This is the standard comparison, separate from the article's NVFP4 experiment.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077389&idx=3&sn=1da4ce6e26c108ec5f8ee54c6f864afe",
+      "baseline_value": 929.3
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

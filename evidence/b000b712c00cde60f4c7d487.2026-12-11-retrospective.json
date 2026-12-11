@@ -1,0 +1,11 @@
+{
+  "analysis": "The simulator uses request arrival times, prompt and output lengths, and shared prefixes to drive serving decisions. The article discusses measured configurations used for calibration. A prediction for a different accelerator, topology or request distribution requires its own validation.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724069&idx=1&sn=5f06c706f49eac574d4142aa6098f2a6",
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724069&idx=1&sn=5f06c706f49eac574d4142aa6098f2a6",
+  "tags": [
+    "inference simulation",
+    "request traces",
+    "prefix caching",
+    "interconnects"
+  ]
+}
