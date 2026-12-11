@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.16457v1",
+  "analysis": "In the disaggregated Qwen experiment every policy already met the per-token target for all requests. The additional jointly compliant requests therefore came from improved first-token latency; the paper separately measures settings where the two objectives do trade off.",
+  "analysis_url": "https://arxiv.org/html/2612.16457v1#S5.SS1",
+  "tags": [
+    "Networking",
+    "Disaggregated serving",
+    "Scheduling"
+  ],
+  "metrics": [
+    {
+      "label": "Improvement in joint SLO attainment",
+      "value": 13.47,
+      "unit": "percentage points",
+      "baseline": "Earliest-deadline-first scheduling",
+      "conditions": "Qwen in prefill/decode disaggregated serving at the study's nominal first-token and per-output-token thresholds. Unison reached 93.49% joint attainment.",
+      "source_url": "https://arxiv.org/html/2612.16457v1#S5.SS1.p1.1"
+    }
+  ]
+}

@@ -10,6 +10,8 @@ For example, the [CoRE entry](https://lauthu.github.io/ai_infra_news/2026-12-11/
 
 The [Pages workflow](.github/workflows/pages.yml) rebuilds the site after a daily publication or relevant change on main. To rebuild manually, use **Run workflow**.
 
+The [Nov 12–Dec 11 retrospective](https://lauthu.github.io/ai_infra_news/2026-12-11-retrospective/) adds 31 previously unarchived papers, engineering articles and releases. Start with the four findings at the top or search for a system such as SIDECAR, MegaOps or HiSparse. Each retrospective record in the JSON index includes the original publication day in Shanghai (`published_date`) and a separate review edition (`edition`). Coverage and selection notes are also in the [archived Markdown](digests/2026-12-11.retrospective.md).
+
 ## Search and retrieve as an agent
 
 The [versioned JSON index](https://lauthu.github.io/ai_infra_news/index.json) is the same dataset rendered by Pages. Each entry has a source ID shared with the collector and a dated permalink relative to the site root. The pair of `id` and `edition` identifies the exact appearance. Separate editions can cover different revisions of the same paper.

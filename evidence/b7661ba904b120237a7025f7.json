@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.15803v1",
+  "analysis": "Checkpoint traffic has a different cost profile for sparse training: at every iteration the authors report 23% overhead for OLMoE-7B as checkpoint copies share PCIe bandwidth with all-to-all traffic. At one checkpoint every five iterations, the reported overhead falls to 0.6%.",
+  "analysis_url": "https://arxiv.org/html/2612.15803v1#S6.SS4",
+  "tags": [
+    "Checkpointing",
+    "Distributed training",
+    "Formal verification"
+  ],
+  "metrics": [
+    {
+      "label": "Training overhead with a checkpoint every five iterations",
+      "value": 0.6,
+      "unit": "%",
+      "baseline": "No-checkpoint training run",
+      "conditions": "OLMoE-7B in the authors' training testbed; the same model had 23% overhead at a checkpoint every iteration.",
+      "source_url": "https://arxiv.org/html/2612.15803v1#S6.SS4.p2.1"
+    }
+  ]
+}

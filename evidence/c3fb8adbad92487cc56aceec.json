@@ -1,0 +1,10 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.18459v1",
+  "analysis": "The testbed uses one H200 NVL for prefill and one for decode, with NIXL carrying KV state. The authors compare mean latency on the same replayed requests; the larger cluster runs are simulations rather than additional hardware measurements.",
+  "analysis_url": "https://arxiv.org/html/2611.18459v1#S5.SS1",
+  "tags": [
+    "KV cache",
+    "Speculative decoding",
+    "Disaggregated serving"
+  ]
+}

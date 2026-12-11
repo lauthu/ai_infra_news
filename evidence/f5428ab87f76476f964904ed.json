@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.16248v1",
+  "analysis": "In the eight-H100 prefill experiment, enabling overlap hid communication behind compute. The preferred collective changed with batch size, so modular synchronization and the choice of parallel scheme both mattered.",
+  "analysis_url": "https://arxiv.org/html/2611.16248v1#S5.SS2",
+  "tags": [
+    "GPU kernels",
+    "Tensor parallelism",
+    "Inference serving"
+  ],
+  "metrics": [
+    {
+      "label": "Prefill throughput relative to vLLM",
+      "value": 1.18,
+      "unit": "×",
+      "baseline": "vLLM on the same eight H100s",
+      "conditions": "Multi-GPU prefill for the evaluated dense Llama and Qwen configurations; the reported per-setting range is 1.01–1.48×.",
+      "source_url": "https://arxiv.org/html/2611.16248v1#S5.SS2.p4.1"
+    }
+  ]
+}

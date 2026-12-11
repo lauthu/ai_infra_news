@@ -1,0 +1,24 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/how-to-optimize-nvfp4-attention-on-nvidia-rtx-blackwell-through-register-recycling/",
+  "analysis": "The kernel retains full 128-column key and value loads and updates online softmax across the entire tile. Only the lifetime of score registers changes, with four producer and eight consumer warps retained.",
+  "analysis_url": "https://developer.nvidia.com/blog/how-to-optimize-nvfp4-attention-on-nvidia-rtx-blackwell-through-register-recycling/#sageattention3_cooperative_thread_array_stable_state_design",
+  "tags": [
+    "NVFP4",
+    "Attention kernels",
+    "RTX Blackwell",
+    "Register allocation"
+  ],
+  "metrics": [
+    {
+      "label": "LongLive video chunk latency",
+      "value": 4.79,
+      "unit": "s",
+      "baseline": "Native BF16 cuDNN attention in the same serving stack",
+      "conditions": "RTX PRO 6000 Blackwell, 32 LongLive frames at 704 by 1280, self-attention with cached history. Includes quantization, layout conversion and decoded CPU frames. Excludes load, warmup, network and queueing.",
+      "source_url": "https://developer.nvidia.com/blog/how-to-optimize-nvfp4-attention-on-nvidia-rtx-blackwell-through-register-recycling/#end-to-end_model_inference_performance",
+      "baseline_value": 5.13
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

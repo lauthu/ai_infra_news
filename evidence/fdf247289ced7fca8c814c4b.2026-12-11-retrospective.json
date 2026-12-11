@@ -1,0 +1,20 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/reducing-rollout-bottlenecks-in-reinforcement-learning-with-nvidia-dynamo/",
+  "analysis": "The rollout framework retains responsibility for policy-version coordination. The architecture describes how workers transfer and reconstruct weights, but the article does not report a controlled end-to-end throughput comparison.",
+  "analysis_url": "https://developer.nvidia.com/blog/reducing-rollout-bottlenecks-in-reinforcement-learning-with-nvidia-dynamo/#modelexpress_reduce_recurring_weight-distribution_overhead",
+  "tags": [
+    "RL rollouts",
+    "KV cache",
+    "Weight distribution",
+    "Fault recovery"
+  ],
+  "metrics": [],
+  "figures": [
+    {
+      "label": "Delta weight transfer",
+      "description": "Figure 6 illustrates how ModelExpress distributes a compressed change set to workers holding the required base version.",
+      "source_url": "https://developer.nvidia.com/blog/reducing-rollout-bottlenecks-in-reinforcement-learning-with-nvidia-dynamo/#modelexpress_reduce_recurring_weight-distribution_overhead"
+    }
+  ],
+  "formulas": []
+}

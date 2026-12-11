@@ -1,0 +1,22 @@
+{
+  "analysis": "The kernel keeps the shared checkpoint fixed and computes which ancestors contribute to each candidate. Both timed implementations evaluate the gate from raw inputs; the compared Triton tree implementation uses an intermediate state buffer. The authors timed verification under CUDA graph replay; these numbers exclude the rest of serving.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/pull/6155",
+  "tags": [
+    "Speculative decoding",
+    "Gated DeltaNet",
+    "FlashInfer"
+  ],
+  "formulas": [],
+  "metrics": [
+    {
+      "label": "Tree verification kernel time",
+      "value": 12.6,
+      "unit": "µs",
+      "baseline": "29.0 µs for the Triton tree verifier under the same comparison.",
+      "conditions": "B200, CUDA graph replay timed with CUDA events; 32 requests, 8 draft tokens per request, 8 value heads and 2 key heads.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/6155"
+    }
+  ],
+  "figures": [],
+  "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.5"
+}

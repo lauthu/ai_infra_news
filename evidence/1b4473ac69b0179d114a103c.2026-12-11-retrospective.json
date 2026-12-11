@@ -1,0 +1,32 @@
+{
+  "source_url": "https://tech.meituan.com/2026/11/26/Agent-RSI-practice-in-meituan.html",
+  "analysis": "The 31B support model underwent five update cycles. The authors publish separate measures for inspected defects, regional customer-satisfaction experiments and serving costs after switching traffic.",
+  "analysis_url": "https://tech.meituan.com/2026/11/26/Agent-RSI-practice-in-meituan.html",
+  "tags": [
+    "Agent evaluation",
+    "Post-training",
+    "Production monitoring",
+    "Serving cost"
+  ],
+  "metrics": [
+    {
+      "label": "Confirmed conversation defect rate",
+      "value": 1.97,
+      "unit": "%",
+      "baseline": "Cold-start support model before the correction cycles",
+      "conditions": "Meituan's inspection process for the Keeta support agent after five cycles, compared with its cold-start version. This is the share of inspected conversations confirmed defective.",
+      "source_url": "https://tech.meituan.com/2026/11/26/Agent-RSI-practice-in-meituan.html",
+      "baseline_value": 6.42
+    },
+    {
+      "label": "Per-order serving cost reduction",
+      "value": 70.5,
+      "unit": "%",
+      "baseline": "Original service using the hosted model",
+      "conditions": "Full traffic cutover to the in-house model, counting API, GPU and fixed machine costs. Excludes engineering, storage, network traffic and additional operations staff.",
+      "source_url": "https://tech.meituan.com/2026/11/26/Agent-RSI-practice-in-meituan.html"
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

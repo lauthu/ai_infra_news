@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.05716v1",
+  "analysis": "The end-to-end evaluation uses vLLM V1 on a single H20 with a 1,024-token iteration budget and 64-token KV pages. It reports throughput and tail latency separately for two models and two serving traces.",
+  "analysis_url": "https://arxiv.org/html/2612.05716v1#S8.SS5",
+  "tags": [
+    "GPU kernels",
+    "Attention",
+    "Inference serving"
+  ],
+  "metrics": [
+    {
+      "label": "Geometric mean output-token throughput increase",
+      "value": 10.9,
+      "unit": "%",
+      "baseline": "POD-Attention",
+      "conditions": "Single H20, Llama-3-8B and GPT-OSS-20B on arXiv Summarization and Mooncake Tool and Agent traces; 7.2% to 15.4% across the four model-trace pairs.",
+      "source_url": "https://arxiv.org/html/2612.05716v1#S8.SS5.p1.1"
+    }
+  ]
+}

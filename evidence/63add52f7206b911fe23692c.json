@@ -1,0 +1,20 @@
+{
+  "analysis": "Under the decoder’s scoring assumptions, a partial prefix bounds all of its completions. Compare the strongest outstanding bound to the weakest item in the returned list. The paper studies a budget in model passes and tokens per pass. End-to-end latency also depends on the cost of the draft and the shape of each pass.",
+  "analysis_url": "https://arxiv.org/html/2611.32855v1#S2",
+  "tags": [
+    "Generative recommendation",
+    "semantic IDs",
+    "speculative decoding",
+    "exact top K",
+    "trie"
+  ],
+  "formulas": [
+    {
+      "label": "Frontier stopping certificate",
+      "expression": "max_{b in frontier} p(b) ≤ (1 + δ) × s_K",
+      "context": "s_K is the exact score of the current Kth item. At δ = 0, no unscored completion can have a strictly larger score. A positive δ gives the paper’s rankwise approximation bound.",
+      "source_url": "https://arxiv.org/html/2611.32855v1#S4.SS0.SSS0.Px1"
+    }
+  ],
+  "source_url": "https://arxiv.org/abs/2611.32855v1"
+}

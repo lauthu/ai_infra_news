@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.31509v1",
+  "analysis": "The multi-GPU validation sums NVML energy readings across an eight-A100 node. It includes on-package NVLink interfaces and excludes external NVSwitch chips, which matters when comparing the reported errors with whole-server estimates.",
+  "analysis_url": "https://arxiv.org/html/2611.31509v1#S4.SS2",
+  "tags": [
+    "Distributed training",
+    "Energy modeling",
+    "Performance measurement"
+  ],
+  "metrics": [
+    {
+      "label": "Distributed training step-energy prediction error",
+      "value": 3,
+      "unit": "% MAPE",
+      "baseline": "Measured GPU step energy from NVML",
+      "conditions": "Distributed Megatron training on the 8× A100 SXM node, part of a 59-run distributed inference/training sweep; no workload-specific fitting.",
+      "source_url": "https://arxiv.org/html/2611.31509v1#S4.SS3.p2.1"
+    }
+  ]
+}

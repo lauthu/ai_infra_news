@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.09790v1",
+  "analysis": "The comparison assigns a randomly selected schema to each request and includes several schema counts and batch sizes. Against XGrammar, the average throughput gain at batch size 128 is only 1.04×, illustrating why the full evaluation should be read alongside its smallest-batch result.",
+  "analysis_url": "https://arxiv.org/html/2612.09790v1#S6.SS2",
+  "tags": [
+    "Constrained decoding",
+    "GPU kernels",
+    "Inference serving"
+  ],
+  "metrics": [
+    {
+      "label": "Average output-token throughput relative to XGrammar",
+      "value": 1.23,
+      "unit": "×",
+      "baseline": "XGrammar",
+      "conditions": "Qwen2.5-7B-Instruct FP8, BFCL-derived function schemas, batches of 128–768 across 16, 32 or 64 schemas; five repetitions per configuration.",
+      "source_url": "https://arxiv.org/html/2612.09790v1#S6.SS2.p2.1"
+    }
+  ]
+}

@@ -25,7 +25,7 @@ GROUPS = {
     "metrics": ("label", "value", "unit", "baseline", "conditions", "source_url"),
     "figures": ("label", "description", "source_url"),
 }
-EDITION = r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-first)?"
+EDITION = r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-first|-retrospective)?"
 FILE = re.compile(rf"([a-f0-9]{{24}})(?:\.(?:(v[1-9][0-9]*)|({EDITION})))?\.json\Z")
 ANCHOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\Z")
 TECHNICAL = re.compile(r"\b(?:memory|cache|batch\w*|GPU\w*|model|scheduler|kernel|compiler|GPU|"
@@ -112,7 +112,7 @@ def validate(data):
 
 def check_edition(slug):
     if not isinstance(slug, str) or not re.fullmatch(EDITION, slug):
-        raise ValueError("Expected an edition date or first-edition slug")
+        raise ValueError("Expected a dated edition slug")
     date.fromisoformat(slug[:10])
 
 

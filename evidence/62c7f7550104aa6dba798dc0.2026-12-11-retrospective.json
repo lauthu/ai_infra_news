@@ -1,0 +1,30 @@
+{
+  "analysis": "For the original H100 causal BF16 path, a work threshold is one of several admission conditions after the native selector picks FA3. The cited CUDA graph measurements exclude planning and use cold-L2 rotating buffers; they time prefill kernels rather than complete requests.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/pull/9451",
+  "tags": [
+    "Attention kernels",
+    "Prefill",
+    "Hopper",
+    "FlashInfer"
+  ],
+  "formulas": [
+    {
+      "label": "Causal work threshold",
+      "expression": "Hq × Σᵢ floor(qᵢ × (2kᵢ − qᵢ + 1) / 2) ≥ 2²⁴",
+      "context": "Hq is the number of query heads and qᵢ and kᵢ are actual query and KV lengths for request i. This is the work check for the H100 causal BF16 path in the cited change; additional hardware and layout checks apply.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9451"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Paged prefill kernel time",
+      "value": 81.92,
+      "unit": "µs",
+      "baseline": "99.722 µs with FA3.",
+      "conditions": "H100 80 GB HBM3 (132 SMs), BF16 causal, batch 1, 48 query and 48 KV heads, head dimension 256, page size 16, Q and KV both 1,023 tokens. cuDNN 9.24, frontend 1.32.3; cold-L2 CUDA graph, five warmups and 30 measured iterations.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9451"
+    }
+  ],
+  "figures": [],
+  "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.6"
+}

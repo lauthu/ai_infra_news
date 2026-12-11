@@ -1,0 +1,32 @@
+{
+  "analysis": "At beam width 512 the authors measured 79.0 ms end to end with their graph. The baseline matters: stock vLLM Ascend took 1,989 ms, while a custom vLLM implementation with device-side beam selection and xAttention took 80.1 ms in the same setup.",
+  "analysis_url": "https://arxiv.org/html/2611.23339v2#S5.T1.st2",
+  "tags": [
+    "Generative recommendation",
+    "beam search",
+    "tree attention",
+    "device graphs",
+    "Ascend"
+  ],
+  "metrics": [
+    {
+      "label": "End-to-end generation latency",
+      "value": 79.0,
+      "unit": "ms",
+      "baseline": "Stock vLLM Ascend 0.13.0 with prefix caching",
+      "baseline_value": 1989,
+      "conditions": "OpenOneRec-1.7B in BF16, beam width 512, a 1,024-token input and three output tokens on one Ascend 910B4. Graph compilation and warm-up excluded.",
+      "source_url": "https://arxiv.org/html/2611.23339v2#S5.T1.st2"
+    },
+    {
+      "label": "End-to-end generation latency against specialized vLLM",
+      "value": 79.0,
+      "unit": "ms",
+      "baseline": "Custom vLLM with xAttention and on-device beam selection",
+      "baseline_value": 80.1,
+      "conditions": "OpenOneRec-1.7B in BF16, beam width 512, a 1,024-token input and three output tokens on one Ascend 910B4. Graph compilation and warm-up excluded.",
+      "source_url": "https://arxiv.org/html/2611.23339v2#S5.T1.st2"
+    }
+  ],
+  "source_url": "https://arxiv.org/abs/2611.23339v2"
+}

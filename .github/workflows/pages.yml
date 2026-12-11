@@ -69,6 +69,9 @@ jobs:
           for note in Path('digests').glob('*.md'):
               if re.fullmatch(r'\d{4}-\d{2}-\d{2}', note.stem):
                   expected.add(f'{date.fromisoformat(note.stem)}/index.html')
+              review = re.fullmatch(r'(\d{4}-\d{2}-\d{2})\.retrospective', note.stem)
+              if review:
+                  expected.add(f'{date.fromisoformat(review[1])}-retrospective/index.html')
           if Path('digests/2026-12-11.first.md').is_file():
               expected.add('2026-12-11-first/index.html')
           directories = {str(Path(name).parent) for name in expected} - {'.'}
@@ -84,7 +87,8 @@ jobs:
               if path.stat().st_size == 0:
                   raise SystemExit('Unexpected empty public file.')
               actual.add(name)
-          if not assets <= actual or not (actual - assets):
+          if not assets <= actual or not (actual - assets) or any(
+                  n.endswith('-retrospective/index.html') and n not in actual for n in expected):
               raise SystemExit('Incomplete public artifact.')
           PY
           {

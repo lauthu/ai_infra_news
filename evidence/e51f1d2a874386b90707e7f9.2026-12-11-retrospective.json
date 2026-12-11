@@ -1,0 +1,30 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-11-24-vllm-gr-announcement",
+  "analysis": "Candidate-pool size and catalog constraints affect the comparison. On RTX PRO 6000, vLLM-GR and NVIDIA SID-GR both kept one candidate per beam slot. Other backends or devices used different settings.",
+  "analysis_url": "https://vllm.ai/blog/2026-11-24-vllm-gr-announcement#inside-the-architecture",
+  "tags": [
+    "Generative recommendation",
+    "Beam search",
+    "Semantic IDs",
+    "vLLM"
+  ],
+  "metrics": [
+    {
+      "label": "Whole-batch P99 latency",
+      "value": 29.21,
+      "unit": "ms",
+      "baseline": "NVIDIA SID-GR on the same inputs and accelerator",
+      "conditions": "OneRec-1.7B BF16 on RTX PRO 6000, batch one, beam 256, input length 1024, three generated tokens, no catalog constraints. 48 measured batches after three warmups. Timing excludes HTTP.",
+      "source_url": "https://vllm.ai/blog/2026-11-24-vllm-gr-announcement#performance-evaluation",
+      "baseline_value": 28.25
+    }
+  ],
+  "figures": [
+    {
+      "label": "Latency across accelerators",
+      "description": "The performance section compares beam-256 whole-batch P99 at several batch sizes and distinguishes platform-specific constraints.",
+      "source_url": "https://vllm.ai/blog/2026-11-24-vllm-gr-announcement#performance-evaluation"
+    }
+  ],
+  "formulas": []
+}

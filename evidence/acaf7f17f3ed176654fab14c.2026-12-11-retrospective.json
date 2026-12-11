@@ -1,0 +1,24 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-07-sleep-whole-gpu",
+  "analysis": "The DeepSeek run used a prototype for data and expert parallelism. NUMA placement reduced residual allocations, but some workers still retained 129 MiB on nodes under host memory pressure.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-07-sleep-whole-gpu#results",
+  "tags": [
+    "vLLM",
+    "GPU memory",
+    "RL rollouts",
+    "CUDA checkpointing"
+  ],
+  "metrics": [
+    {
+      "label": "GPU memory while asleep",
+      "value": 3,
+      "unit": "MiB",
+      "baseline": "Busiest GPU during the first level-1 sleep on the original nightly build",
+      "conditions": "DeepSeek-V4.1-Flash, DP4EP4 on one GB300 node, driver 610. The full change set reached 3 MiB on every GPU in the reported run. Other strict-NUMA runs left 129 MiB on 3 of 40 GPUs.",
+      "source_url": "https://vllm.ai/blog/2026-12-07-sleep-whole-gpu#results",
+      "baseline_value": 16730
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

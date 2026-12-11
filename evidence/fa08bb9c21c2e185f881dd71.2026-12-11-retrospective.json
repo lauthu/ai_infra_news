@@ -1,0 +1,30 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-11-23-skip-the-dram-tier",
+  "analysis": "On these agent traces the queue often gave the prefetch time to finish. At identical pool capacity, throughput differed by less than one percent across the three tested concurrency levels. The experiment does not establish parity for short queues or unrelated traces.",
+  "analysis_url": "https://vllm.ai/blog/2026-11-23-skip-the-dram-tier#at-the-same-size-nvme-matched-dram",
+  "tags": [
+    "KV cache",
+    "NVMe",
+    "Disaggregated serving",
+    "Prefill"
+  ],
+  "metrics": [
+    {
+      "label": "Throughput per GPU",
+      "value": 13492,
+      "unit": "tokens/s/GPU",
+      "baseline": "Same 1.8 TB pool held in DRAM",
+      "conditions": "70 AgentX sessions on Kimi-K3, 16 MI355X GPUs divided between TP8 prefill and TP8 decode. The NVMe pool used a 64 GB DRAM write buffer.",
+      "source_url": "https://vllm.ai/blog/2026-11-23-skip-the-dram-tier#at-the-same-size-nvme-matched-dram",
+      "baseline_value": 13380
+    }
+  ],
+  "figures": [
+    {
+      "label": "Equal-capacity KV pools",
+      "description": "Figure 1 plots throughput and cache hit rates at 48, 70 and 96 sessions.",
+      "source_url": "https://vllm.ai/blog/2026-11-23-skip-the-dram-tier#at-the-same-size-nvme-matched-dram"
+    }
+  ],
+  "formulas": []
+}

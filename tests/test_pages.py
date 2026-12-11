@@ -212,6 +212,27 @@ class PagesTests(unittest.TestCase):
             pages.build(self.root, self.root / ".git/www")
         self.assertEqual(pages.build(self.root, self.root / ".state/pages"), (1, 1))
 
+    def test_backfill_keeps_source_dates_and_the_daily_landing_page(self):
+        key = pages.evidence_id(ORIGINAL)
+        review = (f"# AI infrastructure retrospective · 2026-11-12 to {DAY}\n\n"
+                  f"- [Compare the cache configurations](#item-{key})\n\n"
+                  "**Scope** — Retrospective selection from the primary sources.\n\n"
+                  "## Example technical finding\n\nPublished 2026-11-18\n\nA technical summary.\n\n"
+                  f"Inspect the cache budget. [Source note]({PRIVATE_CARD}) · [Original source]({ORIGINAL})\n")
+        (self.digests / f"{DAY}.retrospective.md").write_text(review)
+        self.assertEqual(pages.build(self.root, self.output), (2, 2))
+        index = pages.public_index(self.root)
+        archive, = index["retrospectives"]
+        self.assertEqual(archive["start_date"], "2026-11-12")
+        record, = [r for r in index["items"] if r["edition"] == archive["edition"]]
+        self.assertEqual(record["published_date"], "2026-11-18")
+        self.assertEqual(archive["highlights"][0]["permalink"], record["permalink"])
+        self.assertIn("Published 2026-11-18", (self.output / archive["edition"] / "index.html").read_text())
+        self.assertNotIn("A technical summary.", (self.output / "index.html").read_text())
+        for invalid in (review.replace("2026-11-18", "2026-11-11"), review.replace(key, "a" * 24)):
+            with self.assertRaises(ValueError):
+                pages.parse_retrospective(invalid, pages.date.fromisoformat(DAY))
+
     def test_unsupported_format_cannot_produce_a_public_site(self):
         self.daily.write_text("# Working notes\n\nPrivate project details\n\n" + item())
         with redirect_stderr(io.StringIO()), self.assertRaisesRegex(ValueError, "No eligible"):

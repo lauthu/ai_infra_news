@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.38572v1",
+  "analysis": "The request-rate sweep and the dataset sweep isolate different effects. In the dataset comparison the authors take the stronger baseline at each point, which avoids crediting the adaptive method merely for beating a poor fixed choice.",
+  "analysis_url": "https://arxiv.org/html/2611.38572v1#S5.SS2.SSS2",
+  "tags": [
+    "Speculative decoding",
+    "Inference serving",
+    "Scheduling"
+  ],
+  "metrics": [
+    {
+      "label": "Mean reported speedup across the evaluated datasets",
+      "value": 1.26,
+      "unit": "×",
+      "baseline": "Better of chain-based SpS and static EAGLE-3",
+      "conditions": "Dataset comparison at the study's serving settings. The best individual dataset gain was 1.3× on CNN.",
+      "source_url": "https://arxiv.org/html/2611.38572v1#S5.SS2.SSS2.p1.1"
+    }
+  ]
+}

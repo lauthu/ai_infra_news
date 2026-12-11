@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.34615v1",
+  "analysis": "The authors replayed traffic on PCIe A800s and networked RTX 4090 and 3090 hosts. Their goodput comparison counts only requests that meet latency targets, a different objective from raw tokens per second.",
+  "analysis_url": "https://arxiv.org/html/2611.34615v1#S7.SS1",
+  "tags": [
+    "Pipeline parallelism",
+    "Inference serving",
+    "Interconnects"
+  ],
+  "metrics": [
+    {
+      "label": "SLO goodput on a four-stage MoE pipeline",
+      "value": 23.3,
+      "unit": "×",
+      "baseline": "Calibrated Revisit-PP",
+      "conditions": "Four-stage mixture-of-experts pipeline in the authors' trace-replay evaluation. Goodput counts requests served within the latency targets.",
+      "source_url": "https://arxiv.org/html/2611.34615v1#S1.p7.1"
+    }
+  ]
+}

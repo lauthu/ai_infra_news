@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.18972v1",
+  "analysis": "The Rubin kernel experiment holds sequence lengths constant across each batch and includes the split-KV reduction. Each precision uses its preferred split or scheduling policy, so the comparison covers the realized kernels rather than just their nominal arithmetic formats.",
+  "analysis_url": "https://arxiv.org/html/2611.18972v1#S4.SS4.SSS2",
+  "tags": [
+    "GPU kernels",
+    "Quantization",
+    "KV cache"
+  ],
+  "metrics": [
+    {
+      "label": "DeepSeek-R1 attention kernel speedup, geometric mean",
+      "value": 1.87,
+      "unit": "×",
+      "baseline": "FP8 MLA attention kernel",
+      "conditions": "39 shapes on Rubin, 2K–128K cached tokens, per-GPU batch sizes 8–1024 and MTP=3; CUDA Graph single-kernel timings include the split-KV reduction.",
+      "source_url": "https://arxiv.org/html/2611.18972v1#S4.SS4.SSS2.p3.1"
+    }
+  ]
+}

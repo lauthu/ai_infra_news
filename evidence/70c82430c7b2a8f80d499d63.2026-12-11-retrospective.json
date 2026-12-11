@@ -1,0 +1,24 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-11-18-flydsl-monokernels",
+  "analysis": "The authors report different fusion boundaries for different model architectures. Prefill stayed on its existing path, so the reported decode improvement does not predict a comparable change in time to first token.",
+  "analysis_url": "https://vllm.ai/blog/2026-11-18-flydsl-monokernels#how-monokernels-reduce-decode-latency",
+  "tags": [
+    "GPU kernels",
+    "FlyDSL",
+    "AMD MI355X",
+    "Decode latency"
+  ],
+  "metrics": [
+    {
+      "label": "P90 interactivity",
+      "value": 429.1,
+      "unit": "tokens/s/user",
+      "baseline": "Standard decode path on the same TP2 MI355X node",
+      "conditions": "DeepSeek-V4.1-Flash, one concurrent AgentX session, one 3600-second run per configuration. Interactivity is the reciprocal of inter-token latency.",
+      "source_url": "https://vllm.ai/blog/2026-11-18-flydsl-monokernels#deepseek-v41-flash",
+      "baseline_value": 318.1
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

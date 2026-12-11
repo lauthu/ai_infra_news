@@ -12,6 +12,7 @@ import stat
 import sys
 import tempfile
 import unicodedata
+from typing import Optional
 from urllib.parse import quote, unquote, urlsplit
 
 if __package__:
@@ -21,6 +22,7 @@ else:
 
 
 DAY_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.md")
+REVIEW_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.retrospective\.md")
 FIRST_FILE = "2026-12-11.first.md"
 CARD = r"\[Source note\]\(\.\./sources/\d{4}-\d{2}/[A-Za-z0-9_-]+\.md\)"
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
@@ -47,6 +49,7 @@ class Item:
     paragraphs: tuple
     publisher: str
     url: str
+    published_date: str = ""
 
 
 @dataclass(frozen=True)
@@ -54,13 +57,20 @@ class Edition:
     day: date
     first: bool
     items: tuple
+    window_start: Optional[date] = None
+    scope: tuple = ()
+    highlights: tuple = ()
 
     @property
     def slug(self):
+        if self.window_start:
+            return f"{self.day.isoformat()}-retrospective"
         return self.day.isoformat() + ("-first" if self.first else "")
 
     @property
     def label(self):
+        if self.window_start:
+            return f"{self.window_start:%b %d} – {self.day:%b %d, %Y} · Retrospective"
         return f"{self.day:%B} {self.day.day}, {self.day.year}" + (" · First edition" if self.first else "")
 
 
@@ -155,6 +165,52 @@ def parse_edition(text, day, first=False, report=None):
     return Edition(day, first, tuple(items)) if items else None
 
 
+def parse_retrospective(text, day):
+    """Read an explicitly dated review. Publication dates belong to the original sources."""
+    sections = re.split(r"^## ", text.strip(), flags=re.M)
+    preamble = sections[0].splitlines()
+    header = re.fullmatch(r"# AI infrastructure retrospective · (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})",
+                          preamble[0] if preamble else "")
+    if not header or header[2] != day.isoformat():
+        raise ValueError("Retrospective title must match its edition date")
+    start = date.fromisoformat(header[1])
+    scope, highlights, items = [], [], []
+    for line in filter(None, preamble[1:]):
+        if line.startswith("**Scope** — "):
+            note = plain(line[len("**Scope** — "):])
+            if note:
+                scope.append(note)
+                continue
+        mark = re.fullmatch(r"- \[(.+?)\]\(#item-([0-9a-f]{24})\)", line)
+        if mark and plain(mark[1]):
+            highlights.append((plain(mark[1]), mark[2]))
+            continue
+        raise ValueError("Unknown public retrospective preamble")
+    trailer = re.compile(r"(.+?) " + CARD + r" · \[Original source\]\((https://[^\s()<>]+)\)")
+    for section in sections[1:]:
+        title, *body = section.strip().split("\n\n")
+        anchor = None
+        if body and body[0].startswith('<a id='):
+            anchor = re.fullmatch(r'<a id="item-([a-f0-9]{24})"></a>', body.pop(0))
+            if not anchor:
+                raise ValueError("Invalid retrospective source anchor")
+        if len(body) != 3 or not re.fullmatch(r"Published \d{4}-\d{2}-\d{2}", body[0]):
+            raise ValueError(f"Missing publication date or paragraphs in {title}")
+        published = date.fromisoformat(body[0][10:])
+        tail = trailer.fullmatch(body[2])
+        source = original(tail[2]) if tail else None
+        if not (source and start <= published <= day) or (anchor and anchor[1] != evidence_id(source[1])):
+            raise ValueError(f"Invalid public source or date for {title}")
+        fields = [plain(t) for t in (title, body[1], tail[1])]
+        if not all(fields):
+            raise ValueError(f"Invalid public retrospective prose for {title}")
+        items.append(Item(fields[0], tuple(fields[1:]), *source, published.isoformat()))
+    ids = {evidence_id(item.url) for item in items}
+    if not items or not scope or any(key not in ids for _, key in highlights):
+        raise ValueError("Retrospective needs entries, coverage and valid highlight targets")
+    return Edition(day, False, tuple(items), start, tuple(scope), tuple(highlights))
+
+
 def read_editions(root, report=None):
     digest_dir = root / "digests"
     if digest_dir.is_symlink() or not digest_dir.is_dir():
@@ -167,7 +223,8 @@ def read_editions(root, report=None):
         for name in names:
             matched = DAY_FILE.fullmatch(name)
             first = name == FIRST_FILE
-            if not matched and not first:
+            review = REVIEW_FILE.fullmatch(name)
+            if not (matched or first or review):
                 continue
             info = os.stat(name, dir_fd=directory, follow_symlinks=False)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 160_000:
@@ -183,8 +240,11 @@ def read_editions(root, report=None):
                 continue
             try:
                 day = date.fromisoformat(name[:10])
-                result = parse_edition(data.decode("utf-8"), day, first, report)
+                text = data.decode("utf-8")
+                result = parse_retrospective(text, day) if review else parse_edition(text, day, first, report)
             except (UnicodeError, ValueError):
+                if review:
+                    raise
                 if report:
                     report(f"{name[:10]}: skipped invalid date or encoding")
                 continue
@@ -194,7 +254,7 @@ def read_editions(root, report=None):
         os.close(directory)
     if not editions:
         raise ValueError("No eligible English digest items to publish")
-    return sorted(editions, key=lambda e: (e.day, not e.first), reverse=True)
+    return sorted(editions, key=lambda e: (e.day, not e.first and not e.window_start, not e.first), reverse=True)
 
 
 CSS = """*{box-sizing:border-box}
@@ -312,6 +372,8 @@ def make_records(root, editions):
                 "metrics": evidence.get("metrics", []), "figures": evidence.get("figures", []),
                 "result_tables": evidence.get("result_tables", []),
             }
+            if item.published_date:
+                record["published_date"] = item.published_date
             if context and context != record["analysis"]:
                 record["editorial_context"] = context
             if record["metrics"]:
@@ -326,7 +388,12 @@ def make_records(root, editions):
 def public_index(root, *, editions=None):
     """Return the same safe, searchable public projection used by the static site."""
     root = root.resolve(strict=True)
-    return {"schema_version": 1, "items": make_records(root, read_editions(root) if editions is None else editions)}
+    editions = read_editions(root) if editions is None else editions
+    reviews = [{"edition": e.slug, "start_date": e.window_start.isoformat(), "end_date": e.day.isoformat(),
+                "scope": list(e.scope), "highlights": [{"text": text, "permalink": f"{e.slug}/#item-{key}"}
+                                                 for text, key in e.highlights]}
+               for e in editions if e.window_start]
+    return {"schema_version": 1, "items": make_records(root, editions), "retrospectives": reviews}
 
 
 def link(label, url):
@@ -426,8 +493,9 @@ def page(edition, editions, items, home):
         anchor = "item-" + r["id"]
         title = esc(r["title"])
         toc.append(f'<li><a href="#{anchor}">{title}</a></li>')
+        published = f' · Published {esc(r["published_date"])}' if "published_date" in r else ""
         part = [f'<article id="{anchor}"><h2><a href="{prefix}{r["permalink"]}">{title}</a></h2>',
-                f'<p class="source">{link(r["publisher"], r["original_url"])}</p>',
+                f'<p class="source">{link(r["publisher"], r["original_url"])}{published}</p>',
                 f'<p>{esc(r["summary"])}</p>', bar_comparisons(r["metrics"])]
         if r.get("editorial_context"):
             part.append(f'<p>{esc(r["editorial_context"])}</p>')
@@ -442,10 +510,15 @@ def page(edition, editions, items, home):
             tags = "".join(f'<li><a href="{prefix}search/?q={quote(t, safe="")}">{esc(t)}</a></li>' for t in r["tags"])
             part.append(f'<ul class="tags" aria-label="Topics">{tags}</ul>')
         articles.append("".join(part) + "</article>")
+    intro = ""
+    if edition.window_start:
+        bullets = "".join(f'<li><a href="#item-{key}">{esc(label)}</a></li>' for label, key in edition.highlights)
+        scope = "".join(f"<p>{esc(note)}</p>" for note in edition.scope)
+        intro = (f'<h2>Findings</h2><ul>{bullets}</ul>' if bullets else "") + f'<h2>Coverage</h2>{scope}'
     contents = (f'<div class="wrap doc"><aside class="side" id="edition-nav"><nav aria-label="Edition archive"><h2>Editions</h2>'
                 f'<ul>{"".join(archive)}</ul></nav><nav aria-label="On this page"><h2>On this page</h2>'
                 f'<ul>{"".join(toc)}</ul></nav></aside><main id="content"><h1>{esc(edition.label)}</h1>'
-                f'{"".join(articles)}</main></div>')
+                f'{intro}{"".join(articles)}</main></div>')
     return document(edition.label, prefix, contents)
 
 
@@ -454,7 +527,7 @@ def search_page(records):
     for r in records:
         # The same public fields used by the JSON index are searchable, including mathematical notation.
         fields = [r[key] for key in ("id", "title", "summary", "analysis", "publisher", "date", "edition")]
-        fields += [r.get("editorial_context", ""), r.get("metric_provenance", "")] + r["tags"]
+        fields += [r.get("published_date", ""), r.get("editorial_context", ""), r.get("metric_provenance", "")] + r["tags"]
         for category in ("metrics", "formulas", "figures"):
             for entry in r[category]:
                 fields.extend(str(v) for k, v in entry.items() if k != "source_url")
@@ -463,7 +536,8 @@ def search_page(records):
             for cells in table["rows"]:
                 fields.extend(cells)
         terms = html.escape(" ".join(fields).lower(), quote=True)
-        meta = html.escape(" · ".join([r["date"], r["publisher"]] + r["tags"]))
+        display_date = ("Published " + r["published_date"]) if "published_date" in r else r["date"]
+        meta = html.escape(" · ".join([display_date, r["publisher"]] + r["tags"]))
         rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
                     f'</h2><div class="meta">{meta}</div><p>{html.escape(r["summary"])}</p></li>')
     content = ('<main id="content" class="wrap search"><h1>Search the archive</h1><label for="query">'

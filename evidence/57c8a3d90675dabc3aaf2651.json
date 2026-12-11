@@ -1,0 +1,20 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.40469v1",
+  "analysis": "The authors hold the memory budget constant and compare decode at a common context length. A separate synthetic experiment shows the trade-off: frequent escape values can make compressed attention slower than its uncompressed baseline.",
+  "analysis_url": "https://arxiv.org/html/2611.40469v1#S5.SS2",
+  "tags": [
+    "KV cache",
+    "Lossless compression",
+    "Inference serving"
+  ],
+  "metrics": [
+    {
+      "label": "Largest end-to-end decode speedup at 96K tokens",
+      "value": 1.19,
+      "unit": "×",
+      "baseline": "Stock vLLM under the same KV memory budget",
+      "conditions": "Across four models, speedups ranged from 1.13× to 1.19×. Batch size 4, pipeline parallelism 4, four RTX 4090s or four L40S GPUs depending on model.",
+      "source_url": "https://arxiv.org/html/2611.40469v1#S5.SS2.p2.1"
+    }
+  ]
+}

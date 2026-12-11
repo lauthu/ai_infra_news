@@ -1,0 +1,22 @@
+{
+  "analysis": "On GB200, the published default-to-default comparison captures both measured post-warmup sizing and removal of the old 8% reservation. For Qwen3-8B the extensible cache was slightly smaller when both variants kept the old 0.92 limit. The table reports per-GPU capacity at startup; it cannot by itself establish serving throughput.",
+  "analysis_url": "https://github.com/vllm-project/vllm/pull/56492",
+  "tags": [
+    "KV cache",
+    "vLLM",
+    "Memory management"
+  ],
+  "formulas": [],
+  "metrics": [
+    {
+      "label": "Qwen3-8B KV capacity per GPU",
+      "value": 161.6,
+      "unit": "GiB",
+      "baseline": "150.2 GiB with extensible sizing off and the previous default limit of 0.92.",
+      "conditions": "GB200 with 189 GiB per GPU, Qwen3-8B TP1. New defaults versus old defaults. Each start used a fresh process after an unmeasured warmup; median of three interleaved pairs.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/56492"
+    }
+  ],
+  "figures": [],
+  "source_url": "https://github.com/vllm-project/vllm/releases/tag/v0.34.0"
+}

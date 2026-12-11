@@ -1,0 +1,20 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/combine-tile-code-and-simt-library-calls-in-one-kernel-with-nvidia-cuda-tile/",
+  "analysis": "A slab-decomposed FFT calls cuFFTDx for computation and NVSHMEM for transfers. The authors compare end-to-end scaling with cuFFTMp across problem sizes and precisions.",
+  "analysis_url": "https://developer.nvidia.com/blog/combine-tile-code-and-simt-library-calls-in-one-kernel-with-nvidia-cuda-tile/#how_cuda_tile_calls_simt_library_functions",
+  "tags": [
+    "CUDA Tile",
+    "GPU kernels",
+    "Distributed FFT",
+    "NVSHMEM"
+  ],
+  "metrics": [],
+  "figures": [
+    {
+      "label": "Distributed 3D FFT runtimes",
+      "description": "Figures 2 and 3 compare FP32 and FP64 complex FFTs with cuFFTMp on 1 to 64 VR200 NVL72 GPUs, for cube sizes from 512 to 2048 per dimension.",
+      "source_url": "https://developer.nvidia.com/blog/combine-tile-code-and-simt-library-calls-in-one-kernel-with-nvidia-cuda-tile/#compute_distributed_3d_ffts_with_cufftdx_and_nvshmem"
+    }
+  ],
+  "formulas": []
+}

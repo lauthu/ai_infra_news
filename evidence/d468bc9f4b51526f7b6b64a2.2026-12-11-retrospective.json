@@ -1,0 +1,36 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/",
+  "analysis": "On a mixed-precision training run, the authors compared job-level TFU with application-reported model FLOP utilization. Memory-bound inference can deliver low TFU even when the workload is performing as expected.",
+  "analysis_url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/#tensor_flop_utilization",
+  "tags": [
+    "GPU telemetry",
+    "Tensor Cores",
+    "Distributed training",
+    "Utilization"
+  ],
+  "metrics": [
+    {
+      "label": "Correlation of per-job TFU and MFU",
+      "value": 0.98,
+      "unit": "correlation coefficient",
+      "baseline": "Application-reported model FLOP utilization for the same jobs",
+      "conditions": "174 jobs from roughly 30 days of mixed-precision hybrid Mamba-Transformer MoE pretraining on 6144 GB200 GPUs. The authors report a mean difference within one percentage point.",
+      "source_url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/#tensor_flop_utilization"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Fleet utilization by job type",
+      "description": "Figure 2 groups GPU-hour-weighted TFU estimates by workload, with sampling confidence intervals across 54.8 million GPU-hours.",
+      "source_url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/#tfu_by_job_type_across_a_fleet"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Clock-adjusted utilization",
+      "expression": "TFU = TPA × (current SM clock / reference SM clock)",
+      "context": "TPA is the fraction of cycles the Tensor Core pipe is active. The reference is the clock used for the published Tensor Core peak when available.",
+      "source_url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/#tensor_flop_utilization"
+    }
+  ]
+}

@@ -33,15 +33,16 @@ def search(items, query, limit):
             connection.execute(
                 "INSERT INTO docs(rowid, title, tags, prose, evidence) VALUES(?, ?, ?, ?, ?)",
                 (i, item["title"], " ".join(item["tags"]),
-                 " ".join(item.get(k) or "" for k in ("publisher", "summary", "analysis", "editorial_context")),
+                 " ".join(item.get(k) or "" for k in ("publisher", "summary", "analysis", "editorial_context",
+                                                       "published_date", "edition")),
                  " ".join(evidence)),
             )
         rows = connection.execute(
             "SELECT rowid FROM docs WHERE docs MATCH ? "
             "ORDER BY bm25(docs, 6, 4, 1, 2), rowid LIMIT ?", (match, limit),
         )
-        fields = ("id", "edition", "title", "tags", "permalink")
-        return [{k: items[row - 1][k] for k in fields} for row, in rows]
+        fields = ("id", "edition", "published_date", "title", "tags", "permalink")
+        return [{k: items[row - 1][k] for k in fields if k in items[row - 1]} for row, in rows]
     finally:
         connection.close()
 

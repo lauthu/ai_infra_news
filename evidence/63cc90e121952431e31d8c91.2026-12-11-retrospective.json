@@ -1,0 +1,33 @@
+{
+  "analysis": "In the PR’s high-concurrency benchmark, more requests fit at once and the first token arrived sooner, while subsequent tokens took longer. Figures here are from a serving run. The separate fraction-valued maximum-concurrency figures in the PR are startup estimates.",
+  "analysis_url": "https://github.com/vllm-project/vllm/pull/61243",
+  "tags": [
+    "KV cache",
+    "vLLM",
+    "Long context",
+    "Hybrid attention"
+  ],
+  "formulas": [],
+  "metrics": [
+    {
+      "label": "Time to first token with HiSparse",
+      "value": 384,
+      "unit": "s",
+      "baseline": "634 s on the same server with HiSparse disabled.",
+      "conditions": "GLM-5.3-Flash, TP4 on four B200 GPUs, FP8 KV, 200 GiB host pool. Random 128k-input/16k-output-token requests at concurrency 256, fixed lengths, EOS ignored, seed 42.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/61243",
+      "baseline_value": 634
+    },
+    {
+      "label": "Time per output token with HiSparse",
+      "value": 68.2,
+      "unit": "ms/token",
+      "baseline": "29.1 ms/token without HiSparse.",
+      "conditions": "Same GLM-5.3-Flash TP4 run: four B200 GPUs, FP8 KV, 200 GiB host pool, 128k input/16k output, 256 concurrent random requests, fixed lengths, EOS ignored, seed 42.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/61243",
+      "baseline_value": 29.1
+    }
+  ],
+  "figures": [],
+  "source_url": "https://github.com/vllm-project/vllm/releases/tag/v0.35.0"
+}

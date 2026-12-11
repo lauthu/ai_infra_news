@@ -1,0 +1,10 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.39177v1",
+  "analysis": "With homogeneous workers and exponentially distributed delays, the predicted idle probability tends to one half. This is a mathematical limit under those delay assumptions. The paper separately analyzes mixed deterministic and random delays and stragglers.",
+  "analysis_url": "https://arxiv.org/html/2611.39177v1#S4.SS1",
+  "tags": [
+    "Collectives",
+    "Distributed training",
+    "Performance modeling"
+  ]
+}

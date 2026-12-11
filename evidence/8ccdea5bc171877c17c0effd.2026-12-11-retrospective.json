@@ -1,0 +1,24 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-11-12-rl-small-dense-tpu-v7",
+  "analysis": "A controlled toggle on the final stack isolates KV persistence. Earlier end-to-end milestones changed several settings together, including the prompt limit, so they give a different comparison.",
+  "analysis_url": "https://vllm.ai/blog/2026-11-12-rl-small-dense-tpu-v7#phase-iii-optimize-the-whole-rl-cycle",
+  "tags": [
+    "TPU",
+    "GRPO",
+    "KV cache",
+    "Distributed training"
+  ],
+  "metrics": [
+    {
+      "label": "Median rollout-to-update step",
+      "value": 57.9,
+      "unit": "s",
+      "baseline": "Final configuration freeing KV buffers during weight synchronization",
+      "conditions": "Qwen3-0.6B BF16 on 64 TPU v7 chips, synchronous GRPO. Median over steady-state steps starting with step 3 in a 20-step run, using the final 4096-token prompt cap.",
+      "source_url": "https://vllm.ai/blog/2026-11-12-rl-small-dense-tpu-v7#phase-iii-optimize-the-whole-rl-cycle",
+      "baseline_value": 60.3
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

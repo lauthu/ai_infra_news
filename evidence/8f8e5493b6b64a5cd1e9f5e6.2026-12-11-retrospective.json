@@ -1,0 +1,24 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-11-30-suffix-decoding-mrv2",
+  "analysis": "The default drafter proposes eight tokens. The adaptive path needs an attention backend that can replay variable-length decode batches. The authors report one run per point and a throughput advantage that depends on concurrency.",
+  "analysis_url": "https://vllm.ai/blog/2026-11-30-suffix-decoding-mrv2#performance",
+  "tags": [
+    "vLLM",
+    "Speculative decoding",
+    "Triton",
+    "CUDA graphs"
+  ],
+  "metrics": [
+    {
+      "label": "Offline output throughput",
+      "value": 806.8,
+      "unit": "tokens/s",
+      "baseline": "Default suffix decoding in vLLM v0.34.0, with fixed draft verification",
+      "conditions": "64 concurrent requests, one NVIDIA L4, Qwen2.5-7B-Instruct BF16, greedy decoding up to 256 tokens on a mixed prompt set. The adaptive configuration used TRITON_ATTN.",
+      "source_url": "https://vllm.ai/blog/2026-11-30-suffix-decoding-mrv2#performance",
+      "baseline_value": 390.8
+    }
+  ],
+  "figures": [],
+  "formulas": []
+}

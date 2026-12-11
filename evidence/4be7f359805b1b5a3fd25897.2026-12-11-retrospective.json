@@ -1,0 +1,14 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/evaluating-gpu-node-health-in-ai-factories-with-nvidia-health-validation/",
+  "analysis": "The walkthrough distinguishes evaluation from operator action. Its pinned implementation lists GB200 as validated and GB300 as experimental. Input availability, architecture and execution context affect check coverage.",
+  "analysis_url": "https://developer.nvidia.com/blog/evaluating-gpu-node-health-in-ai-factories-with-nvidia-health-validation/#step_3_inspect_severity_and_check_coverage",
+  "tags": [
+    "Cluster operations",
+    "GPU health",
+    "Workload scheduling",
+    "Observability"
+  ],
+  "metrics": [],
+  "figures": [],
+  "formulas": []
+}
