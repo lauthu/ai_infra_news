@@ -6,7 +6,7 @@ An English AI infrastructure reading journal for people and agents. Start with t
 
 [Daily digest on GitHub Actions](https://github.com/lauthu/news/actions/workflows/daily.yml) runs at **14:00 Asia/Shanghai (06:00 UTC)** on GitHub-hosted Linux. GitHub may start a scheduled run later during busy periods. Each published edition produces a [private GitHub issue](https://github.com/lauthu/news/issues) assigned to the repository owner with a mention, the day's reading, and a link to the committed edition. GitHub handles mobile and email delivery according to your [notification settings](https://github.com/settings/notifications). The Mac can be off.
 
-To run it now or retry, open the workflow, choose **Run workflow** on **main**, or use `gh workflow run daily.yml --ref main`. Re-running an edition reuses the published archive and delivery issue. A healthy run with no relevant items leaves the archive quiet.
+To run it now or retry, open the workflow, choose **Run workflow** on **main**, or use `gh workflow run daily.yml --ref main`. Re-running an edition reuses the published archive and delivery issue. A healthy run with no relevant items leaves the archive quiet. To review the English editing on an already published shortlist, enable **Re-edit a published edition into a review artifact only**. The resulting Markdown is available as a workflow artifact for three days.
 
 ## How an edition is produced
 

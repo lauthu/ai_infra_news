@@ -13,9 +13,10 @@ import sys
 import tempfile
 
 if __package__:
-    from . import brief, editorial
+    from . import brief, check, editorial
 else:
     import brief
+    import check
     import editorial
 
 
@@ -140,7 +141,32 @@ def add_evidence(root, files, topic, item, editing, card, day):
     return relative
 
 
-def generate(root, day, model=None, preview=None):
+def published_selection(root, day):
+    """Re-edit exactly the archived shortlist, provided its feed revisions are still cached."""
+    relative = f"digests/{day}.md"
+    text = (root / relative).read_text(encoding="utf-8")
+    links = re.findall(r"\[Source note\]\(\.\./(sources/[\w./-]+\.md)\)", text)
+    if not links or len(links) > brief.MAX_ITEMS or len(links) != len(set(links)):
+        raise ValueError("Unsupported published edition: expected unique generated source-note links")
+    patterns = brief.topic_patterns(json.loads((root / "config/interests.json").read_text(encoding="utf-8")))
+    candidates = []
+    with sqlite3.connect((root / ".state/news.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        for card in links:
+            meta = check.metadata(destination(root, card).read_text(encoding="utf-8"))
+            if source_path(day, meta) != card:
+                raise ValueError("Published preview accepts only generated source-note paths")
+            row = db.execute("SELECT * FROM items WHERE id=?", (meta["id"],)).fetchone()
+            if row is None or any((row[k] or "") != meta[k] for k in ("updated", "published", "source", "url")):
+                raise ValueError(f"Archived revision missing or changed in the feed cache: {meta['id']}")
+            data = {k: row[k] or "" for k in ("id", "title", "url", "source", "updated", "published", "summary")}
+            search = brief.normalized_text(" ".join(data[k] for k in ("title", "summary", "source")))
+            data["topics"] = [label for label, terms in patterns.items() if any(t.search(search) for t in terms)]
+            candidates.append(data)
+    return {"status": "ready", "digest": relative, "candidates": candidates}
+
+
+def generate(root, day, model=None, preview=None, published_preview=False):
     root = root.resolve()
     if model:
         editorial.model_url(model)
@@ -149,7 +175,10 @@ def generate(root, day, model=None, preview=None):
         raise ValueError("Use a separate directory outside the archive for previews")
     if preview is not None and output.exists() and any(output.iterdir()):
         raise ValueError("Use an empty preview directory")
-    report = brief.select(root, day, ignore_existing=preview is not None)
+    if published_preview and preview is None:
+        raise ValueError("--published-preview requires a separate --preview directory")
+    report = (published_selection(root, day) if published_preview
+              else brief.select(root, day, ignore_existing=preview is not None))
     relative = report["digest"]
     result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}}
     if report["status"] != "ready":
@@ -169,7 +198,8 @@ def generate(root, day, model=None, preview=None):
         if editing["mode"] == "local model" and editing["quote"] and coverage != "Title and link only":
             for topic in item.get("topics", []):
                 if topic in TOPICS:
-                    path_key = add_evidence(output, files, topic, item, editing, card, day)
+                    path_key = add_evidence(root if published_preview else output, files,
+                                            topic, item, editing, card, day)
                     if path_key:
                         related.add(path_key)
                     break
@@ -180,7 +210,7 @@ def generate(root, day, model=None, preview=None):
             question = next(q for slug, q in TOPICS.values() if relative_topic == f"topics/{slug}.md")
             text += f"- [{question}](../{relative_topic})\n"
     older = f"{day}.zh.md"
-    if (output / "digests" / older).is_file():
+    if ((root if published_preview else output) / "digests" / older).is_file():
         text += f"\n[Earlier Chinese edition]({older})\n"
     methods = ", ".join(f"{n} {name}" for name, n in sorted(counts.items()))
     text += (f"\n## Coverage\n\n{coverage_text}\n\n"
@@ -199,11 +229,13 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--preview", type=Path, metavar="EMPTY_DIR",
                         help="Write the next unarchived candidates to a separate empty directory")
+    parser.add_argument("--published-preview", action="store_true",
+                        help="With --preview, reuse the same published bot edition's cached input revisions")
     parser.add_argument("--model-url", default=os.environ.get("NEWS_MODEL_URL"),
                         help="Loopback llama.cpp chat completion endpoint")
     args = parser.parse_args()
     try:
-        result = generate(args.root, args.date, args.model_url, args.preview)
+        result = generate(args.root, args.date, args.model_url, args.preview, args.published_preview)
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.exit(1, f"edition: {error}\n")
     json.dump(result, sys.stdout, ensure_ascii=False)

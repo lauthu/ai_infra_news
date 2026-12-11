@@ -9,6 +9,11 @@ on:
         type: string
         required: false
 
+      preview_published:
+        description: Re-edit a published edition into a review artifact only
+        type: boolean
+        default: false
+
 permissions: {}
 concurrency:
   group: news-daily-main
@@ -35,6 +40,7 @@ jobs:
         id: plan
         env:
           REQUESTED_DAY: ${{ inputs.date }}
+          REVIEW: ${{ inputs.preview_published == true }}
         run: |
           python3 - <<'PY'
           from datetime import date, datetime
@@ -47,10 +53,15 @@ jobs:
               raise SystemExit('A future edition cannot be published.')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print('day=' + day.isoformat(), file=out)
-              print('exists=' + str(Path(f'digests/{day}.md').is_file()).lower(), file=out)
+              existing = Path(f'digests/{day}.md').is_file()
+              review = os.environ['REVIEW'] == 'true'
+              if review and not existing:
+                  raise SystemExit('The requested edition has not been published yet.')
+              print('exists=' + str(existing).lower(), file=out)
+              print('gather=' + str(review or not existing).lower(), file=out)
           PY
       - name: Restore recent candidates and feed validators
-        if: steps.plan.outputs.exists != 'true'
+        if: steps.plan.outputs.gather == 'true'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .state/news.sqlite3
@@ -58,7 +69,7 @@ jobs:
           restore-keys: news-sqlite-v1-
       - name: Collect public feeds
         id: collect
-        if: steps.plan.outputs.exists != 'true'
+        if: steps.plan.outputs.gather == 'true'
         env:
           DAY: ${{ steps.plan.outputs.day }}
         run: python3 scripts/collect.py --date "$DAY"
@@ -86,7 +97,7 @@ jobs:
                   print(f'::warning::Feed unavailable: {source}')
           PY
       - name: Start the local editor
-        if: steps.plan.outputs.exists != 'true' && steps.select.outputs.count != '0'
+        if: inputs.preview_published == true || (steps.plan.outputs.exists != 'true' && steps.select.outputs.count != '0')
         run: |
           if ! bash scripts/local_model.sh; then
             echo "::warning::Local model unavailable; the edition will use its disclosed fallback."
@@ -96,7 +107,22 @@ jobs:
         env:
           DAY: ${{ steps.plan.outputs.day }}
         run: python3 scripts/edition.py --date "$DAY"
+      - name: Re-edit the published shortlist for review
+        if: inputs.preview_published == true
+        env:
+          DAY: ${{ steps.plan.outputs.day }}
+        run: |
+          python3 scripts/edition.py --date "$DAY" --published-preview --preview "$RUNNER_TEMP/review"
+      - name: Save the editorial preview
+        if: inputs.preview_published == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editorial-preview
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 3
       - name: Verify the archive
+        if: inputs.preview_published != true
         id: archive
         env:
           DAY: ${{ steps.plan.outputs.day }}

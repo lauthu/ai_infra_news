@@ -82,9 +82,9 @@ class EditionTests(unittest.TestCase):
         self.assertFalse(editorial.approved("arxiv", "https://arxiv.org.evil.invalid/paper"))
         self.assertFalse(editorial.approved("sglang-releases", "https://github.com/other/repo/releases/a"))
         with self.assertRaises(ValueError):
-            editorial.validate(dict(DRAFT, summary="The throughput grows 1000%."), ITEM["title"], ITEM["summary"])
+            editorial.validate(dict(DRAFT, evidence=1, summary="The throughput grows 1000%."), ITEM["title"], [ITEM["summary"]])
         with self.assertRaises(ValueError):
-            editorial.validate(dict(DRAFT, quote="An entirely novel quote."), ITEM["title"], ITEM["summary"])
+            editorial.validate(dict(DRAFT, evidence=999), ITEM["title"], [ITEM["summary"]])
         item = dict(ITEM, title="推理调度改进", summary="关于新调度方法的一段中文简介。")
         with patch.object(editorial, "passage", return_value=("Feed excerpt", item["summary"])), \
              patch.object(editorial, "infer", side_effect=TimeoutError):
@@ -107,7 +107,8 @@ class EditionTests(unittest.TestCase):
                 received["path"] = self.path
                 received["auth"] = self.headers.get("Authorization")
                 received["payload"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                response = json.dumps({"choices": [{"message": {"content": json.dumps(DRAFT)}}]}).encode()
+                fields = {k: DRAFT[k] for k in ("headline", "summary", "why")}
+                response = json.dumps({"choices": [{"message": {"content": json.dumps(dict(fields, evidence=1))}}]}).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(response)))
                 self.end_headers()
@@ -120,13 +121,14 @@ class EditionTests(unittest.TestCase):
             worker = threading.Thread(target=server.handle_request, daemon=True)
             worker.start()
             url = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
-            self.assertEqual(editorial.infer(ITEM, ITEM["summary"], url), DRAFT)
+            self.assertEqual(editorial.infer(ITEM, ITEM["summary"], url), dict(DRAFT, quote=ITEM["summary"]))
             worker.join(timeout=2)
         self.assertIsNone(received["auth"])
         self.assertEqual(received["path"], "/v1/chat/completions")
         self.assertEqual(received["payload"]["model"], "local")
         source_data = json.loads(received["payload"]["messages"][1]["content"])
-        self.assertEqual(set(source_data), {"title", "source_passage"})
+        self.assertEqual(source_data, {"title": ITEM["title"], "passages": {"1": ITEM["summary"]}})
+        self.assertEqual(received["payload"]["response_format"]["type"], "json_schema")
 
 
 if __name__ == "__main__":
