@@ -269,9 +269,12 @@ def fallback(item, text, coverage):
         signals = re.compile(r"\b(introduc\w*|propos\w*|present\w*|show\w*|demonstrat\w*|implement\w*|"
                              r"improv\w*|diagnos\w*|enabl\w*|reduc\w*|supports?|allows?)\b", re.I)
         # A short, specific finding is more useful than the first sentence of an abstract.
-        candidates = [s for s in sentences if len(s.split()) >= 5 and not s.endswith(("…", "..."))]
-        sentence = max(candidates, key=lambda s: (bool(signals.search(s)), len(s.split()) <= 20),
-                       default=sentences[0])
+        # Release announcements sometimes lead with a link to a mirror or changelog.
+        # Keep the primary-source link in its own field and select a substantive sentence.
+        link_text = re.compile(r"https?://|www\.|\b[\w.-]+\.[a-z]{2,}/|@\w+|(?<!\w)#\d+", re.I)
+        candidates = [s for s in sentences if len(s.split()) >= 5 and not s.endswith(("…", "..."))
+                      and not link_text.search(s)]
+        sentence = max(candidates, key=lambda s: (bool(signals.search(s)), len(s.split()) <= 20), default="")
         words = sentence.split()
         if len(words) > 20:
             excerpt = " ".join(words[:20]) + "…"

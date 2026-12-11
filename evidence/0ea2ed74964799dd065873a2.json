@@ -1,0 +1,43 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.16196v1",
+  "analysis": "BraidKV predicts the next tool response length to estimate how much prefill time can hide a cache load. A request with a long prefix and a short suffix has many bytes to fetch and little compute to overlap. Splitting its blocks across HBM, DRAM and SSD can reserve scarce fast-tier space for the requests most likely to stall.",
+  "analysis_url": "https://arxiv.org/html/2612.16196v1#S3.SS2",
+  "tags": [
+    "KV cache",
+    "prefix caching",
+    "tiered storage",
+    "prefill",
+    "TTFT"
+  ],
+  "formulas": [
+    {
+      "label": "Required loading bandwidth",
+      "expression": "B* = KVBytes(N) / C*",
+      "context": "N counts cached blocks. C* is the predicted time available for loading. Halving that budget doubles the required bandwidth for the same prefix.",
+      "source_url": "https://arxiv.org/html/2612.16196v1#S3.SS2"
+    },
+    {
+      "label": "Overlapped loading time (Eq. 4)",
+      "expression": "M_L(h,d,x) = max(T_dram(d + x), T_ssd(x))",
+      "context": "h, d and x count blocks in HBM, DRAM and SSD. SSD blocks also traverse the DRAM-to-GPU path. The slower of the two concurrent transfers sets the load time.",
+      "source_url": "https://arxiv.org/html/2612.16196v1#S3.E4"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Mean TTFT reduction",
+      "value": 16.0,
+      "unit": "%",
+      "baseline": "Inclusive BraidKV with the same pipelined swap implementation",
+      "conditions": "Exclusive placement vs inclusive placement. SWE replay at 180 requests/min, Qwen3-30B-A3B, TP2/EP2, on an eight-H20 server.",
+      "source_url": "https://arxiv.org/html/2612.16196v1#S5.SS5"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 18 · Exclusive vs inclusive KV storage",
+      "description": "Panels (a)–(d) connect distinct cached blocks, tier hits and exposed loading time to mean TTFT.",
+      "source_url": "https://arxiv.org/html/2612.16196v1#S5.F18"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-10-zaya1.5-8b-diffusion",
+  "analysis": "ZAYA packs eight causal verification rows and sixteen bidirectional mask rows into each request. The groups share a KV-cache read, so a step can verify the previous draft and propose the next seven tokens. At higher concurrency, the extra rows consume more compute and the throughput advantage shrinks.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-10-zaya1.5-8b-diffusion#single-forward-self-speculative-decoding",
+  "tags": [
+    "speculative decoding",
+    "vLLM",
+    "GB300",
+    "throughput"
+  ],
+  "metrics": [
+    {
+      "label": "Output throughput ratio",
+      "value": 2.2,
+      "unit": "×",
+      "baseline": "Autoregressive decoding of the same ZAYA1.5-8B-Diffusion checkpoint",
+      "conditions": "One GB300, one request, selected agentic and reasoning prompts, temperature 1, up to 4,096 output tokens per request.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-zaya1.5-8b-diffusion#performance"
+    },
+    {
+      "label": "Output throughput ratio",
+      "value": 1.7,
+      "unit": "×",
+      "baseline": "Autoregressive decoding of the same ZAYA1.5-8B-Diffusion checkpoint",
+      "conditions": "One GB300, 128 concurrent requests, selected agentic and reasoning prompts, temperature 1, up to 4,096 output tokens per request.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-zaya1.5-8b-diffusion#performance"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 4 · Decode speed and aggregate throughput",
+      "description": "The publisher plots per-user decode speed against total GPU output throughput. Each point represents one concurrency setting.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-zaya1.5-8b-diffusion#performance"
+    }
+  ]
+}

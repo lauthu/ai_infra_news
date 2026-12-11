@@ -27,8 +27,9 @@ def check_staged(day, raw):
         old_mode, new_mode, _, _, status = meta.decode("ascii").split()
         name = filename.decode("utf-8")
         note = re.fullmatch(r"sources/[0-9]{4}-[0-9]{2}/[A-Za-z0-9][A-Za-z0-9._-]*\.md", name)
+        supplement = re.fullmatch(rf"evidence/[a-f0-9]{{24}}(?:\.(?:v[1-9][0-9]*|{day}(?:-first)?))?\.json", name)
         regular = new_mode == "100644" and old_mode in (":000000", ":100644")
-        if not regular or not ((name == digest or note) and status == "A" or
+        if not regular or not ((name == digest or note or supplement) and status == "A" or
                                name in TOPIC_FILES and status in ("A", "M")):
             raise ValueError(f"Unexpected editorial change: {status} {name}")
         changed.add(name)

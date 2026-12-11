@@ -1,0 +1,88 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.16243v1",
+  "analysis": "A cache method describes operations on a logical tensor. The compiler chooses where each runs and emits entry points that engine hooks call. This isolates method logic from cache allocation and attention layout. The authors integrated 14 methods with both vLLM and SGLang.",
+  "analysis_url": "https://arxiv.org/html/2612.16243v1#S3.F2",
+  "tags": [
+    "KV cache",
+    "Compilers",
+    "Serving engines"
+  ],
+  "formulas": [
+    {
+      "label": "Quantized attention rewrite",
+      "expression": "q · (s c + z) = s (q · c) + z Σᵢ qᵢ",
+      "context": "With per-token scalar scale s and offset z, the query q can multiply the integer key codes c directly, avoiding reconstruction of a full-precision key.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.SS5"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "QuaRot median TTFT on LongBench",
+      "value": 0.36,
+      "unit": "s",
+      "baseline": "18.9 s with full KV cache at 4 requests/s.",
+      "conditions": "Authors’ vLLM replay with MiniMax-M2.7 on four H200 GPUs with 4-bit QuaRot. The LongBench workload repeats sampled prompts.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS6",
+      "baseline_value": 18.9
+    },
+    {
+      "label": "SnapKV score at 1,024 retained tokens",
+      "value": 49.19,
+      "unit": "LongBench points",
+      "baseline": "50.51 with full KV cache.",
+      "conditions": "Qwen3-8B. Mean over NarrativeQA, HotpotQA, TriviaQA and QMSum. The reported relative score decrease is 2.6%.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#A2.T5",
+      "baseline_value": 50.51
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 4 · Returning blocks to the allocator",
+      "description": "Different heads can retain different tokens. Packing the survivors into a shared range releases whole blocks.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.F4"
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 5 · Qwen3-8B token eviction budgets and LongBench scores",
+      "columns": [
+        "Method",
+        "Dataset",
+        "Budget (tok)",
+        "Score",
+        "Drop (%)"
+      ],
+      "rows": [
+        [
+          "Full KV",
+          "LongBench",
+          "–",
+          "50.51",
+          "–"
+        ],
+        [
+          "SnapKV",
+          "LongBench",
+          "1,024",
+          "49.19",
+          "2.6"
+        ],
+        [
+          "TOVA",
+          "LongBench",
+          "1,536",
+          "49.42",
+          "2.2"
+        ],
+        [
+          "Scissorhands",
+          "LongBench",
+          "1,536",
+          "49.35",
+          "2.3"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.16243v1#A2.T5"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.36722v2",
+  "analysis": "PipeLilt assigns layers to pipeline stages offline. At run time it selects a prefill chunk size and a speculative draft length together. Longer drafts can deliver more verified tokens per step but increase verification time. The scheduler accounts for in-flight drafts created with the previous length when estimating decode latency.",
+  "analysis_url": "https://arxiv.org/html/2611.36722v2#S4.SS1",
+  "tags": [
+    "pipeline parallelism",
+    "speculative decoding",
+    "scheduling",
+    "TPOT",
+    "throughput"
+  ],
+  "formulas": [
+    {
+      "label": "Decode latency guard (Eq. 2, compact notation)",
+      "expression": "max(L_steady(c, K), L_transition(c, K)) ≤ τ",
+      "context": "c is the prefill chunk size, K the proposed draft length, and τ the target time per output token. Both estimates must pass while earlier drafts are still in flight.",
+      "source_url": "https://arxiv.org/html/2611.36722v2#S4.E2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Valid output-token throughput gain",
+      "value": 19.4,
+      "unit": "%",
+      "baseline": "vLLM",
+      "conditions": "BF16, colocated prefill/decode, OpenSWE replay on a PCIe 5.0 server with eight RTX PRO 6000 Blackwell GPUs. Qwen3.8-27B, two pipeline stages.",
+      "source_url": "https://arxiv.org/html/2611.36722v2#S6.SS2"
+    },
+    {
+      "label": "Valid output-token throughput gain",
+      "value": 32.6,
+      "unit": "%",
+      "baseline": "vLLM",
+      "conditions": "BF16, colocated prefill/decode, OpenSWE replay on a PCIe 5.0 server with eight RTX PRO 6000 Blackwell GPUs. Qwen3.5-122B-A10B, four pipeline stages.",
+      "source_url": "https://arxiv.org/html/2611.36722v2#S6.SS2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2 · Colocated serving throughput",
+      "description": "Token and request throughput are separate measurements. Percentage labels in the figure use PipeLilt as denominator. The gains above use vLLM as denominator, as in the section text.",
+      "source_url": "https://arxiv.org/html/2611.36722v2#S6.F2"
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 6 · Qwen3.8-27B throughput (tokens/s) without and with prefill microbatching across workloads W1–W5",
+      "columns": [
+        "Row",
+        "W1",
+        "W2",
+        "W3",
+        "W4",
+        "W5"
+      ],
+      "rows": [
+        [
+          "w/o",
+          "224.17",
+          "889.70",
+          "1559.74",
+          "1548.45",
+          "883.97"
+        ],
+        [
+          "w/",
+          "342.19",
+          "1365.35",
+          "1587.76",
+          "1561.81",
+          "1219.86"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2611.36722v2#S3.T6"
+    }
+  ]
+}

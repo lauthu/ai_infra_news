@@ -13,11 +13,12 @@ import sys
 import tempfile
 
 if __package__:
-    from . import brief, check, editorial
+    from . import brief, check, editorial, technical_evidence
 else:
     import brief
     import check
     import editorial
+    import technical_evidence
 
 
 TOPICS = {
@@ -189,6 +190,10 @@ def generate(root, day, model=None, preview=None, published_preview=False):
         card = source_path(day, item)
         path = destination(output, card)
         coverage, editing = editorial.edit(item, model)
+        supplement = technical_evidence.supplement(root, item, coverage, editing, day.isoformat())
+        if supplement:
+            evidence_path, evidence_json = supplement
+            files[evidence_path] = evidence_json
         body, block = make_entry(item, editing, coverage, card)
         if path.exists() and path.read_text(encoding="utf-8") != body:
             raise ValueError(f"Unpublished source note differs from this run: {card}. Preserve it before retrying.")

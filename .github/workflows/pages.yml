@@ -16,7 +16,8 @@ on:
     branches: [main]
     paths:
       - 'digests/*.md'
-      - 'scripts/build_pages.py'
+      - 'scripts/**'
+      - 'evidence/*.json'
       - '.github/workflows/pages.yml'
 
 permissions: {}
@@ -37,7 +38,8 @@ jobs:
       artifact: ${{ steps.render.outputs.artifact }}
       commit: ${{ steps.render.outputs.commit }}
       digest_tree: ${{ steps.render.outputs.digest_tree }}
-      renderer_blob: ${{ steps.render.outputs.renderer_blob }}
+      scripts_tree: ${{ steps.render.outputs.scripts_tree }}
+      evidence_tree: ${{ steps.render.outputs.evidence_tree }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -62,7 +64,8 @@ jobs:
           import re, sys
 
           site = Path(sys.argv[1])
-          expected = {'index.html', 'styles.css'}
+          assets = {'index.html', 'styles.css', 'index.json', 'search.js', 'search/index.html'}
+          expected = set(assets)
           for note in Path('digests').glob('*.md'):
               if re.fullmatch(r'\d{4}-\d{2}-\d{2}', note.stem):
                   expected.add(f'{date.fromisoformat(note.stem)}/index.html')
@@ -81,16 +84,17 @@ jobs:
               if path.stat().st_size == 0:
                   raise SystemExit('Unexpected empty public file.')
               actual.add(name)
-          if not {'index.html', 'styles.css'} <= actual or not any('/' in name for name in actual):
+          if not assets <= actual or not (actual - assets):
               raise SystemExit('Incomplete public artifact.')
           PY
           {
             echo "artifact=public-html-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             echo "commit=$(git rev-parse HEAD)"
             echo "digest_tree=$(git rev-parse HEAD:digests)"
-            echo "renderer_blob=$(git rev-parse HEAD:scripts/build_pages.py)"
+            echo "scripts_tree=$(git rev-parse HEAD:scripts)"
+            echo "evidence_tree=$(git rev-parse HEAD:evidence)"
           } >> "$GITHUB_OUTPUT"
-      - name: Upload only verified HTML and CSS
+      - name: Upload the verified static reading site
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           name: ${{ steps.render.outputs.artifact }}
@@ -115,13 +119,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILT: ${{ needs.build.outputs.commit }}
           DIGEST_TREE: ${{ needs.build.outputs.digest_tree }}
-          RENDERER_BLOB: ${{ needs.build.outputs.renderer_blob }}
+          SCRIPTS_TREE: ${{ needs.build.outputs.scripts_tree }}
+          EVIDENCE_TREE: ${{ needs.build.outputs.evidence_tree }}
         run: |
           main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [[ "$main" != "$BUILT" ]]; then
-            tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$main" --jq '.tree[] | select(.path=="digests") | .sha')
-            renderer=$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/build_pages.py?ref=$main" --jq .sha)
-            if [[ "$tree" != "$DIGEST_TREE" || "$renderer" != "$RENDERER_BLOB" ]]; then
+            tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$main")
+            if ! jq -e --arg d "$DIGEST_TREE" --arg e "$EVIDENCE_TREE" --arg s "$SCRIPTS_TREE" \
+              '[.tree[] | {key: .path, value: .sha}] | from_entries | .digests == $d and .evidence == $e and .scripts == $s' \
+              <<< "$tree" >/dev/null; then
               echo "Newer render inputs are on main. The newer run will publish them." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

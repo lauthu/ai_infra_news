@@ -1,10 +1,13 @@
 from contextlib import redirect_stderr
 from html.parser import HTMLParser
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from scripts import build_pages as pages
 
@@ -56,7 +59,7 @@ class PagesTests(unittest.TestCase):
         (self.root / "topics/never-publish.md").write_text("Private topic sentinel")
         self.assertEqual(pages.build(self.root, self.output), (1, 1))
         self.assertEqual(sorted(str(p.relative_to(self.output)) for p in self.output.rglob("*") if p.is_file()),
-                         [f"{DAY}/index.html", "index.html", "styles.css"])
+                         [f"{DAY}/index.html", "index.html", "index.json", "search.js", "search/index.html", "styles.css"])
         page = (self.output / DAY / "index.html").read_text()
         self.assertIn("A safe &amp; useful result", page)
         for forbidden in ("private", "never-publish", "local model", "publisher abstract", "Related reading",
@@ -67,8 +70,77 @@ class PagesTests(unittest.TestCase):
         self.assertEqual([v for _, v in parser.destinations if "://" in v], [ORIGINAL])
         for _, local in parser.destinations:
             if not local.startswith(("#", "https://")):
-                target = self.output / DAY / local
+                target = self.output / DAY / urlsplit(local).path
                 self.assertTrue(target.is_dir() or target.is_file())
+
+    def test_structured_index_and_html_share_evidence_and_stable_permalinks(self):
+        previous = "2026-12-10"
+        (self.digests / (previous + ".md")).write_text(
+            self.daily.read_text().replace(DAY, previous).replace(ORIGINAL, ORIGINAL.replace("v1", "v2")))
+        source = ORIGINAL + "#S2"
+        evidence = {"analysis": "The batching result applies to long inputs.", "analysis_url": source,
+                    "tags": ["KV cache"], "formulas": [{"label": "Load condition", "expression": "t_load < t_step",
+                    "context": "Both times use the same units.", "source_url": source}],
+                    "metrics": [{"label": "Output throughput", "value": 2.2, "unit": "×",
+                    "baseline": "Autoregressive decoding", "conditions": "GB300, concurrency one", "source_url": source}],
+                    "result_tables": [{"label": "Table 2", "columns": ["Batch configuration", "P99 latency"],
+                    "rows": [["Constrained < 10", "42 ms"]], "source_url": source}],
+                    "figures": [{"label": "Figure 4", "description": "Output throughput at fixed concurrency.", "source_url": source}]}
+        with patch.object(pages, "load_evidence", side_effect=lambda root, url, edition: evidence if url == ORIGINAL else {}):
+            self.assertEqual(pages.build(self.root, self.output), (2, 2))
+            machine = json.loads((self.output / "index.json").read_text())
+            self.assertEqual(machine, pages.public_index(self.root))
+        self.assertEqual(machine["schema_version"], 1)
+        fresh, older = machine["items"]
+        self.assertEqual(fresh["id"], older["id"])
+        self.assertEqual(fresh["id"], pages.evidence_id(ORIGINAL))
+        self.assertEqual(fresh["metrics"], evidence["metrics"])
+        self.assertEqual(fresh["metric_provenance"], "source-reported")
+        self.assertNotIn("metric_provenance", older)
+        self.assertEqual(fresh["result_tables"], evidence["result_tables"])
+        self.assertEqual(older["metrics"], [])
+        self.assertEqual(older["original_url"], ORIGINAL.replace("v1", "v2"))
+        self.assertEqual(len(fresh["appearances"]), 2)
+        self.assertEqual(fresh["permalink"], f'{DAY}/#item-{fresh["id"]}')
+        self.assertEqual(older["permalink"], f'{previous}/#item-{older["id"]}')
+        page = (self.output / DAY / "index.html").read_text()
+        self.assertIn('id="item-' + fresh["id"] + '"', page)
+        self.assertIn("<table>", page)
+        self.assertIn("<meter", page)
+        self.assertIn("t_load &lt; t_step", page)
+        self.assertIn("GB300, concurrency one", page)
+        self.assertIn("Autoregressive decoding", page)
+        self.assertIn("Figure 4", page)
+        self.assertIn("Table 2 (excerpt)", page)
+        self.assertIn("Constrained &lt; 10", page)
+        self.assertIn("Technical analysis", page)
+        self.assertNotIn("file://", json.dumps(machine))
+        self.assertNotIn("private-identifier", json.dumps(machine))
+        search = (self.output / "search/index.html").read_text()
+        self.assertIn('href="../' + fresh["permalink"] + '"', search)
+        self.assertIn("gb300, concurrency one", search)
+        self.assertIn("t_load &lt; t_step", search)
+        self.assertIn("batch configuration", search)
+        self.assertIn("42 ms", search)
+        self.assertNotIn("innerHTML", (self.output / "search.js").read_text())
+
+    def test_absolute_bars_compare_only_with_their_stated_baseline(self):
+        metric = {"label": "Mean TTFT", "value": 15.31, "unit": "s", "baseline": "LRU",
+                  "conditions": "Agent trace", "source_url": ORIGINAL}
+        self.assertEqual(pages.bar_comparisons([metric]), "")
+        shown = pages.bar_comparisons([dict(metric, baseline_value=24.73)])
+        self.assertIn("24.73 s", shown)
+        self.assertIn("15.31 s", shown)
+        self.assertIn('max="24.73" value="15.31"', shown)
+        self.assertEqual(pages.bar_comparisons([dict(metric, baseline_value=-1)]), "")
+
+    def test_evidence_links_stay_with_the_original_work_or_its_public_release_repository(self):
+        self.assertTrue(pages.related_citation("https://arxiv.org/html/2612.16206v1#S2.E1", ORIGINAL))
+        self.assertFalse(pages.related_citation("https://arxiv.org/html/2612.16206v2#S2.E1", ORIGINAL))
+        release = "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.7"
+        self.assertTrue(pages.related_citation("https://github.com/flashinfer-ai/flashinfer/pull/9796", release))
+        self.assertFalse(pages.related_citation("https://github.com/another/private-repo/pull/9796", release))
+        self.assertFalse(pages.related_citation("https://unknown.example.org/research", ORIGINAL))
 
     def test_untrusted_or_unstructured_fields_are_omitted_without_logging_text(self):
         bad_values = ["sensitive @owner", "https://private.example/read", "name＠private.org",

@@ -1,0 +1,51 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.16206v1",
+  "analysis": "A block on another replica saves prefill work only if every preceding block is reachable. On Codex, peer sharing extended that usable prefix. On SWE-agent, the baseline already served 94.7% of prompt blocks from cache, and coordination increased mean TTFT.",
+  "analysis_url": "https://arxiv.org/html/2612.16206v1#S5.SS3",
+  "tags": [
+    "KV cache",
+    "Prefix caching",
+    "Distributed inference"
+  ],
+  "formulas": [
+    {
+      "label": "Reachable prefix length (Eq. 1)",
+      "expression": "h = max { k : every block b₁ … bₖ has a copy accessible to the serving replica }",
+      "context": "Count complete blocks in request order. The first missing block ends reuse.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S2.E1"
+    },
+    {
+      "label": "KV prefill cost (Eq. 2)",
+      "expression": "T = Σᵢ₌₁…ₕ min(accessible copy costs for bᵢ) + (n − h) × τ_rec",
+      "context": "For n requested blocks, the first h incur the cheapest available fetch cost. The rest incur per-block recomputation cost τ_rec.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S2.E2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Codex mean TTFT with CoRE",
+      "value": 15.31,
+      "unit": "s",
+      "baseline": "24.73 s with the stock connector.",
+      "conditions": "Codex trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 120 GB Mooncake host pool, cold start.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1",
+      "baseline_value": 24.73
+    },
+    {
+      "label": "SWE-agent mean TTFT with CoRE",
+      "value": 0.464,
+      "unit": "s",
+      "baseline": "0.423 s with the stock connector.",
+      "conditions": "SWE-agent trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 120 GB Mooncake host pool, cold start.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1",
+      "baseline_value": 0.423
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3 · Following a prefix across tiers",
+      "description": "The worked example serves blocks 1–3 locally, 4–6 from a peer and 7–8 from host memory.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S3.F3"
+    }
+  ]
+}

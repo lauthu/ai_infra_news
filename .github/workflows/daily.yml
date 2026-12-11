@@ -137,6 +137,7 @@ jobs:
           else
             test -s "digests/$DAY.md"
             git add -- sources topics "digests/$DAY.md"
+            if [[ -d evidence ]]; then git add -- evidence; fi
             python3 scripts/notify.py check-staged --date "$DAY"
             git diff --cached --binary > "$RUNNER_TEMP/edition.patch"
             echo "deliver=true" >> "$GITHUB_OUTPUT"

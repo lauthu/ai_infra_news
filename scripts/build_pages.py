@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import date
 import html
+import json
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,12 @@ import stat
 import sys
 import tempfile
 import unicodedata
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
+
+if __package__:
+    from .technical_evidence import evidence_id, load_evidence
+else:
+    from technical_evidence import evidence_id, load_evidence
 
 
 DAY_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.md")
@@ -192,46 +198,279 @@ def read_editions(root, report=None):
 
 
 CSS = """*{box-sizing:border-box}
-:root{color-scheme:light;--paper:#fbfaf6;--ink:#192c29;--muted:#4d645d;--rule:#cbd5cb;--accent:#165b49}
-body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.65 Inter,system-ui,-apple-system,sans-serif}
-a{color:var(--accent);text-decoration-thickness:.08em;text-underline-offset:.2em}
-a:hover{text-decoration-thickness:.15em}a:focus-visible{outline:3px solid #b26227;outline-offset:4px}
-.skip{position:absolute;left:1rem;top:-5rem;background:#fff;padding:.5rem}.skip:focus{top:.5rem}
-header{border-top:5px solid var(--accent);border-bottom:1px solid var(--rule)}
-.wrap{width:min(70rem,100% - 3rem);margin-inline:auto}.mast{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:5.25rem}
-.brand{color:var(--ink);font:700 clamp(1.35rem,3vw,2rem)/1.15 Baskervville,Georgia,serif;text-decoration:none}
-.layout{display:grid;grid-template-columns:minmax(0,44rem) minmax(12rem,1fr);gap:clamp(3rem,8vw,8rem);padding-block:clamp(2rem,5vw,4.5rem)}
-h1,h2{font-family:Baskervville,Georgia,serif;letter-spacing:-.025em;text-wrap:balance}h1{font-size:clamp(2.35rem,5.4vw,4.35rem);line-height:1.06;margin:0 0 1.65rem}
-article{border-top:1px solid var(--rule);padding-block:1.6rem}article h2{font-size:clamp(1.5rem,3vw,2.05rem);line-height:1.18;margin:0 0 1rem}
-p{margin:.7rem 0}.source{display:inline-block;font-size:.9rem;font-weight:650;margin-top:.4rem}
-nav{border-left:1px solid var(--rule);padding-left:1.4rem}nav h2{font-family:inherit;letter-spacing:0;font-size:1rem;margin:.2rem 0 1rem}
-nav ul{padding:0;list-style:none}nav li{margin:0 0 .7rem}nav a[aria-current=page]{font-weight:700}
-@media(max-width:48rem){.layout{display:block}.wrap{width:calc(100% - 2rem)}nav{padding:1.5rem 0 0;border-left:0;border-top:1px solid var(--rule)}.mast{min-height:4.5rem}}
-@media print{body{background:white;color:black}.layout{display:block}nav,.skip,.archive-link{display:none}a{color:inherit}}"""
+:root{color-scheme:light;--fg:#20262c;--muted:#4e5965;--link:#17598c;--rule:#d7dde2;--bg:#fff;--soft:#f5f7f9}
+body{margin:0;color:var(--fg);background:var(--bg);font:1rem/1.6 Inter,system-ui,sans-serif}
+a{color:var(--link);text-underline-offset:.16em;overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid #af6722;outline-offset:3px}.skip{position:absolute;left:1rem;top:-5rem;background:white;padding:.4rem}.skip:focus{top:.25rem}
+.wrap{width:min(76rem,100% - 2.5rem);margin:auto}.mast{border-bottom:1px solid var(--rule)}
+.mast .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.25rem;padding-block:.68rem}
+.brand{font-size:1.05rem;font-weight:700;color:var(--fg);margin-right:auto;text-decoration:none}
+.mast nav{display:flex;gap:1rem;font-size:.9rem}.mobile-nav{display:none}.doc{display:grid;grid-template-columns:minmax(12rem,16rem) minmax(0,50rem);gap:clamp(1.7rem,4vw,4rem);margin-block:2rem}
+.side{border-right:1px solid var(--rule);padding-right:1.25rem;font-size:.89rem}.side h2{font-size:.9rem;margin:0 0 .4rem}
+.side ul,.results{list-style:none;padding:0;margin:0}.side li{margin:.3rem 0}.side nav+nav{margin-top:1.6rem}
+.side [aria-current=page]{color:var(--fg);font-weight:650}main{min-width:0}h1,h2,h3,h4{line-height:1.3;color:var(--fg);overflow-wrap:anywhere}
+h1{font-size:clamp(1.6rem,4vw,2.05rem);margin:0 0 1.25rem}h2{font-size:1.25rem;margin:0 0 .6rem}
+h3{font-size:1rem;margin:1.3rem 0 .4rem}p{margin:.55rem 0}article{border-top:1px solid var(--rule);padding:1.15rem 0 1.5rem;scroll-margin-top:.8rem}
+article h2 a{color:inherit;text-decoration:none}article h2 a:hover{text-decoration:underline}.source,.meta,figcaption,.count{font-size:.88rem;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:.25rem .75rem;list-style:none;padding:0;margin:.4rem 0;font-size:.85rem}
+.table-wrap{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;margin:.4rem 0 .9rem;text-align:left;font-size:.89rem}
+th,td{border:1px solid var(--rule);padding:.45rem .55rem;vertical-align:top}th{background:var(--soft);font-weight:600}
+caption{font-weight:600;text-align:left;margin:.4rem 0}figure{margin:.8rem 0}figure p{margin:.25rem 0}pre{background:var(--soft);border-left:3px solid var(--rule);margin:.35rem 0;padding:.65rem .8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+pre,code{font:.91rem/1.5 ui-monospace,monospace}.chart{background:var(--soft);border-left:3px solid #bcc9d5;padding:.6rem .85rem;margin:.7rem 0 1rem}
+.chart figcaption{font-weight:600;color:var(--fg)}.chart-scale{font-size:.78rem;color:var(--muted)}
+.measure-title{font-size:.88rem;font-weight:600;margin:.65rem 0 .1rem}.pair{display:grid;grid-template-columns:4rem minmax(3rem,16rem) auto;align-items:center;gap:.08rem .5rem;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+meter{width:100%;height:.5rem;appearance:none;border:0;background:#e0e5eb;border-radius:0}
+meter::-webkit-meter-bar{border:0;border-radius:0;background:#e0e5eb;height:.5rem}
+meter::-webkit-meter-optimum-value{background:#7790a6}.reported::-webkit-meter-optimum-value{background:#27668e}
+meter::-moz-meter-bar{background:#7790a6}.reported::-moz-meter-bar{background:#27668e}
+input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;border-radius:.2rem;max-width:32rem;width:100%}
+.search{max-width:56rem;margin-block:2rem}.search label{display:block;font-weight:600;margin-bottom:.3rem}
+.results li{border-top:1px solid var(--rule);padding:.9rem 0}.results h2{font-size:1.05rem;margin-bottom:.25rem}
+.count{margin:.5rem 0 1.15rem}[hidden]{display:none!important}
+@media(max-width:48rem){.wrap{width:calc(100% - 2rem)}.doc{display:flex;flex-direction:column-reverse;gap:1rem;margin-block:1.25rem}.side{border:0;border-top:1px solid var(--rule);padding:1rem 0}.mast .wrap{gap:.5rem}.mobile-nav{display:inline}.search{margin-block:1.25rem}}
+@media(max-width:32rem){.metric-table thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.metric-table,.metric-table tbody,.metric-table tr,.metric-table td,.metric-table th{display:block}
+.metric-table caption{display:block}.metric-table tr{border:1px solid var(--rule);margin-bottom:.6rem}
+.metric-table td,.metric-table th{border:0}.metric-table td{display:grid;grid-template-columns:4.5rem 1fr;gap:.45rem}
+.metric-table td::before{content:attr(data-label);font-weight:600}}
+@media print{.mast nav,.side,.skip,.tags,.pair{display:none}.doc{display:block}.wrap{width:auto}a{color:inherit}}"""
 
 
-def page(edition, editions, home):
+SEARCH_JS = r"""'use strict';
+const field = document.getElementById('query');
+const rows = Array.from(document.querySelectorAll('[data-terms]'));
+const count = document.getElementById('matches');
+function update() {
+  const terms = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  let hits = 0;
+  for (const row of rows) {
+    row.hidden = !terms.every(term => row.dataset.terms.includes(term));
+    if (!row.hidden) hits += 1;
+  }
+  count.textContent = hits + (hits === 1 ? ' matching item' : ' matching items');
+}
+field.value = new URLSearchParams(location.search).get('q') || '';
+field.addEventListener('input', update);
+update();
+"""
+
+
+TAG_PATTERNS = {
+    "KV cache": r"\bkv[ -]cach|\bprefix cach", "Pipeline parallelism": r"\bpipeline[ -]parallel|pipeline stage",
+    "Speculative decoding": r"\bspeculative|\bdrafts? (?:and|length)", "Inference serving": r"\bserving\b",
+    "GPU kernels": r"\bkernel[s]?\b", "Communication": r"\bnccl\b|\bcollective communication\b",
+    "Quantization": r"\bquantiz|\bfp8\b|\bnvfp4\b", "Distributed training": r"\bdistributed training\b",
+    "Generative recommendation": r"\bgenerative (?:recommendation|retrieval)\b",
+}
+
+
+def related_citation(citation, source):
+    """Evidence may link into the cited work or its public release repository."""
+    base, _, anchor = citation.partition("#")
+    if anchor and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}", anchor):
+        return False
+    cited = urlsplit(source)
+    dest = urlsplit(base)
+    if original(base) and cited.netloc == dest.netloc:
+        path = cited.path.rstrip("/")
+        other = dest.path.rstrip("/")
+        if cited.netloc == "arxiv.org":
+            return path.split("/")[-1] == other.split("/")[-1]
+        return path == other
+    if cited.netloc == "github.com" and base.startswith("https://github.com/"):
+        repo = "/".join(cited.path.split("/")[1:3])
+        return repo in RELEASES and bool(re.fullmatch(
+            rf"https://github\.com/{re.escape(repo)}/(?:pull/[1-9]\d*|commit/[a-fA-F0-9]{{40}})", base))
+    return False
+
+
+def make_records(root, editions):
+    """Each appearance has its own record so revisions retain their evidence and reading context."""
+    records, appearances = [], {}
+    for edition in editions:
+        seen = set()
+        for item in edition.items:
+            key = evidence_id(item.url)
+            if key in seen:
+                raise ValueError(f"Duplicate source within the {edition.slug} edition")
+            seen.add(key)
+            evidence = load_evidence(root, item.url, edition.slug)
+            citations = [evidence["analysis_url"]] if evidence.get("analysis_url") else []
+            for group in ("formulas", "metrics", "figures", "result_tables"):
+                citations.extend(entry["source_url"] for entry in evidence.get(group, []))
+            if not all(related_citation(cite, item.url) for cite in citations):
+                raise ValueError(f"Unapproved technical evidence link for {key}")
+            context = " ".join(item.paragraphs[1:])
+            prose = " ".join((item.title, *item.paragraphs))
+            tags = evidence.get("tags") or [tag for tag, term in TAG_PATTERNS.items() if re.search(term, prose, re.I)]
+            record = {
+                "id": key, "title": item.title, "date": edition.day.isoformat(), "edition": edition.slug,
+                "publisher": item.publisher, "original_url": item.url,
+                "permalink": f"{edition.slug}/#item-{key}", "summary": item.paragraphs[0],
+                "analysis": evidence.get("analysis") or context, "analysis_url": evidence.get("analysis_url", ""),
+                "tags": tags, "formulas": evidence.get("formulas", []),
+                "metrics": evidence.get("metrics", []), "figures": evidence.get("figures", []),
+                "result_tables": evidence.get("result_tables", []),
+            }
+            if context and context != record["analysis"]:
+                record["editorial_context"] = context
+            if record["metrics"]:
+                record["metric_provenance"] = "source-reported"
+            appearances.setdefault(key, []).append({k: record[k] for k in ("edition", "original_url", "permalink")})
+            records.append(record)
+    for r in records:
+        r["appearances"] = appearances[r["id"]]
+    return records
+
+
+def public_index(root, *, editions=None):
+    """Return the same safe, searchable public projection used by the static site."""
+    root = root.resolve(strict=True)
+    return {"schema_version": 1, "items": make_records(root, read_editions(root) if editions is None else editions)}
+
+
+def link(label, url):
+    return f'<a href="{html.escape(url, quote=True)}" rel="external noreferrer">{html.escape(label)}</a>'
+
+
+def bar_comparisons(metrics):
+    pairs = []
+    for m in metrics:
+        if not m.get("baseline") or not m.get("conditions"):
+            continue
+        value, unit = m["value"], m["unit"]
+        ratio = unit.casefold() in {"×", "x", "times"}
+        baseline = m.get("baseline_value", 1 if ratio else None)
+        if baseline is None or min(baseline, value) < 0 or max(baseline, value) == 0:
+            continue
+        top = max(baseline, value)
+        bars = []
+        for label, reading in (("Baseline", baseline), ("Reported", value)):
+            bars.append(f'<span>{label}</span><meter class="{label.lower()}" min="0" max="{top}" '
+                        f'value="{reading}" aria-hidden="true"></meter><span>{reading} {html.escape(unit)}</span>')
+        context = ""
+        if sum(other["label"] == m["label"] for other in metrics) > 1:
+            context = f'<p class="chart-scale">{html.escape(m["conditions"])}</p>'
+        pairs.append(f'<p class="measure-title">{html.escape(m["label"])}</p>{context}<div class="pair">{"".join(bars)}</div>')
+    if not pairs:
+        return ""
+    return ('<figure class="chart"><figcaption>Baseline and reported measurements</figcaption>'
+            '<div class="chart-scale">Each pair starts at zero and uses its own scale.</div>' + "".join(pairs) + '</figure>')
+
+
+def metric_table(metrics):
+    if not metrics:
+        return ""
+    cells = []
+    for metric in metrics:
+        value, unit = metric["value"], metric["unit"]
+        measure = html.escape(str(value) + " " + unit)
+        baseline = metric["baseline"]
+        if "baseline_value" in metric:
+            baseline = f'{metric["baseline_value"]} {unit} · {baseline}'
+        cells.append(f'<tr><th scope="row">{link(metric["label"], metric["source_url"])}</th><td data-label="Value">{measure}</td>'
+                     f'<td data-label="Baseline">{html.escape(baseline)}</td><td data-label="Conditions">{html.escape(metric["conditions"])}</td></tr>')
+    return ('<div class="table-wrap"><table class="metric-table" role="table"><caption>Source-reported measurements</caption><thead><tr>'
+            '<th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Baseline</th>'
+            '<th scope="col">Conditions</th></tr></thead><tbody>' + "".join(cells) + '</tbody></table></div>')
+
+
+def technical_html(record):
+    out = []
+    if record["formulas"]:
+        out.append("<h3>Formulas</h3>")
+        for f in record["formulas"]:
+            out.append(f'<figure><figcaption>{link(f["label"], f["source_url"])}</figcaption>'
+                       f'<pre><code>{html.escape(f["expression"])}</code></pre><p>{html.escape(f["context"])}</p></figure>')
+    out.append(metric_table(record["metrics"]))
+    for table in record["result_tables"]:
+        heads = "".join(f'<th scope="col">{html.escape(c)}</th>' for c in table["columns"])
+        rows = []
+        for cells in table["rows"]:
+            rows.append("<tr>" + "".join(f'<td>{html.escape(c)}</td>' for c in cells) + "</tr>")
+        caption = link(table["label"] + " (excerpt)", table["source_url"])
+        out.append(f'<div class="table-wrap"><table><caption>{caption}</caption><thead><tr>{heads}'
+                   f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+    if record["figures"]:
+        out.append("<h3>Figures in the source</h3><ul>")
+        for fig in record["figures"]:
+            out.append(f'<li>{link(fig["label"], fig["source_url"])} — {html.escape(fig["description"])}</li>')
+        out.append("</ul>")
+    return "".join(out)
+
+
+def document(title, prefix, content, searching=False):
+    search_script = '<script defer src="../search.js"></script>' if searching else ""
+    jump = '' if searching else '<a class="mobile-nav" href="#edition-nav">Editions</a>'
+    return f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>{html.escape(title)} · AI Infra News</title><link rel="stylesheet" href="{prefix}styles.css">
+<link rel="alternate" type="application/json" title="Agent search index" href="{prefix}index.json">{search_script}</head>
+<body><a class="skip" href="#content">Skip to content</a><header class="mast"><div class="wrap">
+<a class="brand" href="{prefix}./">AI Infra News</a><nav aria-label="Site">{jump}<a href="{prefix}search/">Search</a>
+<a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
+'''
+
+
+def page(edition, editions, items, home):
     prefix = "" if home else "../"
     esc = html.escape
     archive = []
     for e in editions:
         current = ' aria-current="page"' if e.slug == edition.slug else ""
         archive.append(f'<li><a{current} href="{prefix}{e.slug}/">{esc(e.label)}</a></li>')
-    articles = []
-    for item in edition.items:
-        paragraphs = "".join(f"<p>{esc(p)}</p>" for p in item.paragraphs)
-        articles.append(f'<article><h2>{esc(item.title)}</h2>{paragraphs}<a class="source" '
-                        f'href="{esc(item.url, quote=True)}" rel="external noreferrer">Read on {esc(item.publisher)}</a></article>')
-    return f'''<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
-<title>{esc(edition.label)} · AI Infrastructure Brief</title><link rel="stylesheet" href="{prefix}styles.css"></head>
-<body><a class="skip" href="#brief">Skip to digest</a><header><div class="wrap mast">
-<a class="brand" href="{prefix}./">AI Infrastructure Brief</a><a class="archive-link" href="#archive">Editions</a></div></header>
-<div class="wrap layout"><main id="brief"><h1><time datetime="{edition.day}">{esc(edition.label)}</time></h1>
-{''.join(articles)}</main><nav id="archive" aria-label="Edition archive"><h2>Edition archive</h2><ul>{''.join(archive)}</ul></nav></div></body></html>
-'''
+    articles, toc = [], []
+    for r in items:
+        anchor = "item-" + r["id"]
+        title = esc(r["title"])
+        toc.append(f'<li><a href="#{anchor}">{title}</a></li>')
+        part = [f'<article id="{anchor}"><h2><a href="{prefix}{r["permalink"]}">{title}</a></h2>',
+                f'<p class="source">{link(r["publisher"], r["original_url"])}</p>',
+                f'<p>{esc(r["summary"])}</p>', bar_comparisons(r["metrics"])]
+        if r.get("editorial_context"):
+            part.append(f'<p>{esc(r["editorial_context"])}</p>')
+        if r["analysis"]:
+            if r["analysis_url"]:
+                part.append(f'<h3>Technical analysis</h3><p>{esc(r["analysis"])} '
+                            f'{link("Evidence", r["analysis_url"])}</p>')
+            else:
+                part.append(f'<p>{esc(r["analysis"])}</p>')
+        part.append(technical_html(r))
+        if r["tags"]:
+            tags = "".join(f'<li><a href="{prefix}search/?q={quote(t, safe="")}">{esc(t)}</a></li>' for t in r["tags"])
+            part.append(f'<ul class="tags" aria-label="Topics">{tags}</ul>')
+        articles.append("".join(part) + "</article>")
+    contents = (f'<div class="wrap doc"><aside class="side" id="edition-nav"><nav aria-label="Edition archive"><h2>Editions</h2>'
+                f'<ul>{"".join(archive)}</ul></nav><nav aria-label="On this page"><h2>On this page</h2>'
+                f'<ul>{"".join(toc)}</ul></nav></aside><main id="content"><h1>{esc(edition.label)}</h1>'
+                f'{"".join(articles)}</main></div>')
+    return document(edition.label, prefix, contents)
+
+
+def search_page(records):
+    rows = []
+    for r in records:
+        # The same public fields used by the JSON index are searchable, including mathematical notation.
+        fields = [r[key] for key in ("id", "title", "summary", "analysis", "publisher", "date", "edition")]
+        fields += [r.get("editorial_context", ""), r.get("metric_provenance", "")] + r["tags"]
+        for category in ("metrics", "formulas", "figures"):
+            for entry in r[category]:
+                fields.extend(str(v) for k, v in entry.items() if k != "source_url")
+        for table in r["result_tables"]:
+            fields.extend([table["label"], *table["columns"]])
+            for cells in table["rows"]:
+                fields.extend(cells)
+        terms = html.escape(" ".join(fields).lower(), quote=True)
+        meta = html.escape(" · ".join([r["date"], r["publisher"]] + r["tags"]))
+        rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
+                    f'</h2><div class="meta">{meta}</div><p>{html.escape(r["summary"])}</p></li>')
+    content = ('<main id="content" class="wrap search"><h1>Search the archive</h1><label for="query">'
+               'Find items by topic, hardware, metric or formula</label><input id="query" type="search" '
+               'autocomplete="off"><p class="count" id="matches" aria-live="polite">'
+               f'{len(rows)} items</p><ul class="results">{"".join(rows)}</ul></main>')
+    return document("Search", "../", content, searching=True)
 
 
 def inside(path, parent):
@@ -262,8 +501,17 @@ def build(root, output):
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError("Output must be empty; no files were replaced")
     editions = read_editions(root, lambda message: print(f"pages: {message}", file=sys.stderr))
-    files = {"index.html": page(editions[0], editions, True), "styles.css": CSS + "\n"}
-    files.update({f"{e.slug}/index.html": page(e, editions, False) for e in editions})
+    index = public_index(root, editions=editions)
+    records = index["items"]
+    by_edition = {e.slug: [] for e in editions}
+    for record in records:
+        by_edition[record["edition"]].append(record)
+    files = {
+        "index.html": page(editions[0], editions, by_edition[editions[0].slug], True),
+        "index.json": json.dumps(index, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
+        "styles.css": CSS + "\n", "search.js": SEARCH_JS, "search/index.html": search_page(records),
+    }
+    files.update({f"{e.slug}/index.html": page(e, editions, by_edition[e.slug], False) for e in editions})
     output.mkdir(parents=True, exist_ok=True)
     for name, contents in files.items():
         path = output / name

@@ -6,6 +6,11 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+if __package__:
+    from . import technical_evidence
+else:
+    import technical_evidence
+
 REQUIRED = {"id", "updated", "published", "source", "url", "coverage"}
 LINK = re.compile(r"\]\((<[^>]+>|[^)\s]+)\)")
 
@@ -26,6 +31,11 @@ def metadata(text):
 
 
 def check(root):
+    for path in sorted((root / "evidence").glob("*.json")):
+        try:
+            technical_evidence.read_file(root, path)
+        except (ValueError, OSError) as error:
+            yield f"{path.relative_to(root)}: {error}"
     revisions = {}
     notes = [root / "README.md"]
     for folder in ("sources", "digests", "topics"):

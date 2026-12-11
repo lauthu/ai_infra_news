@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 MAX_FEED_BYTES = 16 * 1024 * 1024
-ARXIV_ID = re.compile(r"^/(?:abs|pdf)/((?:[a-z.-]+/)?[0-9.]+)(v\d+)?(?:\.pdf)?$", re.I)
+ARXIV_ID = re.compile(r"^/(?:abs|html|pdf)/((?:[a-z.-]+/)?[0-9.]+)(v\d+)?(?:\.pdf)?$", re.I)
 MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
 PLAIN_URL = re.compile(r"^(https?://\S+)(?:\s+(.*))?$")
 

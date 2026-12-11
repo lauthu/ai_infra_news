@@ -1,0 +1,39 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/",
+  "analysis": "NCCL tests bandwidth at communicator startup and can inspect configuration across ranks during a live job. In the busy-NIC walkthrough, ranks 1 and 5 deviated while the median stayed high. In a separate 512-rank example, the live check isolated one host with a missing HCA setting.",
+  "analysis_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#how_to_determine_whether_to_use_active_or_ras_diagnostics",
+  "tags": [
+    "NCCL",
+    "Networking",
+    "Diagnostics"
+  ],
+  "formulas": [
+    {
+      "label": "Bandwidth outlier rule",
+      "expression": "|b_rank − median(b)| / median(b) > 0.30",
+      "context": "The article describes this threshold for startup network diagnostics. A flag identifies a rank for follow-up.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#run_nccl_diagnostics"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Slowest rank with competing traffic",
+      "value": 136.1,
+      "unit": "Gbit/s",
+      "baseline": "440.0 Gbit/s median in the same 8-rank run.",
+      "conditions": "Illustrative two-node startup check. A separate ib_write_bw stream sent 1 MiB messages through mlx5_0. Four ranks ran on each node.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#read_the_result",
+      "baseline_value": 440.0
+    },
+    {
+      "label": "Slowest rank after stopping the competing stream",
+      "value": 439.6,
+      "unit": "Gbit/s",
+      "baseline": "136.1 Gbit/s minimum with the stream active.",
+      "conditions": "Same worked example. After the competing process stopped, the rerun reported a 440.7 Gbit/s median across eight ranks.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#eliminate_the_competing_process",
+      "baseline_value": 136.1
+    }
+  ],
+  "figures": []
+}

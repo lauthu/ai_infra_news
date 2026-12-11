@@ -4,9 +4,31 @@ An English AI infrastructure reading journal for people and agents. Start with t
 
 ## Read on the web
 
-The [public reading site](https://lauthu.github.io/ai_infra_news/) collects the English digests and links directly to their original publications. The full knowledge base, including the source cards, topic notes and revision history, is available in this public repository.
+The [public reading site](https://lauthu.github.io/ai_infra_news/) groups English articles by edition. A technical entry links its mechanism, equations, figures and measurements to the primary paper, blog or implementation. Benchmark rows give the metric, unit, baseline and test conditions. The [search page](https://lauthu.github.io/ai_infra_news/search/) searches those conditions and table cells as well as titles and topics.
 
-After the daily workflow publishes an edition, [Publish digest site](.github/workflows/pages.yml) renders just the English digest pages and deploys the static artifact to GitHub Pages. The site also updates after supported editorial changes on main. Use the Pages workflow’s **Run workflow** button to rebuild manually.
+For example, the [CoRE entry](https://lauthu.github.io/ai_infra_news/2026-12-11/#item-12f50028d9622156ddfda7d0) shows how a contiguous prefix determines cache reuse. The same intervention lowered mean time to first token on the Codex trace and raised it on SWE-agent. Both comparisons link to the authors’ table.
+
+The [Pages workflow](.github/workflows/pages.yml) rebuilds the site after a daily publication or relevant change on main. To rebuild manually, use **Run workflow**.
+
+## Search and retrieve as an agent
+
+The [versioned JSON index](https://lauthu.github.io/ai_infra_news/index.json) is the same dataset rendered by Pages. Each entry has a source ID shared with the collector and a dated permalink relative to the site root. The pair of `id` and `edition` identifies the exact appearance. Separate editions can cover different revisions of the same paper.
+
+In a checkout, search the current English editions with SQLite FTS5 and retrieve the complete matching record. Both commands write JSON to stdout and run offline.
+
+```sh
+python3 scripts/query.py search "KV cache TTFT" --limit 3
+python3 scripts/query.py get 12f50028d9622156ddfda7d0 --edition 2026-12-11
+```
+
+To query a deployed snapshot, download it once and pass it to the same CLI. An agent without a checkout can read the file directly with any JSON client.
+
+```sh
+curl -fsSL https://lauthu.github.io/ai_infra_news/index.json -o /tmp/ai-infra-news-index.json
+python3 scripts/query.py --index /tmp/ai-infra-news-index.json search "OpenSWE PCIe"
+```
+
+`formulas` pairs expressions with context and source links. `metrics` holds source-reported values, units, baseline descriptions, workload conditions and citations. An optional numeric `baseline_value` uses the reported value’s unit. `result_tables` keeps excerpts in source row and column order. `figures` points to figures and tables in the original. An empty list means the archive has no structured evidence in that field. Use dated permalinks to share findings and the field’s `source_url` to verify them.
 
 ## When and where to read it
 
@@ -18,8 +40,8 @@ To run it now or retry, open the workflow, choose **Run workflow** on **main**, 
 
 1. **Collect.** Read the [RSS and Atom feeds](config/feeds.json) and the [shared reading inbox](inbox/shared.md). GitHub's Actions cache carries the SQLite candidate and feed state between runners. If the cache expires, the next run rebuilds from the current feeds. A feed may have stopped listing older items by then.
 2. **Select.** Look back three Shanghai calendar days. Match the [interest profile](config/interests.json), prioritize fresh research and manually shared links, and consider at most five items, with at most two from one source. Committed source IDs and revision dates keep already covered versions out of later editions.
-3. **Edit.** The hosted editor reads available public source material and writes English notes. Inference runs on the runner CPU with [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b9000). The downloads are pinned and checksum-verified. Each card identifies the material it used. When model inference or validation fails, the editor uses a labeled source excerpt or link with a coverage note. Performance results retain their attribution.
-4. **Archive.** Store one Markdown card per source revision, update topic notes where appropriate, and link the cards in the dated digest. The job checks the archive and commits the generated Markdown to the public archive. A complete feed outage fails the run; a partial outage is recorded with the edition.
+3. **Edit.** The hosted editor reads available public source material and writes English notes. Inference runs on the runner CPU with [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b9000). The downloads are pinned and checksum-verified. Each card identifies the material it used. When model inference or validation fails, the editor uses a labeled source excerpt or link with a coverage note. For versioned arXiv papers, the editor also looks for anchored display equations, source figures and simple numeric results tables in the matching HTML revision. A table with merged headers or ambiguous cell alignment needs editorial review. A missing HTML version leaves the regular digest entry available.
+4. **Archive.** Store one Markdown card per source revision, update topic notes where appropriate, and link the cards in the dated digest. The job checks and commits the Markdown with any new structured [evidence](evidence/). An editor can add benchmark measurements after checking the metric, baseline and workload against a primary source. A complete feed outage fails the run; a partial outage is recorded with the edition.
 5. **Deliver.** After publication, the bot creates or reuses the date's issue. A retry after a notification failure can deliver an already-published digest without regenerating it. The Actions run log shows which stage succeeded.
 
 Archiving, issue delivery, and the native Pages deployment use GitHub Actions credentials scoped to their respective jobs. GitHub-hosted runner time and cache usage count toward the repository owner's Actions allowance. No paid model API key is required.
@@ -30,6 +52,7 @@ Archiving, issue delivery, and the native Pages deployment use GitHub Actions cr
 | --- | --- |
 | [Shared inbox](inbox/shared.md) | Add a public article link from GitHub on desktop or mobile. A local ignored inbox file stays on the Mac and can be used in local runs. |
 | [Sources](sources/) | Check one source revision, what it establishes, and the evidence limits. |
+| [Technical evidence](evidence/) | Inspect the source-linked formulas, measurements, table excerpts and figure references used by Pages. |
 | [Topics](topics/) | Read several sources together. Keep personal observations in the notes section. |
 | [Digests](digests/) | Browse dated editions and follow links to the sources. |
 | [Templates](templates/) | Use the [source](templates/source.md), [topic](templates/topic.md), or [digest](templates/digest.md) template for manual writing. |

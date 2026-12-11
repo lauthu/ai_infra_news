@@ -1,0 +1,30 @@
+{
+  "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.7",
+  "analysis": "The batch-invariant decode path gained a gather kernel for scattered, very small KV pages. The implementing PR benchmarks its CUDA graph replay against both the previous box-loading path and the regular FA2 decode wrapper. The relative gain depends on which baseline and batch size the reader chooses.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796",
+  "tags": [
+    "FlashInfer",
+    "Attention kernels",
+    "Batch invariance"
+  ],
+  "formulas": [],
+  "metrics": [
+    {
+      "label": "Peak gather speedup over the box path",
+      "value": 1.9,
+      "unit": "×",
+      "baseline": "Small-page box-loading path in PR 9796. The reported range is 1.62–1.90×.",
+      "conditions": "B300 benchmark with page size 1, head dimension 128, batches 16–256, 768–30K keys, 16 query heads and 8 KV heads. Median of three alternating rounds replaying 28 decode calls, excluding replanning.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "label": "Best gather speed relative to FA2 at batch 64",
+      "value": 0.97,
+      "unit": "×",
+      "baseline": "Regular FA2 tensor-core decode wrapper. Reported range 0.94–0.97×.",
+      "conditions": "B300 CUDA graph replay with page size 1, head dimension 128, batch 64, 768–30K keys and scattered page indices.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    }
+  ],
+  "figures": []
+}

@@ -25,6 +25,10 @@ class EditionTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
+        network = patch.object(edition.technical_evidence, "build_opener",
+                               side_effect=AssertionError("Edition fixtures must stay offline"))
+        network.start()
+        self.addCleanup(network.stop)
         self.digest = self.root / "digests" / f"{DAY}.md"
         self.digest.parent.mkdir()
         self.topic = self.root / "topics/serving-scheduling.md"
@@ -49,6 +53,9 @@ class EditionTests(unittest.TestCase):
         self.assertIn("../topics/serving-scheduling.md", digest)
         self.assertIn(f"{DAY}.first.md", digest)
         self.assertIn("＠reader", card.read_text())
+        evidence = edition.technical_evidence.load_evidence(self.root, ITEM["url"], str(DAY))
+        self.assertEqual(evidence["source_url"], ITEM["url"])
+        self.assertEqual(evidence["analysis"], DRAFT["why"])
         self.assertIn("My own note.", self.topic.read_text())
         self.assertEqual(self.topic.read_text().split(edition.MARK)[1], self.content.split(edition.MARK)[1])
         with patch.object(editorial, "edit", side_effect=AssertionError):
@@ -114,6 +121,13 @@ class EditionTests(unittest.TestCase):
         self.assertIn("English interpretation is pending", text["summary"])
         self.assertNotRegex(text["headline"] + text["summary"], editorial.CJK)
         self.assertEqual(text["quote"], "")
+
+    def test_release_excerpt_leaves_mirror_links_out_of_digest_prose(self):
+        release = {"title": "Release v0.7.7", "source": "flashinfer-releases"}
+        mirror = "These highlights are also published at flashinfer.ai/releases."
+        claim = "The release adds a small-page attention kernel."
+        self.assertEqual(editorial.fallback(release, mirror + " " + claim, "Feed excerpt")["quote"], claim)
+        self.assertEqual(editorial.fallback(release, mirror, "Feed excerpt")["mode"], "metadata")
 
     def test_no_candidates_does_not_make_an_empty_digest(self):
         with patch.object(edition.brief, "select", return_value=dict(self.report, status="no_candidates", candidates=[])):

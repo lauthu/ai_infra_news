@@ -1,0 +1,19 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference",
+  "analysis": "NIM uses the detected hardware to select a compatible validated profile at startup. To assess whether a published configuration fits a deployment, match the model, GPU, precision and tensor parallelism, then check whether the target is interactive latency or batch throughput. The article gives a configuration workflow without reporting a measured performance comparison.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#packaging-vllm-recipes-as-nvidia-nim-profiles",
+  "tags": [
+    "vLLM",
+    "Deployment",
+    "Serving profiles"
+  ],
+  "formulas": [],
+  "metrics": [],
+  "figures": [
+    {
+      "label": "How a NIM profile is built",
+      "description": "The diagram traces candidate settings from engine defaults, an existing profile and a community recipe through tuning to the deployed configuration.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#packaging-vllm-recipes-as-nvidia-nim-profiles"
+    }
+  ]
+}
