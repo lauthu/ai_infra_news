@@ -1,8 +1,10 @@
+from contextlib import redirect_stderr
 from email.message import Message
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 from urllib.request import Request
 
 from scripts import editorial
@@ -104,6 +106,37 @@ class WeChatEditorialTests(unittest.TestCase):
         for headline in ["1234", "→→", "推理", "https://example.com"]:
             with self.subTest(headline=headline), self.assertRaisesRegex(ValueError, "plain English"):
                 editorial.validate(dict(draft, headline=headline), "", parts, translation=True)
+
+    def test_patterned_server_error_retries_plain_schema_without_accepting_chinese(self):
+        excerpt = "在 RTP-LLM 上，算力型芯片做预填充，PPU 负责解码，并通过 eRDMA 传输缓存。"
+        draft = {"headline": "Mixed chips run prefill and decoding", "summary": "RTP-LLM runs decoding on the PPU.",
+                 "why": "How does the cache move between stages?", "evidence": 1}
+        url = "http://127.0.0.1:8080/v1/chat/completions"
+        for headline in [draft["headline"], "不合格的中文稿件"]:
+            with self.subTest(headline=headline):
+                requests = []
+                def reply(request, timeout):
+                    requests.append(json.loads(request.data))
+                    if len(requests) == 1:
+                        error = {"error": {"type": "server_error", "message": "grammar failed: private source excerpt"}}
+                        raise HTTPError(url, 500, "Internal server error", {}, BytesIO(json.dumps(error).encode()))
+                    content = json.dumps(dict(draft, headline=headline))
+                    return BytesIO(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
+                log = StringIO()
+                with redirect_stderr(log), patch.object(editorial, "build_opener", return_value=Mock(open=reply)):
+                    if headline == draft["headline"]:
+                        self.assertEqual(editorial.infer(ITEM, excerpt, url)["summary"], draft["summary"])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "plain English"):
+                            editorial.infer(ITEM, excerpt, url)
+                self.assertEqual(len(requests), 2)
+                schemas = [r["response_format"]["json_schema"]["schema"]["properties"] for r in requests]
+                self.assertIn("pattern", schemas[0]["summary"])
+                for field in ("headline", "summary", "why"):
+                    self.assertEqual(schemas[1][field], {"type": "string"})
+                self.assertEqual(schemas[0]["evidence"], schemas[1]["evidence"])
+                self.assertIn("grammar or schema error", log.getvalue())
+                self.assertNotIn("private source excerpt", log.getvalue())
 
 
 if __name__ == "__main__":

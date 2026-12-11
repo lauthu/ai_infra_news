@@ -314,6 +314,24 @@ def validate(draft, title, parts, *, translation=False):
     return fields
 
 
+def server_error(exc):
+    """Classify the loopback server response without logging prompts or model output."""
+    try:
+        error = json.loads(exc.read(8192))["error"]
+        kind = error.get("type", "")
+        message = str(error.get("message", "")).casefold()
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return f"Local model HTTP {exc.code}"
+    category = next((label for pattern, label in (
+        (r"grammar|json.?schema", "grammar or schema error"),
+        (r"parse|json|unexpected character", "response parse error"),
+        (r"context|token limit", "context limit"),
+        (r"memory|alloc", "allocation error"),
+    ) if re.search(pattern, message)), "server error")
+    kind = kind if isinstance(kind, str) and re.fullmatch(r"[a-z_]{1,40}", kind) else "error"
+    return f"Local model HTTP {exc.code} ({kind}, {category})"
+
+
 def infer(item, text, url):
     model_url(url)
     parts = passages(text)
@@ -323,7 +341,7 @@ def infer(item, text, url):
     prose_schema = {"type": "string"}
     if translation:
         # llama.cpp enforces this grammar while decoding, including on the repair request.
-        prose_schema["pattern"] = "^[A-Za-z][ -~]*$"
+        prose_schema["pattern"] = "^[A-Za-z][A-Za-z0-9 .,?!'():/+_-]*$"
     properties = {"evidence": {"type": "integer", "enum": list(range(1, len(parts) + 1))},
                   "headline": prose_schema, "summary": prose_schema, "why": prose_schema}
     schema = {"type": "object", "properties": properties, "required": list(properties),
@@ -343,6 +361,17 @@ def infer(item, text, url):
             msg = answer["choices"][0]["message"]["content"]
             return validate(json.loads(msg), item["title"], parts, translation=translation)
         except HTTPError as exc:
+            if exc.code == 500:
+                reason = server_error(exc)
+                if translation and not attempt:
+                    # Some llama.cpp versions fail to decode a patterned JSON string.
+                    # The ordinary string schema uses the same post-generation checks.
+                    prose_schema.pop("pattern", None)
+                    payload["messages"][0]["content"] += (
+                        "\nUse English words in every field. Translate the title and leave out unfamiliar names.")
+                    print(f"editorial: {reason}; retrying translation with ordinary JSON strings", file=sys.stderr)
+                    continue
+                raise ValueError(reason) from exc
             if not attempt and exc.code in {429, 502, 503}:
                 time.sleep(1)
                 continue
