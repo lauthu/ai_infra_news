@@ -1,0 +1,86 @@
+from datetime import date
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import notify
+
+
+DAY = date(2026, 12, 11)
+SHA = "a" * 40
+REPO = "reader/news"
+INFO = {"private": True, "owner": {"type": "User", "login": "reader"}}
+DIGEST = """---
+date: 2026-12-11
+---
+# AI infra today
+
+A new scheduler. [Source note](../sources/2026-12/new.md#results) · [Paper](https://arxiv.org/abs/1)
+"""
+ISSUE_URL = "https://github.com/reader/news/issues/4"
+
+
+class NotificationTests(unittest.TestCase):
+    def test_creates_single_assigned_issue_from_remote_digest(self):
+        calls = []
+        created = {}
+
+        def api(route, **kwargs):
+            calls.append((route, kwargs))
+            if route == f"repos/{REPO}":
+                return INFO
+            if "/contents/" in route:
+                self.assertEqual(route, f"repos/{REPO}/contents/digests/{DAY}.md?ref={SHA}")
+                self.assertEqual(kwargs, {"raw": True})
+                return DIGEST
+            if kwargs.get("paginate"):
+                self.assertIn("state=all", route)
+                return [[]]
+            if "data" in kwargs:
+                created.update(kwargs["data"])
+                return {"number": 4}
+            return {"user": {"login": notify.BOT}, "assignees": [{"login": "reader"}],
+                    "body": created["body"], "html_url": ISSUE_URL}
+
+        with patch.object(notify, "api", api):
+            self.assertEqual(notify.deliver(REPO, DAY, SHA), ISSUE_URL)
+        self.assertEqual(created["assignees"], ["reader"])
+        self.assertIn("@reader", created["body"])
+        self.assertIn(f"https://github.com/{REPO}/blob/{SHA}/sources/2026-12/new.md#results", created["body"])
+        self.assertIn("(https://arxiv.org/abs/1)", created["body"])
+        self.assertNotIn("date: 2026", created["body"])
+        self.assertEqual(len(calls), 5)
+
+    def test_closed_issue_is_reused_and_public_repo_is_rejected(self):
+        previous = {"user": {"login": notify.BOT}, "body": f"<!-- news-digest:{DAY} -->",
+                    "state": "closed", "title": "Renamed", "html_url": ISSUE_URL}
+        with patch.object(notify, "api", side_effect=[INFO, DIGEST, [[previous]]]) as api:
+            self.assertEqual(notify.deliver(REPO, DAY, SHA), ISSUE_URL)
+            self.assertEqual(api.call_count, 3)
+        with patch.object(notify, "api", return_value={**INFO, "private": False}) as api:
+            with self.assertRaises(ValueError):
+                notify.deliver(REPO, DAY, SHA)
+            self.assertEqual(api.call_count, 1)
+        with self.assertRaises(ValueError):
+            notify.archive_link(REPO, SHA, "../../outside.md", DAY)
+
+    def test_only_regular_editorial_markdown_can_be_published(self):
+        def change(path, status="A", mode="100644"):
+            old = "100644" if status == "M" else "000000"
+            return f":{old} {mode} 0000000 abcdef0 {status}\0{path}\0".encode()
+        digest = change(f"digests/{DAY}.md")
+        note = change("sources/2026-12/abc.md")
+        topic = change("topics/gpu-kernels.md", "M")
+        notify.check_staged(DAY, digest + note + topic)
+        for extra in (change("scripts/edition.py"), change("topics/new.md"),
+                      change("sources/2026-12/existing.md", "M"), change("sources/2026-12/link.md", mode="120000")):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                notify.check_staged(DAY, digest + extra)
+        with self.assertRaises(ValueError):
+            notify.check_staged(DAY, note)
+
+
+if __name__ == "__main__":
+    unittest.main()

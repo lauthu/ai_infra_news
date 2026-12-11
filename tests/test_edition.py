@@ -1,7 +1,9 @@
 import json
 import tempfile
+import threading
 import unittest
 from datetime import date
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -96,6 +98,35 @@ class EditionTests(unittest.TestCase):
         with patch.object(edition.brief, "select", return_value=dict(self.report, status="no_candidates", candidates=[])):
             self.assertEqual(edition.generate(self.root, DAY)["status"], "no_candidates")
         self.assertFalse(self.digest.exists())
+
+    def test_loopback_chat_contract(self):
+        received = {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                received["path"] = self.path
+                received["auth"] = self.headers.get("Authorization")
+                received["payload"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                response = json.dumps({"choices": [{"message": {"content": json.dumps(DRAFT)}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(response)))
+                self.end_headers()
+                self.wfile.write(response)
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            worker = threading.Thread(target=server.handle_request, daemon=True)
+            worker.start()
+            url = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
+            self.assertEqual(editorial.infer(ITEM, ITEM["summary"], url), DRAFT)
+            worker.join(timeout=2)
+        self.assertIsNone(received["auth"])
+        self.assertEqual(received["path"], "/v1/chat/completions")
+        self.assertEqual(received["payload"]["model"], "local")
+        source_data = json.loads(received["payload"]["messages"][1]["content"])
+        self.assertEqual(set(source_data), {"title", "source_passage"})
 
 
 if __name__ == "__main__":

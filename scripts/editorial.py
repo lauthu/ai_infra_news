@@ -1,9 +1,10 @@
 """Collect a bounded public evidence passage and turn it into a source-attributed entry."""
 
 import html
+import http.client
 import json
 import re
-import socket
+import sys
 import time
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
@@ -22,7 +23,7 @@ RELEASES = {"sglang-releases": "sgl-project/sglang", "vllm-releases": "vllm-proj
 CJK = re.compile(r"[\u3400-\u9fff]")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
         "source", "track", "wbr"}
-FAILING = (OSError, ValueError, KeyError, IndexError, TypeError, URLError)
+FAILING = (OSError, ValueError, KeyError, IndexError, TypeError, URLError, http.client.HTTPException)
 
 
 def clean(text):
@@ -127,7 +128,7 @@ def passage(item):
                         return "Selected paragraphs from the original", " ".join(reader.paragraphs)[:2200]
                     if len(reader.description) >= 35:
                         return "Publisher page description", reader.description[:1200]
-        except (OSError, ValueError, URLError, LookupError):
+        except (OSError, ValueError, URLError, LookupError, http.client.HTTPException):
             pass
     return ("Feed excerpt", clean(item["summary"])[:1500]) if item["summary"] else ("Title and link only", "")
 
@@ -208,7 +209,13 @@ def fallback(item, text, coverage):
     headline = "Chinese-language technical update" if non_english else title
     excerpt = ""
     if plain and not CJK.search(plain[:180]):
-        sentence = re.split(r"(?<=[.!?])\s+", plain)[0]
+        sentences = re.split(r"(?<=[.!?])\s+", plain)
+        signals = re.compile(r"\b(introduc\w*|propos\w*|present\w*|show\w*|demonstrat\w*|implement\w*|"
+                             r"improv\w*|diagnos\w*|enabl\w*|reduc\w*|supports?|allows?)\b", re.I)
+        # A short, specific finding is more useful than the first sentence of an abstract.
+        candidates = [s for s in sentences if len(s.split()) >= 5 and not s.endswith(("…", "..."))]
+        sentence = max(candidates, key=lambda s: (bool(signals.search(s)), len(s.split()) <= 20),
+                       default=sentences[0])
         words = sentence.split()
         if len(words) > 20:
             excerpt = " ".join(words[:20]) + "…"
@@ -216,7 +223,12 @@ def fallback(item, text, coverage):
             excerpt = sentence
     if excerpt:
         summary = "The publisher describes the work in this passage:"
-        why = "Check the original for implementation details and the scope of its claims."
+        if item["source"] == "arxiv":
+            why = "Read the method and evaluation together to identify the workload and comparison baseline."
+        elif item["source"] in RELEASES:
+            why = "Check the release notes for affected versions, compatibility, and the linked implementation."
+        else:
+            why = "Read the implementation and prerequisites before applying the publisher’s guidance."
     elif non_english or CJK.search(plain):
         summary = "This Chinese-language item was selected for the reading list. An English interpretation is pending."
         why = "The original link is available for review of the method and evidence."
@@ -232,6 +244,7 @@ def edit(item, url):
     if url and len(text) >= 30:
         try:
             return coverage, infer(item, text, url)
-        except FAILING:
-            pass
+        except FAILING as error:
+            print(f"editorial: {item['id']}: {type(error).__name__}; using source evidence fallback",
+                  file=sys.stderr)
     return coverage, fallback(item, text, coverage)
