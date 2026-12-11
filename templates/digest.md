@@ -1,15 +1,15 @@
-# AI Infra 日报 · YYYY-MM-DD
+# AI Infra digest · YYYY-MM-DD
 
-<一句话说明今天值得关注的进展。日期使用 Asia/Shanghai。>
+Summarize the day's most useful development in one sentence. Use the date in Asia/Shanghai.
 
-## <一项具体进展>
+## What changed
 
-<发生了什么，为什么值得读。若引用性能结果，附适用条件与验证程度。> [知识卡](../sources/YYYY-MM/<文件名>.md) · [原文](<公开 URL>)
+Name the specific development in the heading. Explain what changed and why a reader might care. Give the test conditions and evidence behind any performance figure. [Source note](../sources/YYYY-MM/filename.md) · [Original publication](https://example.org/article)
 
-## 延伸阅读
+## Further reading
 
-<如本日有相关主题页，在此说明能沿哪个问题读下去，并附相对链接。>
+If a topic page explores today's question, say what the reader will learn and link to it using a path relative to this digest.
 
-## 采集覆盖
+## Collection coverage
 
-<哪些来源成功；若有失败，点名来源和影响。>
+Name the sources that responded. If one failed, explain what the digest may have missed.

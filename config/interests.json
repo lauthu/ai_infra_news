@@ -1,11 +1,11 @@
 {
   "lookback_days": 3,
   "topics": {
-    "推理服务与调度": ["SGLang", "vLLM", "TensorRT-LLM", "inference serving", "LLM serving", "inference engine", "continuous batching", "prefill", "推理服务", "推理调度"],
-    "KV cache 与解码": ["KV cache", "prefix caching", "paged attention", "speculative decoding", "beam search", "radix attention", "decode attention", "KV 缓存", "前缀缓存", "推测解码", "投机解码", "束搜索"],
-    "GPU 与 kernel": ["FlashInfer", "FlashAttention", "GPU kernel", "CUDA kernel", "CUDA graph", "Triton kernel", "CUTLASS", "CuTe DSL", "Tensor Core", "Blackwell", "GPU 算子", "算子优化"],
-    "生成式推荐": ["generative recommendation", "generative retrieval", "semantic ID", "semantic identifiers", "生成式推荐", "生成式检索", "语义 ID"],
-    "分布式训练与通信": ["Megatron", "NCCL", "NVLink", "expert parallel", "distributed training", "tensor parallel", "pipeline parallel", "collective communication", "AllReduce", "分布式训练", "集合通信", "张量并行", "专家并行"],
-    "集群与存储": ["GPU cluster", "GPU scheduling", "checkpointing", "checkpoint storage", "KV offload", "RDMA", "GPU 集群", "显存卸载", "集群调度", "训练存储"]
+    "Inference serving and scheduling": ["SGLang", "vLLM", "TensorRT-LLM", "inference serving", "LLM serving", "inference engine", "continuous batching", "prefill", "推理服务", "推理调度"],
+    "KV cache and decoding": ["KV cache", "prefix caching", "paged attention", "speculative decoding", "beam search", "radix attention", "decode attention", "KV 缓存", "前缀缓存", "推测解码", "投机解码", "束搜索"],
+    "GPU kernels": ["FlashInfer", "FlashAttention", "GPU kernel", "CUDA kernel", "CUDA graph", "Triton kernel", "CUTLASS", "CuTe DSL", "Tensor Core", "Blackwell", "GPU 算子", "算子优化"],
+    "Generative recommendation": ["generative recommendation", "generative retrieval", "semantic ID", "semantic identifiers", "生成式推荐", "生成式检索", "语义 ID"],
+    "Distributed training and communication": ["Megatron", "NCCL", "NVLink", "expert parallel", "distributed training", "tensor parallel", "pipeline parallel", "collective communication", "AllReduce", "分布式训练", "集合通信", "张量并行", "专家并行"],
+    "Clusters and storage": ["GPU cluster", "GPU scheduling", "checkpointing", "checkpoint storage", "KV offload", "RDMA", "GPU 集群", "显存卸载", "集群调度", "训练存储"]
   }
 }

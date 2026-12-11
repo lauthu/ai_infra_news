@@ -1,22 +1,24 @@
 ---
-id: "<稳定英文短名>"
-aliases: ["<英文术语>", "<中文术语>"]
+id: "<stable-english-slug>"
+aliases: ["<English technical term>", "<alternate term in English or another language>"]
 ---
 
-# <想弄明白的技术问题>
+# A technical question you want to understand
 
-## 从哪里开始读
+## Where to start
 
-<先解释必要的概念和机制，再链接第一篇值得读的来源。>
+Explain the concepts and mechanism a reader needs. Link to the first source note worth reading.
 
-## <一个可独立引用的问题或判断>
+## A question or conclusion readers can cite
 
-<日期。回答问题，说明在什么条件下成立，缺哪组证据。每个有依据的判断链接来源卡及原文。>
+Date the entry. Answer the question, state the conditions that support the answer and identify any missing evidence. Link each claim to its source note and the original publication.
 
-## 还想弄清什么
+<!-- end of generated evidence -->
 
-<可检验的问题，或下一篇阅读材料。>
+## Open questions
 
-## 我的笔记
+Record a testable question or a source that could help resolve it.
 
-<保留读者的理解、批注或实验计划。自动更新在上文追加有日期的证据。>
+## My notes
+
+Keep the reader's annotations, interpretation and experiment plans here. Add automated updates as dated evidence in the sections above.

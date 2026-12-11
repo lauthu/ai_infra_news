@@ -1,0 +1,193 @@
+name: Daily AI infrastructure news
+on:
+  schedule:
+    - cron: '0 6 * * *'   # 14:00 Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      date:
+        description: Shanghai edition date (YYYY-MM-DD, defaults to today)
+        type: string
+        required: false
+
+permissions: {}
+concurrency:
+  group: news-daily-main
+  cancel-in-progress: false
+
+jobs:
+  edit:
+    if: github.ref == 'refs/heads/main' && github.repository == 'lauthu/news'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+    outputs:
+      day: ${{ steps.plan.outputs.day }}
+      deliver: ${{ steps.archive.outputs.deliver }}
+      patch: ${{ steps.archive.outputs.patch }}
+      artifact: ${{ steps.archive.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Choose the edition
+        id: plan
+        env:
+          REQUESTED_DAY: ${{ inputs.date }}
+        run: |
+          python3 - <<'PY'
+          from datetime import date, datetime
+          import os
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          today = datetime.now(ZoneInfo('Asia/Shanghai')).date()
+          day = date.fromisoformat(os.environ['REQUESTED_DAY']) if os.environ['REQUESTED_DAY'] else today
+          if day > today:
+              raise SystemExit('A future edition cannot be published.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('day=' + day.isoformat(), file=out)
+              print('exists=' + str(Path(f'digests/{day}.md').is_file()).lower(), file=out)
+          PY
+      - name: Restore recent candidates and feed validators
+        if: steps.plan.outputs.exists != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .state/news.sqlite3
+          key: news-sqlite-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: news-sqlite-v1-
+      - name: Collect public feeds
+        id: collect
+        if: steps.plan.outputs.exists != 'true'
+        env:
+          DAY: ${{ steps.plan.outputs.day }}
+        run: python3 scripts/collect.py --date "$DAY"
+      - name: Save closed SQLite database
+        if: always() && steps.collect.outcome != 'skipped' && hashFiles('.state/news.sqlite3') != ''
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .state/news.sqlite3
+          key: news-sqlite-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Select candidates
+        id: select
+        if: steps.plan.outputs.exists != 'true'
+        env:
+          DAY: ${{ steps.plan.outputs.day }}
+        run: |
+          python3 scripts/brief.py --date "$DAY" > "$RUNNER_TEMP/selection.json"
+          python3 - <<'PY'
+          import json, os, sqlite3
+          from pathlib import Path
+          selected = json.loads((Path(os.environ['RUNNER_TEMP']) / 'selection.json').read_text())
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('count=' + str(len(selected['candidates'])), file=out)
+          with sqlite3.connect('.state/news.sqlite3') as db:
+              for (source,) in db.execute("SELECT source FROM feed_state WHERE error IS NOT NULL ORDER BY source"):
+                  print(f'::warning::Feed unavailable: {source}')
+          PY
+      - name: Start the local editor
+        if: steps.plan.outputs.exists != 'true' && steps.select.outputs.count != '0'
+        run: |
+          if ! bash scripts/local_model.sh; then
+            echo "::warning::Local model unavailable; the edition will use its disclosed fallback."
+          fi
+      - name: Write the English edition
+        if: steps.plan.outputs.exists != 'true' && steps.select.outputs.count != '0'
+        env:
+          DAY: ${{ steps.plan.outputs.day }}
+        run: python3 scripts/edition.py --date "$DAY"
+      - name: Verify the archive
+        id: archive
+        env:
+          DAY: ${{ steps.plan.outputs.day }}
+          EXISTING: ${{ steps.plan.outputs.exists }}
+          COUNT: ${{ steps.select.outputs.count }}
+        run: |
+          python3 scripts/check.py
+          if [[ "$EXISTING" == true ]]; then
+            echo "deliver=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$COUNT" == 0 ]]; then
+            echo "No relevant updates for $DAY." >> "$GITHUB_STEP_SUMMARY"
+          else
+            test -s "digests/$DAY.md"
+            git add -- sources topics "digests/$DAY.md"
+            python3 scripts/notify.py check-staged --date "$DAY"
+            git diff --cached --binary > "$RUNNER_TEMP/edition.patch"
+            echo "deliver=true" >> "$GITHUB_OUTPUT"
+            echo "patch=true" >> "$GITHUB_OUTPUT"
+            echo "artifact=edition-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Transfer checked Markdown
+        if: steps.archive.outputs.patch == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.archive.outputs.artifact }}
+          path: ${{ runner.temp }}/edition.patch
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: edit
+    if: needs.edit.outputs.deliver == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Receive the checked Markdown
+        if: needs.edit.outputs.patch == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.edit.outputs.artifact }}
+          path: ${{ runner.temp }}/packet
+      - name: Publish to the private archive
+        id: push
+        env:
+          DAY: ${{ needs.edit.outputs.day }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" == true ]]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin refs/heads/main
+            git switch --detach FETCH_HEAD
+            if [[ -f "digests/$DAY.md" ]]; then
+              echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git apply --cached "$RUNNER_TEMP/packet/edition.patch"
+            python3 scripts/notify.py check-staged --date "$DAY"
+            git checkout-index --all --force
+            python3 scripts/check.py
+            git commit -m "Publish the AI infrastructure edition for $DAY"
+            if git push origin HEAD:refs/heads/main; then
+              echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::Could not push a fast-forward update. Re-run after resolving concurrent edits."
+          exit 1
+
+  notify:
+    needs: [edit, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Deliver the archived edition to the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ needs.edit.outputs.day }}
+          COMMIT: ${{ needs.publish.outputs.commit }}
+        run: python3 scripts/notify.py issue --date "$DAY" --repo "$GITHUB_REPOSITORY" --commit "$COMMIT"

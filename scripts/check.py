@@ -42,29 +42,29 @@ def check(root):
                 continue
             local = (path.parent / unquote(target.path)).resolve()
             if not local.is_relative_to(root) or not local.exists():
-                yield f"{rel}: 链接目标不存在或超出仓库 {link}"
+                yield f"{rel}: Missing or out-of-repository link {link}"
             elif local.is_relative_to(root / "sources") and local.suffix == ".md":
                 linked_sources.append(local)
         if rel.parts[0] == "digests" and not linked_sources:
-            yield f"{rel}: 日报应链接至少一篇本地来源笔记"
+            yield f"{rel}: Digest must link to at least one archived source"
         if rel.parts[0] == "sources":
             try:
                 fields = metadata(text)
             except ValueError as error:
-                yield f"{rel}: frontmatter 无法读取 {error}"
+                yield f"{rel}: Invalid frontmatter {error}"
                 continue
             missing = REQUIRED - fields.keys()
             if missing:
-                yield f"{rel}: 缺少 {', '.join(sorted(missing))}"
+                yield f"{rel}: Missing {', '.join(sorted(missing))}"
                 continue
             url = urlsplit(fields["url"])
             if url.scheme not in ("https", "http") or not url.hostname:
-                yield f"{rel}: 请填写原始网页地址"
+                yield f"{rel}: Expected a source URL"
             key = fields["id"], fields["updated"]
             if not key[0] or not fields["source"] or not fields["coverage"]:
-                yield f"{rel}: id、source、coverage 应有值"
+                yield f"{rel}: Expected nonempty id, source and coverage"
             if key in revisions:
-                yield f"{rel}: 与 {revisions[key]} 的来源和版本相同"
+                yield f"{rel}: Duplicate source revision also present in {revisions[key]}"
             revisions[key] = rel
 
 
@@ -75,4 +75,4 @@ if __name__ == "__main__":
     errors = list(check(args.root.resolve()))
     if errors:
         sys.exit("\n".join(errors))
-    print("知识库链接、来源元数据和日报引用检查通过")
+    print("Archive links, source metadata and digest references passed")

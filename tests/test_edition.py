@@ -1,0 +1,102 @@
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts import edition, editorial
+
+
+DAY = date(2026, 12, 11)
+ITEM = {"id": "a" * 24, "title": "Batching @reader [example]", "source": "vllm-blog",
+        "published": "2026-12-10T02:00:00Z", "updated": "2026-12-10T02:00:00Z",
+        "url": "https://vllm.ai/blog/batching", "summary": "The scheduler batches matching requests.",
+        "topics": ["Inference serving and scheduling"]}
+DRAFT = {"headline": "Batching improves request scheduling", "summary": "The scheduler batches matching requests.",
+         "why": "Matching requests can use one batch.", "quote": "batches matching requests", "mode": "local model"}
+
+
+class EditionTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.digest = self.root / "digests" / f"{DAY}.md"
+        self.digest.parent.mkdir()
+        self.topic = self.root / "topics/serving-scheduling.md"
+        self.topic.parent.mkdir()
+        self.topic.write_text("# Serving\n\n" + edition.MARK + "\n\n## Reader notes\n\nMy own note.\n")
+        self.content = self.topic.read_text()
+        self.report = {"digest": "digests/2026-12-11.md", "status": "ready", "candidates": [ITEM]}
+
+    def run_edition(self, **kw):
+        with patch.object(edition.brief, "select", return_value=self.report), \
+             patch.object(edition, "show_feed_coverage", return_value="Failed feeds: none."), \
+             patch.object(editorial, "edit", return_value=("Publisher abstract", DRAFT)):
+            return edition.generate(self.root, DAY, **kw)
+
+    def test_paths_links_edits_and_existing_day(self):
+        (self.digest.parent / f"{DAY}.zh.md").write_text("# Earlier edition")
+        result = self.run_edition()
+        self.assertEqual(result["methods"], {"local model": 1})
+        card, = (self.root / "sources").rglob("*.md")
+        digest = self.digest.read_text()
+        self.assertIn(f"../{card.relative_to(self.root)}", digest)
+        self.assertIn("../topics/serving-scheduling.md", digest)
+        self.assertIn(f"{DAY}.zh.md", digest)
+        self.assertIn("＠reader", card.read_text())
+        self.assertIn("My own note.", self.topic.read_text())
+        self.assertEqual(self.topic.read_text().split(edition.MARK)[1], self.content.split(edition.MARK)[1])
+        with patch.object(editorial, "edit", side_effect=AssertionError):
+            self.assertEqual(edition.generate(self.root, DAY)["status"], "existing_digest")
+        self.assertEqual(self.digest.read_text(), digest)
+
+    def test_failed_generation_leaves_notes_unchanged(self):
+        with patch.object(edition.brief, "select", return_value=self.report), \
+             patch.object(edition, "show_feed_coverage", return_value=""), \
+             patch.object(editorial, "edit", side_effect=ValueError("bad input")):
+            with self.assertRaises(ValueError):
+                edition.generate(self.root, DAY)
+        self.assertFalse(self.digest.exists())
+        self.assertFalse((self.root / "sources").exists())
+        self.assertEqual(self.topic.read_text(), self.content)
+
+    def test_preview_isolated_existing_material(self):
+        self.digest.write_text("# Original")
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual(self.run_edition(preview=Path(dest))["status"], "written")
+            self.assertTrue((Path(dest) / "digests/2026-12-11.md").is_file())
+        self.assertEqual(self.digest.read_text(), "# Original")
+        self.assertEqual(self.topic.read_text(), self.content)
+
+    def test_untrusted_inputs_and_multilingual_fallback(self):
+        with self.assertRaises(ValueError):
+            edition.source_path(DAY, dict(ITEM, id="../../outside"))
+        for bad in ["http://127.0.0.1.evil.invalid:8080/v1/chat/completions",
+                    "https://example.com/v1/chat/completions", "file:///etc/passwd"]:
+            with self.assertRaises(ValueError):
+                editorial.model_url(bad)
+        self.assertFalse(editorial.approved("arxiv", "https://arxiv.org.evil.invalid/paper"))
+        self.assertFalse(editorial.approved("sglang-releases", "https://github.com/other/repo/releases/a"))
+        with self.assertRaises(ValueError):
+            editorial.validate(dict(DRAFT, summary="The throughput grows 1000%."), ITEM["title"], ITEM["summary"])
+        with self.assertRaises(ValueError):
+            editorial.validate(dict(DRAFT, quote="An entirely novel quote."), ITEM["title"], ITEM["summary"])
+        item = dict(ITEM, title="推理调度改进", summary="关于新调度方法的一段中文简介。")
+        with patch.object(editorial, "passage", return_value=("Feed excerpt", item["summary"])), \
+             patch.object(editorial, "infer", side_effect=TimeoutError):
+            _, text = editorial.edit(item, "http://127.0.0.1:8080/v1/chat/completions")
+        self.assertEqual(text["mode"], "metadata")
+        self.assertIn("English interpretation is pending", text["summary"])
+        self.assertNotRegex(text["headline"] + text["summary"], editorial.CJK)
+        self.assertEqual(text["quote"], "")
+
+    def test_no_candidates_does_not_make_an_empty_digest(self):
+        with patch.object(edition.brief, "select", return_value=dict(self.report, status="no_candidates", candidates=[])):
+            self.assertEqual(edition.generate(self.root, DAY)["status"], "no_candidates")
+        self.assertFalse(self.digest.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

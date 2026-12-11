@@ -146,7 +146,7 @@ def candidate(row, patterns, revisions, start, end):
     if shared_by_cutoff:
         points += 8
         if not topics:
-            topics.append("手工收件箱")
+            topics.append("Manual inbox")
     if not topics:
         return None
 
@@ -160,10 +160,10 @@ def candidate(row, patterns, revisions, start, end):
     return score, latest, result
 
 
-def select(root, day, now=None):
+def select(root, day, now=None, *, ignore_existing=False):
     digest = f"digests/{day.isoformat()}.md"
     result = {"date": day.isoformat(), "status": "no_candidates", "digest": digest, "candidates": []}
-    if (root / digest).is_file():
+    if not ignore_existing and (root / digest).is_file():
         result["status"] = "existing_digest"
         return result
 

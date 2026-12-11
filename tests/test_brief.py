@@ -96,7 +96,7 @@ class BriefTests(unittest.TestCase):
         row, = self.select()["candidates"]
         self.assertEqual((row["id"], row["source"], row["published"], row["updated"], row["inbox_seen"]),
                          ("archive", "arxiv", old, old, shared))
-        self.assertEqual(row["topics"], ["手工收件箱"])
+        self.assertEqual(row["topics"], ["Manual inbox"])
         self.commit_card("old.md", f"---\nid: archive\nupdated: {old}\n---\n")
         self.assertEqual(self.select()["status"], "no_candidates")
 

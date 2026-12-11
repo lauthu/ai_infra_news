@@ -1,59 +1,46 @@
 # news
 
-个人 AI Infra 知识库。每天读一份[中文日报](digests/)，沿[主题页](topics/)学习，从[来源笔记](sources/)回到论文、代码或发布说明。用 Obsidian 打开整个目录即可阅读和批注。Agent 可以直接搜索 Markdown。
+An English AI infrastructure reading journal for people and agents. Start with the [daily digests](digests/), follow a question into the [topic notes](topics/), and use the [source cards](sources/) to check the original evidence. You can open a checkout in Obsidian or search it with `rg`. The [first edition in Chinese](digests/2026-12-11.zh.md) is preserved.
 
-**第一次阅读**　打开[首期日报](digests/2026-12-11.md)，再试着从[KV cache 主题页](topics/kv-cache-io.md)找到一条结论和支持它的实验。
+## When and where to read it
 
-## 目录
+[Daily digest on GitHub Actions](https://github.com/lauthu/news/actions/workflows/daily.yml) runs at **14:00 Asia/Shanghai (06:00 UTC)** on GitHub-hosted Linux. GitHub may start a scheduled run later during busy periods. Each published edition produces a [private GitHub issue](https://github.com/lauthu/news/issues) assigned to the repository owner with a mention, the day's reading, and a link to the committed edition. GitHub handles mobile and email delivery according to your [notification settings](https://github.com/settings/notifications). The Mac can be off.
 
-| 位置 | 用途 |
+To run it now or retry, open the workflow, choose **Run workflow** on **main**, or use `gh workflow run daily.yml --ref main`. Re-running an edition reuses the published archive and delivery issue. A healthy run with no relevant items leaves the archive quiet.
+
+## How an edition is produced
+
+1. **Collect.** Read the [RSS and Atom feeds](config/feeds.json) and the [shared reading inbox](inbox/shared.md). GitHub's Actions cache carries the SQLite candidate and feed state between runners. If the cache expires, the next run rebuilds from the current feeds. A feed may have stopped listing older items by then.
+2. **Select.** Look back three Shanghai calendar days. Match the [interest profile](config/interests.json), prioritize fresh research and manually shared links, and consider at most five items, with at most two from one source. Committed source IDs and revision dates keep already covered versions out of later editions.
+3. **Edit.** The hosted editor reads available public source material and writes English notes. Inference runs on the runner CPU with [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b9000). The downloads are pinned and checksum-verified. Each card identifies the material it used. When model inference or validation fails, the editor uses a labeled source excerpt or link with a coverage note. Performance results retain their attribution.
+4. **Archive.** Store one Markdown card per source revision, update topic notes where appropriate, and link the cards in the dated digest. The job checks the archive and commits the generated Markdown to the private repository. A complete feed outage fails the run; a partial outage is recorded with the edition.
+5. **Deliver.** After publication, the bot creates or reuses the date's issue. A retry after a notification failure can deliver an already-published digest without regenerating it. The Actions run log shows which stage succeeded.
+
+The job uses the repository's built-in workflow token. GitHub-hosted runner time and cache usage count toward the repository owner's Actions allowance. No paid model API key is required.
+
+## Make it yours
+
+| Location | Use |
 | --- | --- |
-| [config/feeds.json](config/feeds.json) | 订阅源。首批覆盖 arXiv 系统分类、vLLM 与 NVIDIA 技术博客、美团技术团队以及 SGLang、vLLM、FlashInfer releases |
-| [config/interests.json](config/interests.json) | 排序主题与关键词。根据实际阅读反馈调整，保留中英文术语 |
-| [inbox/](inbox/) | 手机上看到公众号好文时，在此放一份 Markdown，写一行 `[标题](公开文章链接)`。本地收件箱由 Git 忽略 |
-| [sources/](sources/) | 入选来源的中文笔记，按归档月收纳。同一来源的实质修订保留旧版 |
-| [topics/](topics/) | 按问题组织的学习页。把多篇来源合在一起解释机制、证据分歧与适用条件 |
-| [digests/](digests/) | 每份日报对应一个上海日期；从日报可直接打开知识卡和原文 |
-| [templates/](templates/) | [来源笔记](templates/source.md)、[主题页](templates/topic.md)、[日报](templates/digest.md) |
-| [scripts/](scripts/) | 采集、筛选、引用检查。Python 3.9+，只用标准库 |
-| `.state/news.sqlite3` | 本地候选、抓取记录和去重状态。丢失后可重抓当前 feed，已归档资料仍可从 Markdown 阅读 |
+| [Shared inbox](inbox/shared.md) | Add a public article link from GitHub on desktop or mobile. A local ignored inbox file stays on the Mac and can be used in local runs. |
+| [Sources](sources/) | Check one source revision, what it establishes, and the evidence limits. |
+| [Topics](topics/) | Read several sources together. Keep personal observations in the notes section. |
+| [Digests](digests/) | Browse dated editions and follow links to the sources. |
+| [Templates](templates/) | Use the [source](templates/source.md), [topic](templates/topic.md), or [digest](templates/digest.md) template for manual writing. |
+| [Scripts](scripts/) | Inspect or reproduce collection, ranking, editing, and validation. |
+| [Agent guide](AGENTS.md) | Find the conventions for reading and updating this archive. |
 
-## 每日运行
+## Local use
 
-使用 Codex 桌面版的本地定时任务，每天 **14:00（Asia/Shanghai）** 运行。「推送」指在约定的 Codex 对话收到摘要和私有 GitHub 日报链接。机器需开机，并且 Codex 可运行和联网。采用单一调度入口，避免两套任务重复投递。
-
-1. **同步。** 在本仓库 main 上确认 origin 指向预期私有仓库，快进同步已有提交。遇到并行编辑，保留读者的修改。先检查当天日报；若已存在，走下文恢复流程。
-2. **采集。** 从 RSS/Atom 提取标题、链接、时间与短摘要，读取本地 inbox。每源分别记录结果。来源卡的 published 和 updated 保存采集器记录的时间。arXiv 分类流给出公告日，可从论文版本历史核对首次提交或修订时间。只有微信链接时保留其公开原文地址；打开失败则注明可读范围。
-3. **筛选。** 对近期候选按兴趣和时效排序，以来源和版本对照已有卡片。每天最多选五条，每个来源最多两条。多个渠道报道同一项工作时合成一个日报条目，主引一手出处。
-4. **阅读、入库。** Codex 查看入选原文的关键段落或发布说明，读不到时标为「仅订阅摘要」或「仅链接」。按模板写入 `sources/YYYY-MM/`，沿用候选 id 和 updated 原值。一个简明文件名可采用「日期-id」；遇到同日多版本时追加版本或时间。每篇写清变化、值得读的原因、证据和适用范围。只有新证据能回答具体问题时才补主题页，保留批注。
-5. **生成日报。** 写入 `digests/YYYY-MM-DD.md`，每项链接来源卡及公开原文，文末记录失败源。健康采集且无相关更新时跳过日报；采集全部失败时报告故障。可在同一天补齐此前未发布的草稿。
-6. **核对、同步、送达。** 运行检查，确认此次 Git 变更只有预期的来源卡、主题页与日报，逐个暂存本次文件，提交并推往私有 origin/main。核实远端有该日报后，在当前 Codex 对话推送摘要和可点击的 GitHub 链接。
-
-从仓库根目录执行采集和筛选，默认日期也可显式覆盖：
+Python 3.9+ can collect, select, and validate with the standard library. Run these commands from the repository root:
 
 ```sh
 python3 scripts/collect.py
 python3 scripts/brief.py
+python3 scripts/edition.py
 python3 scripts/check.py
-```
-
-前两个命令产出本地候选，中文撰写和投递由定时 Codex 完成。手动补跑时，把同一个 `--date YYYY-MM-DD` 传给前两个命令；历史查询只覆盖仍在本地缓存或当前 feed 中的材料。用测试检查采集和筛选的边界情况：
-
-```sh
 python3 -m unittest discover -s tests
+rg -ni 'prefix caching|KV cache|首 token' topics sources
 ```
 
-## 中断与恢复
-
-- 某个 feed 暂时失败时继续处理其他来源，记录缺口，下次重试。feed 容量和保留时间由发布方决定。
-- 本地已有当天日报时先核对引用和远端文件。只有草稿时接着完成；只有本地日报提交时重试推送，先检查待推提交均属本次或待补发的日报；远端已有同份日报时复用同一链接。需要核实送达状态时核对当前对话，以免重复提醒。
-- 若远端有并行更新，先取回并比较。遇到内容冲突时保留双方文件并汇报。只有正常完成入库的材料出现在已发布的日报。
-
-## 怎样查资料
-
-```sh
-rg -ni 'KV cache|KV 缓存|前缀缓存' topics/ sources/
-rg -ni 'P99|tail latency' sources/
-```
-
-先读命中小节，再核对来源页、版本与测试条件。可以在主题页的「我的笔记」写批注；自动更新只在证据段增加有日期的新材料。要改变明天关注什么，编辑兴趣配置即可。
+The editor can run locally in source-excerpt mode or use a compatible loopback model endpoint through `NEWS_MODEL_URL`. Local commands write to the checkout; GitHub Actions performs scheduled publication. An explicit `--date YYYY-MM-DD` chooses the edition date. Historical selection can only use material available in the local database or upstream feeds.

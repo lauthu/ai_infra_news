@@ -1,22 +1,22 @@
 ---
-id: "<候选 id>"
-updated: "<候选 updated 原值，缺失时为空字符串>"
-published: "<候选 published 原值，缺失时为空字符串>"
-source: "<来源代号>"
-url: "<公开原文 URL>"
-coverage: "<全文 / 指定小节 / 发布说明 / 仅订阅摘要 / 仅链接>"
+id: "<exact candidate id>"
+updated: "<exact candidate updated value, or an empty string>"
+published: "<exact candidate published value, or an empty string>"
+source: "<source identifier>"
+url: "<public URL of the original>"
+coverage: "<full text / named section / release notes / feed summary only / link only>"
 ---
 
-# <来源原题>
+# Original title
 
-## 这项工作解决什么问题
+## What problem does this address?
 
-<用自己的话解释问题、机制或发布变化。只有链接时写明待读。>
+Explain the problem, mechanism or release change in your own words. If you have only a link, mark the source as awaiting review.
 
-## 证据与边界
+## Evidence and limits
 
-<在同一小节给出结论、适用条件、验证程度和具体出处。数字说明指标、基线、硬件和 workload。区分作者报告、源码核对与独立复测。> [原文中的小节、表格或发布版本](<原文 URL>)
+Keep the claim, its conditions and the extent of verification together. For numerical results, give the metric, baseline, hardware and workload when available. Identify who ran the experiment or checked the code. Link to the exact passage, table or release. [Primary evidence](https://example.org/article#evaluation)
 
-## 值得追问
+## Question to follow up
 
-<一个有助于后续学习、比较或复核的具体问题。>
+Write one specific question for further reading, comparison or verification.
