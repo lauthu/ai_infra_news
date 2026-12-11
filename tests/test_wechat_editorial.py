@@ -97,15 +97,36 @@ class WeChatEditorialTests(unittest.TestCase):
         draft = {"headline": "Decoding on a separate accelerator", "summary": "RTP-LLM uses a PPU to decode.",
                  "why": "How does moving decoding change the schedule?", "evidence": 2}
         with self.assertRaisesRegex(ValueError, "identifier from the selected passage"):
-            editorial.validate(dict(draft, summary="The system is faster."), "", parts, translation=True)
-        with self.assertRaisesRegex(ValueError, "unsupported number"):
+            editorial.validate(dict(draft, summary="The system schedules training work."), "", parts, translation=True)
+        with self.assertRaisesRegex(ValueError, "Omit all numbers"):
             editorial.validate(dict(draft, summary="RTP-LLM uses 48 chips."), "48 chips", parts, translation=True)
-        with self.assertRaisesRegex(ValueError, "unnamed hardware"):
+        with self.assertRaisesRegex(ValueError, "source-spelled"):
             editorial.validate(dict(draft, summary="NVIDIA runs prefill and the PPU runs decoding."),
                                "", parts, translation=True)
         for headline in ["1234", "→→", "推理", "https://example.com"]:
             with self.subTest(headline=headline), self.assertRaisesRegex(ValueError, "plain English"):
                 editorial.validate(dict(draft, headline=headline), "", parts, translation=True)
+
+    def test_mechanism_sentence_excludes_measurements_and_unknown_hardware_attribution(self):
+        mechanism = "基于 RTP-LLM，算力型芯片专攻 Prefill，平头哥 PPU 专攻 Decode，通过 eRDMA 传输缓存。"
+        measurements = "实测结果：32K token 输入、1024 token 输出，TPOT ≤ 15 ms，单位卡成本吞吐最高达到 1.82 倍。"
+        self.assertEqual(editorial.mechanism_sentence(mechanism + measurements, "PPU 扛 Decode"), [mechanism])
+        draft = {"headline": "The system separates prefill and decoding", "summary": "The PPU handles decoding.",
+                 "why": "How does the team transfer cached state between stages?", "evidence": 1}
+        self.assertEqual(editorial.validate(draft, "", [mechanism], translation=True)["summary"], draft["summary"])
+        invalid = ["The PPU from Huahong Group handles decoding.",
+                   "The PPU can handle inputs and outputs within 15 ms.",
+                   "The PPU cuts latency.", "The PPU handles decoding. The system is faster."]
+        for summary in invalid:
+            with self.subTest(summary=summary), self.assertRaises(ValueError):
+                editorial.validate(dict(draft, summary=summary), "", [mechanism + measurements], translation=True)
+        with self.assertRaisesRegex(ValueError, "identifier"):
+            editorial.validate(dict(draft, summary="The API uses a shared training schedule."), "GCore",
+                               ["GCore 和 API 用于组织训练任务。"], translation=True)
+        named = "在 DeepSeek-V4-Flash 上通过 FP8 执行计算，设备为 H100。"
+        result = editorial.validate(dict(draft, summary="The team runs DeepSeek-V4-Flash with FP8 on H100."),
+                                    "DeepSeek-V4-Flash", [named], translation=True)
+        self.assertIn("H100", result["summary"])
 
     def test_patterned_server_error_retries_plain_schema_without_accepting_chinese(self):
         excerpt = "在 RTP-LLM 上，算力型芯片做预填充，PPU 负责解码，并通过 eRDMA 传输缓存。"
