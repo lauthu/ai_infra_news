@@ -1,0 +1,9 @@
+[
+  {"id": "arxiv", "url": "https://rss.arxiv.org/rss/cs.DC+cs.PF+cs.AR"},
+  {"id": "vllm-blog", "url": "https://vllm.ai/blog/atom.xml"},
+  {"id": "nvidia-blog", "url": "https://developer.nvidia.com/blog/feed/"},
+  {"id": "meituan", "url": "https://tech.meituan.com/rss.xml"},
+  {"id": "sglang-releases", "url": "https://github.com/sgl-project/sglang/releases.atom"},
+  {"id": "vllm-releases", "url": "https://github.com/vllm-project/vllm/releases.atom"},
+  {"id": "flashinfer-releases", "url": "https://github.com/flashinfer-ai/flashinfer/releases.atom"}
+]

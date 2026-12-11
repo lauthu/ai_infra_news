@@ -1,0 +1,8 @@
+.state/
+__pycache__/
+*.py[cod]
+.DS_Store
+.obsidian/
+.env
+inbox/*
+!inbox/.gitkeep

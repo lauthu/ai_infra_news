@@ -1,0 +1,105 @@
+import json
+import sqlite3
+import subprocess
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from scripts import brief
+
+
+class BriefTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / "config").mkdir()
+        (self.root / "config/interests.json").write_text(json.dumps({
+            "lookback_days": 3, "topics": {"推理": ["vLLM", "推理服务"]}
+        }), encoding="utf-8")
+        (self.root / ".state").mkdir()
+        self.db = sqlite3.connect(self.root / ".state/news.sqlite3")
+        self.addCleanup(self.db.close)
+        self.db.execute("""CREATE TABLE items (
+            id TEXT PRIMARY KEY, title, url, source, published, summary, updated, first_seen, in_inbox, inbox_seen
+        )""")
+        self.today = date(2026, 12, 11)
+        self.now = brief.timestamp("2026-12-11T06:00:00Z")
+
+    def item(self, key, title="vLLM", source="arxiv", url=None,
+             published="2026-12-10T23:00:00Z", updated="2026-12-10T23:00:00Z",
+             first_seen="2026-12-11T04:00:00Z", inbox_seen=""):
+        self.db.execute("INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (key, title, url or "https://example.com/" + key, source,
+                         published, "", updated, first_seen, int(source == "inbox" or bool(inbox_seen)), inbox_seen))
+        self.db.commit()
+
+    def select(self):
+        return brief.select(self.root, self.today, self.now)
+
+    def commit_card(self, filename, content):
+        (self.root / "sources").mkdir(exist_ok=True)
+        path = self.root / "sources" / filename
+        path.write_text(content, encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.root), "add", "sources"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                        "commit", "-qm", "source note"], check=True)
+        return path
+
+    def test_windows_interest_diversity_and_url_dedup(self):
+        self.item("a", title="中文推理服务", url="https://example.com/same?utm_source=email")
+        self.item("b", title="中文推理服务", source="other", url="https://example.com/same")
+        self.item("c")
+        self.item("d")
+        self.item("e", source="engineering")
+        self.item("f", source="science")
+        self.item("g", source="hardware")
+        self.item("unrelated", title="vllmware")
+        self.item("future", source="other", updated="2026-12-11T06:00:01Z")
+        self.item("stale", source="other", published="2026-12-08T15:59:59Z",
+                  updated="2026-12-08T15:59:59Z")
+        self.item("inbox", title="手工链接", source="inbox", published="", updated="")
+        items = self.select()["candidates"]
+        ids = [i["id"] for i in items]
+        self.assertEqual(len(items), 5)
+        self.assertIn("inbox", ids)
+        self.assertEqual(len({"a", "b"}.intersection(ids)), 1)
+        self.assertLessEqual(sum(i["source"] == "arxiv" for i in items), 2)
+        self.assertFalse({"future", "stale", "unrelated"}.intersection(ids))
+
+    def test_committed_card_wins_over_draft_and_inbox_cache_rebuild(self):
+        self.item("a")
+        path = self.commit_card("a.md", '---\nid: "a"\nupdated: "2026-12-10T23:00:00+00:00"\n---\n# A')
+        self.item("b", source="inbox")
+        self.commit_card("b.md", "---\nid: b\nupdated: 2026-01-01T00:00:00Z\n---\n# B")
+        path.write_text("---\nid: a\nupdated: 2025-01-01T00:00:00Z\n---\n", encoding="utf-8")
+        self.assertEqual(self.select()["status"], "no_candidates")
+        self.db.execute("UPDATE items SET updated='2026-12-11T05:01:02Z' WHERE id='a'")
+        self.db.commit()
+        self.assertEqual([i["id"] for i in self.select()["candidates"]], ["a"])
+
+    def test_existing_digest_wins_even_without_database(self):
+        (self.root / "digests").mkdir()
+        (self.root / "digests/2026-12-11.md").write_text("# 已写日报\n", encoding="utf-8")
+        (self.root / ".state/news.sqlite3").unlink()
+        self.assertEqual(self.select(), {"date": "2026-12-11", "status": "existing_digest",
+                                        "digest": "digests/2026-12-11.md", "candidates": []})
+
+    def test_today_hand_share_can_surface_old_feed_item_once(self):
+        old = "2026-11-10T06:00:00Z"
+        shared = "2026-12-11T05:00:00Z"
+        self.item("archive", title="通信备忘", published=old, updated=old, first_seen=old, inbox_seen=shared)
+        self.item("later", published=old, updated=old, first_seen=old, inbox_seen="2026-12-12T04:00:00Z")
+        row, = self.select()["candidates"]
+        self.assertEqual((row["id"], row["source"], row["published"], row["updated"], row["inbox_seen"]),
+                         ("archive", "arxiv", old, old, shared))
+        self.assertEqual(row["topics"], ["手工收件箱"])
+        self.commit_card("old.md", f"---\nid: archive\nupdated: {old}\n---\n")
+        self.assertEqual(self.select()["status"], "no_candidates")
+
+
+if __name__ == "__main__":
+    unittest.main()
