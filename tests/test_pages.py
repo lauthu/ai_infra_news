@@ -10,7 +10,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from scripts import build_pages as pages
-from scripts import query, technical_evidence
+from scripts import check, query, technical_evidence
 
 
 DAY = "2026-12-11"
@@ -70,6 +70,8 @@ class PagesTests(unittest.TestCase):
             self.assertIn("dwdp", (self.output / file).read_text().lower())
         self.assertIn(f'href="{source}"', (self.output / "index.html").read_text())
         self.write(item() + "\n" + block.replace("shards", "replicates") + "\n")
+        errors = check.public_edition_errors(self.root, pages.date.fromisoformat(DAY))
+        self.assertTrue(any("outline differs" in message for message in errors))
         with self.assertRaisesRegex(ValueError, "outline differs"):
             pages.public_index(self.root)
         self.write(item())

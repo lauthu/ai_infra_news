@@ -1,0 +1,237 @@
+"""Read distinct technical sections from the main body of a publisher's article."""
+
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+import re
+
+
+VOID = set("area base br col embed hr img input link meta param source track wbr".split())
+SKIP = {"aside", "nav", "header", "footer", "form", "button", "script", "style", "template", "noscript",
+        "table", "pre", "figure", "svg", "math"}
+NONCONTENT = re.compile(r"^(?:references|bibliography|acknowledg\w*|authors?|related (?:articles|posts)|"
+                        r"further reading|appendix|citation|contribut\w*|how to contribute|report(?:ing)? (?:an? )?(?:issue|bug)|"
+                        r"installation|how to install|quick[ -]?start|next steps|resources|contents|table of contents|"
+                        r"tl;?dr|resources|about the authors?|getting (?:involved|started))\b", re.I)
+SIGNALS = re.compile(r"\b(?:because|instead|whereas|however|bottleneck|unlike|when|limits?|"
+                     r"trade-?off|avoid\w*|replac\w*|overlap\w*|partition\w*|replicat\w*|"
+                     r"redistribut\w*|interleav\w*|shard\w*|schedul\w*|fuse[ds]?|compar\w*)\b", re.I)
+TECHNICAL = re.compile(r"\b(?:compute|memory|GPU|CPU|traffic|tokens?|ranks?|cache|tensors?|layers?|"
+                       r"throughput|latency|parallel\w*|decode|prefill|kernel|batches|communicat\w*)\b", re.I)
+ANCHOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}")
+LINK = re.compile(r"https?://|www\.|\b[\w.-]+\.[a-z]{2,}/|@\w+|(?<!\w)#\d+", re.I)
+
+
+@dataclass
+class Section:
+    heading: str
+    url: str
+    family: str
+    paragraphs: list = field(default_factory=list)
+
+
+class ArticleHTML(HTMLParser):
+    """Prefer the central article over its listing page, navigation and related cards."""
+
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+        self.stack = []
+        self.areas = []
+        self.capture = None
+        self.incomplete_heading = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in VOID:
+            return
+        attrs = dict(attrs)
+        if tag in {"svg", "math"} and self.capture and self.capture[1].startswith("h"):
+            # Rich math stays available at its original anchor. Never publish the
+            # remaining heading with its subject or bound silently excised.
+            self.incomplete_heading = True
+        classes = set((attrs.get("class") or "").lower().split())
+        area, skip, anchor = self.stack[-1][1:] if self.stack else (None, False, "")
+        skip = skip or tag in SKIP or bool(classes & {"sidebar", "toc", "comments", "related-posts"})
+        if tag == "section":
+            anchor = attrs.get("id", "")
+        rank = (3 if classes & {"markdown-body", "entry-content", "post-content", "rich_media_content"}
+                else 2 if tag == "article" else 1 if tag == "main" else 0)
+        if rank and not skip:
+            area = {"rank": rank, "sections": [], "family": "", "excluded": False}
+            self.areas.append(area)
+        self.stack.append((tag, area, skip, anchor))
+        if (area is not None and not skip and self.capture is None
+                and tag in {"h2", "h3", "h4", "p", "li"}):
+            self.incomplete_heading = False
+            self.capture = (len(self.stack), tag, attrs.get("id") or anchor, [])
+
+    def handle_data(self, text):
+        if self.capture and not self.stack[-1][2]:
+            self.capture[3].append(text)
+
+    def handle_endtag(self, tag):
+        for pos in range(len(self.stack) - 1, -1, -1):
+            if self.stack[pos][0] != tag:
+                continue
+            if self.capture and self.capture[0] > pos:
+                depth, kind, anchor, chunks = self.capture
+                area = self.stack[depth - 1][1]
+                value = " ".join("".join(chunks).split()).strip(" ¶#")
+                self.capture = None
+                if kind.startswith("h"):
+                    if kind == "h2":
+                        area["family"] = value
+                    area["excluded"] = (self.incomplete_heading or not 2 <= len(value) <= 140 or bool(LINK.search(value))
+                                        or bool(NONCONTENT.search(value) or NONCONTENT.search(area["family"])))
+                    if not area["excluded"]:
+                        url = self.url + "#" + anchor if ANCHOR.fullmatch(anchor) else self.url
+                        area["sections"].append(Section(value, url, area["family"] or value))
+                elif not area["excluded"] and area["sections"] and len(value) >= 45:
+                    area["sections"][-1].paragraphs.append(value)
+            del self.stack[pos:]
+            return
+
+    def sections(self):
+        if not self.areas:
+            return []
+        # Related cards can contain their own article elements. Keep the strongest
+        # article container and never join headings from two different works.
+        area = max(self.areas, key=lambda a: (a["rank"], sum(len(p) for s in a["sections"] for p in s.paragraphs)))
+        return select_sections(area["sections"])
+
+
+def select_sections(sections):
+    """Choose passages within sections, then spread the outline across top-level topics."""
+    candidates = []
+    seen = set()
+    for section in sections:
+        if section.heading.casefold() in seen:
+            continue
+        usable = [p for p in section.paragraphs if len(p.split()) >= 9 and not LINK.search(p)]
+        if not usable:
+            continue
+        def score(p):
+            return (bool(SIGNALS.search(p)), len(set(TECHNICAL.findall(p))), min(len(p.split()), 65))
+        paragraphs = sorted(range(len(usable)), key=lambda i: score(usable[i]), reverse=True)[:2]
+        # Preserve paragraph order and sentence boundaries wherever possible.
+        selected = []
+        for i in sorted(paragraphs):
+            text = usable[i]
+            if len(text) > 780:
+                text = re.split(r"(?<=[.!?])\s+", text)[0]
+            if len(text) <= 780:
+                selected.append(text)
+        if selected:
+            seen.add(section.heading.casefold())
+            candidates.append(Section(section.heading, section.url, section.family, selected))
+    if len(candidates) <= 4:
+        return candidates
+    # Favor substantive mechanism passages over the overview when a family has both.
+    ranked = sorted(range(len(candidates)),
+                    key=lambda i: (bool(SIGNALS.search(" ".join(candidates[i].paragraphs))),
+                                   len(set(TECHNICAL.findall(" ".join(candidates[i].paragraphs))))), reverse=True)
+    chosen, families = [], set()
+    for i in ranked:
+        family = candidates[i].family
+        if family not in families:
+            chosen.append(i)
+            families.add(family)
+        if len(chosen) == 4:
+            break
+    chosen += [i for i in ranked if i not in chosen][:4 - len(chosen)]
+    return [candidates[i] for i in sorted(chosen)]
+
+
+def release_notes(markdown, url):
+    """Project authored Markdown from the exact release API object into plain prose."""
+    sections, paragraphs = [], []
+    code = False
+    for line in markdown.splitlines():
+        line = line.strip()
+        if line.startswith(("```", "~~~")):
+            code = not code
+            continue
+        if code or not line or "<" in line and ">" in line:
+            continue
+        title = re.match(r"^#{1,5}\s+(.+)", line)
+        if title:
+            heading = title[1].strip(" #")
+            sections.append(Section(heading, url, heading))
+            continue
+        # Remove destinations, attribution handles and PR references, retaining release changes.
+        line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = re.sub(r"(?:\bby @\S+|https?://\S+|\(?#\d+\)?)", "", line).strip(" -*`")
+        line = line.replace("`", "").strip()
+        if len(line.split()) >= 5 and not line.lower().startswith(("full changelog", "contribute to", "sign in")):
+            paragraphs.append(line)
+            if sections:
+                sections[-1].paragraphs.append(line)
+    return " ".join(paragraphs)[:2200], select_sections(sections)
+
+
+MEASUREMENT = re.compile(r"[%×]|\b\d[\d.,]*\s*(?:x\b|ms\b|[µμ]s\b|seconds?\b|tokens?\b|(?:[kmgti]+)?b(?:/s)?\b)", re.I)
+
+
+def mechanism_context(section):
+    # One identifiable operation per draft prevents the editor from combining the
+    # result of one kernel with the mechanism or hardware of a neighboring kernel.
+    candidates = [s.strip() for p in section.paragraphs for s in re.split(r"(?<=[.!?])\s+", p)
+                  if 8 <= len(s.split()) <= 72 and not MEASUREMENT.search(s)
+                  and not s.rstrip().endswith(":") and not re.match(r"(?:Table|Figure|Fig\.|This post|Read more|We show)\b", s, re.I)
+                  and not re.search(r"(?:following|below|example) (?:code|command|snippet)|(?:run|execute) the following|"
+                                    r"open (?:an? )?(?:bug|issue)|file (?:an? )?(?:bug|issue)|bug report|provide feedback", s, re.I)]
+    heading_terms = set(re.findall(r"[a-z][a-z0-9-]+", section.heading.lower())) - {"for", "the", "and", "with", "as", "from", "to"}
+    candidates = [s.partition(": ")[2].strip() if ": " in s and len(s.partition(": ")[2].split()) >= 10
+                  else s for s in candidates]
+    def priority(s):
+        operation = re.search(r"\b(?:fetch|keep|split|run|dispatch|reus|schedul|replac|load|"
+                              r"partition|replicat|overlap|place|write|assign|estim|share|fuse|select|"
+                              r"transfer|route|map|compress|remov|copy|giv)\w*\b", s, re.I)
+        return (bool(operation or re.search(r"\bcap(?:ped|s)?\b", s, re.I)),
+                bool(SIGNALS.search(s)), len(set(TECHNICAL.findall(s))), -abs(len(s.split()) - 25),
+                len(heading_terms.intersection(re.findall(r"[a-z][a-z0-9-]+", s.lower()))))
+    return max(candidates, key=priority) if candidates else ""
+
+
+def grounded(value, source):
+    if not isinstance(value, str):
+        raise ValueError("Expected an English note")
+    value = re.sub(r"^We ", "The authors ", " ".join(value.split()))
+    if (not 7 <= len(value.split()) <= 60 or not value.endswith((".", "!", "?")) or
+            re.search(r"[\x00-\x1f<>\x7f\[\]`\\@\u3400-\u9fff]|\b(?:we|our)\b", value, re.I) or LINK.search(value)):
+        raise ValueError("Expected bounded English prose")
+    # A bare performance figure cannot represent its baseline and workload here. Structured
+    # measurements have separate fields. Product/configuration names such as FP8 remain usable.
+    if re.search(r"[%×]|\b\d[\d.,]*\s*(?:x\b|ms\b|seconds?\b|tokens?\b|[KMG]?[Bb]/s\b)|"
+                 r"\b(?:raise[sd]?|increas\w*|reduc\w*|improv\w*|enhanc\w*|lower\w*|faster)\b[^.!?]{0,48}"
+                 r"\b(?:throughput|latency|accuracy|speed)\b", value, re.I):
+        raise ValueError("Benchmark statements require scoped evidence")
+    for change in (r"\b(?:reduc|decreas|lower|eliminat|avoid)\w*", r"\b(?:improv|enhanc|increas|rais|boost)\w*"):
+        if re.search(change, value, re.I) and not re.search(change, source, re.I):
+            raise ValueError("The paraphrase introduces a directional claim")
+    source_tokens = re.findall(r"[\w-]+", source.casefold())
+    words = re.findall(r"[\w-]+", value.casefold())
+    if any(w not in source_tokens for w in words if any(c.isdigit() for c in w)):
+        raise ValueError("The note introduced a number")
+    shared = {w for w in words if len(w) >= 4 and w in source_tokens}
+    if len(shared - {"with", "which", "that", "from", "this", "these", "into", "they", "their", "each"}) < 2:
+        raise ValueError("The note lacks identifying source terms")
+    phrases = {tuple(source_tokens[i:i+10]) for i in range(len(source_tokens) - 9)}
+    if any(tuple(words[i:i+10]) in phrases for i in range(len(words) - 9)):
+        raise ValueError("The note quotes too much")
+    return value
+
+
+def excerpts(sections):
+    """A bounded quotation fallback with at most 24 quoted body words across the entry."""
+    notes, remaining = [], 24
+    for section in sections:
+        sentences = [s for p in section.paragraphs for s in re.split(r"(?<=[.!?])\s+", p)
+                     if 5 <= len(s.split()) <= min(12, remaining) and s.endswith(".")
+                     and TECHNICAL.search(s) and not MEASUREMENT.search(s)
+                     and not re.match(r"(?:Past that|At that|This|They|It|These|Those|We|Fig(?:ure)?)\b", s, re.I)]
+        if sentences:
+            choice = max(sentences, key=lambda s: (bool(SIGNALS.search(s)), len(s.split())))
+            notes.append({"heading": section.heading, "body": f'The publisher writes, “{choice}”',
+                          "source_url": section.url})
+            remaining -= len(choice.split())
+    return notes

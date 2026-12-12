@@ -130,6 +130,10 @@ def make_entry(item, editing, coverage, card):
             f"Coverage: {coverage}. Editorial method: {mode}. {evidence} {source_link(item)}\n")
     block = (f"## {headline}\n\n{published_line}{summary}\n\n{why} "
              f"*{provider}; {coverage.lower()}; {mode}.* {links}\n")
+    outline = technical_evidence.outline_markdown(editing.get("outline", []))
+    if outline:
+        body = body.replace("\n## Evidence and limits\n", "\n" + outline + "\n\n## Evidence and limits\n", 1)
+        block += "\n" + outline + "\n"
     return body, block
 
 
@@ -208,17 +212,33 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
             # for another attempt while it still falls inside the selection window.
             result["deferred_wechat"] += 1
             continue
-        supplement = technical_evidence.supplement(root, item, coverage, editing, day.isoformat())
-        if supplement:
-            evidence_path, evidence_json = supplement
-            files[evidence_path] = evidence_json
+        edition_slug = day.isoformat()
+        evidence = technical_evidence.load_evidence(root, item["url"], edition_slug)
+        if evidence and preview is None:
+            # Source cards, digest and Pages must use the same curated revision.
+            editing = dict(editing, outline=evidence.get("outline", []))
+        else:
+            supplement = technical_evidence.supplement(output, item, coverage, editing, edition_slug)
+            if supplement:
+                evidence_path, evidence_json = supplement
+                if preview is not None and evidence:
+                    # Preserve reviewed tables and formulas in the isolated preview. Its
+                    # outline is generated afresh and can be checked against its own sidecar.
+                    generated = json.loads(evidence_json)
+                    combined = {**evidence, **generated}
+                    if not editing.get("outline"):
+                        combined.pop("outline", None)
+                    evidence_json = json.dumps(combined, ensure_ascii=False, indent=2) + "\n"
+                files[evidence_path] = evidence_json
+            elif editing.get("outline"):
+                editing = dict(editing, outline=[])
         body, block = make_entry(item, editing, coverage, card)
         if path.exists() and path.read_text(encoding="utf-8") != body:
             raise ValueError(f"Unpublished source note differs from this run: {card}. Preserve it before retrying.")
         files[card] = body
         blocks.append(block)
         counts[editing["mode"]] += 1
-        if editing["mode"] == "local model" and editing["quote"] and coverage != "Title and link only":
+        if editing["mode"] == "local model" and (editing["quote"] or editing.get("outline")) and coverage != "Title and link only":
             for topic in item.get("topics", []):
                 if topic in TOPICS:
                     path_key = add_evidence(root if published_preview else output, files,

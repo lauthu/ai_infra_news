@@ -1,5 +1,6 @@
 """Check the links and source metadata used by the news archive."""
 import argparse
+from datetime import date
 import json
 import re
 import sys
@@ -78,11 +79,34 @@ def check(root):
             revisions[key] = rel
 
 
+def public_edition_errors(root, day):
+    """Verify that every generated article reaches the reading page and agent index."""
+    if __package__:
+        from . import build_pages
+    else:
+        import build_pages
+
+    digest = root / "digests" / f"{day}.md"
+    try:
+        warnings = []
+        result = build_pages.parse_edition(digest.read_text(encoding="utf-8"), day, report=warnings.append)
+        if result is None or warnings:
+            return warnings or [f"{day}: no readable edition"]
+        build_pages.make_records(root, [result])
+    except (OSError, ValueError) as exc:
+        return [f"{day}: {exc}"]
+    return []
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--public-edition", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="Verify the projection of one generated daily digest before publishing.")
     args = parser.parse_args()
     errors = list(check(args.root.resolve()))
+    if args.public_edition:
+        errors.extend(public_edition_errors(args.root.resolve(), args.public_edition))
     if errors:
         sys.exit("\n".join(errors))
     print("Archive links, source metadata and digest references passed")

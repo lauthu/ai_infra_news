@@ -180,7 +180,9 @@ jobs:
           COUNT: ${{ steps.select.outputs.count }}
           STATUS: ${{ steps.edition.outputs.status }}
         run: |
-          python3 scripts/check.py
+          checks=()
+          if [[ "$STATUS" == written ]]; then checks+=(--public-edition "$DAY"); fi
+          python3 scripts/check.py "${checks[@]}"
           if [[ "$EXISTING" == true ]]; then
             echo "deliver=true" >> "$GITHUB_OUTPUT"
           elif [[ "$STATUS" == deferred ]]; then
@@ -244,7 +246,7 @@ jobs:
             git apply --cached "$RUNNER_TEMP/packet/edition.patch"
             python3 scripts/notify.py check-staged --date "$DAY"
             git checkout-index --all --force
-            python3 scripts/check.py
+            python3 scripts/check.py --public-edition "$DAY"
             git commit -m "Publish the AI infrastructure edition for $DAY"
             if git push origin HEAD:refs/heads/main; then
               echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
