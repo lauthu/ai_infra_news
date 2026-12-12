@@ -1,0 +1,8 @@
+{
+  "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc3",
+  "analysis": "This passage introduces FlashInfer, a tool specifically for serving large language models, which is a significant contribution to the field of AI infrastructure.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc3",
+  "tags": [
+    "GPU kernels"
+  ]
+}

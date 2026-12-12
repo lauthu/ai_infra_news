@@ -1,0 +1,68 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.32545v2",
+  "formulas": [
+    {
+      "label": "Equation 3",
+      "expression": "G_{t}^{\\mathrm{reuse}}(v,m)=\\frac{1}{T_{D}}\\sum_{u}\\frac{p_{u}\\,\\Delta T_{u}}{1+d_{u}/T_{0}}",
+      "context": "The authors give this equation in “A.2 Estimating Representation Value”.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#A1.E3"
+    },
+    {
+      "label": "Display equation",
+      "expression": "\\mathcal{C}_{t}=\\{(v,m)\\mid v\\in\\mathcal{R}_{t},\\;m\\in\\mathcal{M}(v),\\;E_{t}(v,m)=1\\}.",
+      "context": "The authors give this equation in “4.2 Pairing Requests with Representations”.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S4.Ex1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 9",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S5.F9",
+      "description": "In “5.1 Experimental Setup”, the authors caption this figure “Effect of reuse distance and the number…”."
+    },
+    {
+      "label": "Table 3",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S5.T3",
+      "description": "In “5.1 Experimental Setup”, the authors caption this table “Serving mechanisms in our evaluation. DAG access…”."
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 4: RePrism versus RF at tokens.",
+      "columns": [
+        "DAG",
+        "Queue",
+        "Rebuilds",
+        "Faster",
+        "TTFT"
+      ],
+      "rows": [
+        [
+          "CI.",
+          "4.11",
+          "34.3%",
+          "86/96",
+          "28.9%"
+        ],
+        [
+          "Sup.",
+          "1.84",
+          "03.1%",
+          "82/96",
+          "10.0%"
+        ],
+        [
+          "Mul.",
+          "2.37",
+          "06.2%",
+          "77/96",
+          "12.7%"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2611.32545v2#S5.T4"
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2",
+  "analysis": "This passage indicates that GitHub is the platform for contributing to the FlashInfer project, which is a kernel library for large language model serving.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2",
+  "tags": [
+    "GPU kernels"
+  ]
+}

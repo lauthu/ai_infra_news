@@ -1,0 +1,33 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.16993v1",
+  "formulas": [
+    {
+      "label": "Display equation",
+      "expression": "\\textstyle\\bigcup_{r}\\mathcal{W}_{r}=\\mathcal{W}.",
+      "context": "The authors give this equation in “2.2 What We Prove per Component”.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S2.Ex1"
+    },
+    {
+      "label": "Display equation",
+      "expression": "\\mathcal{W}_{r}\\cap\\mathcal{W}_{s}=\\varnothing\\quad\\text{for }r\\neq s.",
+      "context": "The authors give this equation in “2.2 What We Prove per Component”.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S2.Ex2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S2.F1",
+      "description": "In “2.1 Overall Architecture”, the authors caption this figure “Overall design and how the components compose.…”."
+    },
+    {
+      "label": "Table 2",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S3.T2",
+      "description": "In “Equivalent in the exact model at .”, the authors caption this table “End-to-end GSM8K accuracy (strict / flexible) and…”."
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling",
+    "GPU kernels"
+  ]
+}
