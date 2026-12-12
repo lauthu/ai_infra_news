@@ -1,0 +1,122 @@
+import io
+import json
+from datetime import date
+from email.message import Message
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from scripts import build_pages, edition, editorial, reading_outline, technical_evidence
+
+
+URL = "https://vllm.ai/blog/cache-allocator"
+ITEM = {"url": URL, "source": "vllm-blog", "id": technical_evidence.evidence_id(URL),
+        "title": "Cache allocation for batched inference", "summary": "A feed headline",
+        "updated": "2026-12-12T03:00:00Z", "published": "2026-12-12T03:00:00Z", "topics": []}
+DAY = date(2026, 12, 12)
+HTML = """<main><article><h1>Cache allocation</h1><p>{intro}</p>
+<h2 id="placement">Memory placement</h2><p>The engine moves inactive cache blocks to host memory when a request is paused.</p>
+<h2 id="packing">Packing work</h2><p>The scheduler groups requests by tensor length to limit the number of padding tokens.</p>
+<h2 id="installation">Getting started</h2><p>Run the following commands to install and run the packaged project.</p>
+<h2 id="math">Equivalent in the exact model at <math><mi>n</mi></math>.</h2>
+<p>The paper provides a proof involving the relative sizes of the two graphs.</p>
+<h2>References</h2><p>These references include additional background on the GPU experiments.</p>
+</article><aside><article><h2>Unrelated item</h2><p>A different publisher talks about the scheduler and caching.</p>
+</article></aside></main>""".format(intro="The public overview discusses a different stage. " * 60)
+
+
+class Response(io.BytesIO):
+    def __init__(self, text):
+        super().__init__(text.encode())
+        self.headers = Message()
+        self.headers["Content-type"] = "text/html"
+
+
+def mock_note(endpoint, instruction, context):
+    if "inactive cache" in context:
+        return "Paused requests keep their cache blocks in host memory."
+    if "tensor length" in context:
+        return "Length-aware request groups reduce the padding needed for a batch."
+    raise AssertionError(context)
+
+
+class ReadingOutlineTests(unittest.TestCase):
+    def test_real_entrypoint_uses_late_sections_and_publishes_same_evidence(self):
+        with TemporaryDirectory() as work, TemporaryDirectory() as preview:
+            root = Path(work)
+            report = {"status": "ready", "digest": f"digests/{DAY}.md", "candidates": [ITEM]}
+            opener = patch.object(editorial, "build_opener")
+            with opener as get, patch.object(edition.brief, "select", return_value=report), \
+                 patch.object(edition, "show_feed_coverage", return_value=""), \
+                 patch.object(editorial, "reading_sentence", side_effect=mock_note), \
+                 patch.object(editorial, "reading_fields", return_value={"first": "storing idle cache blocks in host memory",
+                                                                          "second": "grouping a batch to reduce padding"}):
+                get.return_value.open.side_effect = lambda *a, **kw: Response(HTML)
+                result = edition.generate(root, DAY, model="http://127.0.0.1:8080/v1/chat/completions")
+                self.assertEqual(result["methods"], {"local model": 1})
+                evidence = technical_evidence.load_evidence(root, URL, str(DAY))
+                self.assertEqual([r["heading"] for r in evidence["outline"]], ["Memory placement", "Packing work"])
+                markdown = technical_evidence.outline_markdown(evidence["outline"])
+                card = next(root.glob("sources/*/*.md")).read_text()
+                digest = (root / report["digest"]).read_text()
+                self.assertIn(markdown, card)
+                self.assertIn(markdown, digest)
+                self.assertIn("storing idle cache blocks in host memory and grouping a batch to reduce padding", digest)
+                self.assertEqual(build_pages.public_index(root)["items"][0]["outline"], evidence["outline"])
+                # A preview can independently measure the new editor for an already curated revision.
+                path = next(root.glob("evidence/*.json"))
+                evidence["outline"][0]["body"] = "Previously reviewed finding."
+                evidence["tags"] = ["Memory placement"]
+                path.write_text(json.dumps(evidence))
+                (root / report["digest"]).write_text(digest.replace("Paused requests keep their cache blocks in host memory.",
+                                                                     "Previously reviewed finding."))
+                edition.generate(root, DAY, model="http://127.0.0.1:8080/v1/chat/completions", preview=Path(preview))
+                fresh = technical_evidence.load_evidence(Path(preview), URL, str(DAY))
+                self.assertIn("Paused requests", fresh["outline"][0]["body"])
+                self.assertEqual(fresh["tags"], ["Memory placement"])
+                self.assertEqual(technical_evidence.load_evidence(root, URL, str(DAY)), evidence)
+
+    def test_feed_only_and_unsourced_model_claims(self):
+        with patch.object(editorial, "build_opener") as get:
+            get.return_value.open.side_effect = OSError
+            coverage, editing = editorial.edit(ITEM, None)
+        self.assertEqual(coverage, "Feed excerpt")
+        self.assertNotIn("outline", editing)
+        with self.assertRaises(ValueError):
+            reading_outline.grounded("The pool reduces the need for context caching for inactive sessions.",
+                                     "Spare GPU memory joins the global pool for inactive sessions.")
+
+    def test_trusted_tag_comparison_excludes_neighboring_repository(self):
+        repo = "flashinfer-ai/flashinfer"
+        sha = "a" * 40
+        item = dict(ITEM, source="flashinfer-releases", url=f"https://github.com/{repo}/releases/tag/v1.2rc3")
+        result = {"status": "ahead", "base_commit": {"sha": sha}, "merge_base_commit": {"sha": sha},
+                  "commits": [{"sha": sha, "html_url": f"https://github.com/{repo}/commit/{sha}",
+                               "commit": {"message": "perf(kernels): coalesce cache reads across adjacent GPU blocks"}},
+                              {"sha": sha, "html_url": f"https://github.com/other/project/commit/{sha}",
+                               "commit": {"message": "fix(kernel): an unrelated and untrusted change"}}]}
+        missing = HTTPError(item["url"], 404, "Not Found", None, None)
+        with patch.object(editorial, "github_json", side_effect=[missing, result]) as get:
+            capture = {}
+            coverage, text = editorial.passage(item, material=capture)
+            self.assertEqual(coverage, "Upstream commit comparison")
+            self.assertIn("coalesce", text)
+            self.assertNotIn("untrusted", text)
+            self.assertIn("v1.2rc2...v1.2rc3", get.call_args.args[0])
+            self.assertEqual(capture["sections"][0].url, f"https://github.com/{repo}/commit/{sha}")
+        result["status"] = "diverged"
+        self.assertEqual(reading_outline.commit_notes(result, repo), ("", []))
+
+    def test_comparison_link_must_target_exact_repo_and_tag(self):
+        url = "https://github.com/sgl-project/sglang/releases/tag/v2"
+        item = dict(ITEM, source="sglang-releases", url=url, summary="v2")
+        release = {"tag_name": "v2", "html_url": url, "body": "**Full Changelog**: https://github.com/other/repo/compare/v1...v2"}
+        with patch.object(editorial, "github_json", return_value=release) as get:
+            self.assertEqual(editorial.passage(item), ("Title and link only", ""))
+            self.assertEqual(get.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

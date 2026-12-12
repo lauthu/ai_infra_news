@@ -4,6 +4,11 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 import re
 
+if __package__:
+    from .public_text import plain
+else:
+    from public_text import plain
+
 
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
 SKIP = {"aside", "nav", "header", "footer", "form", "button", "script", "style", "template", "noscript",
@@ -196,7 +201,7 @@ def grounded(value, source):
     if not isinstance(value, str):
         raise ValueError("Expected an English note")
     value = re.sub(r"^We ", "The authors ", " ".join(value.split()))
-    if (not 7 <= len(value.split()) <= 60 or not value.endswith((".", "!", "?")) or
+    if (not plain(value) or not 7 <= len(value.split()) <= 60 or not value.endswith((".", "!", "?")) or
             re.search(r"[\x00-\x1f<>\x7f\[\]`\\@\u3400-\u9fff]|\b(?:we|our)\b", value, re.I) or LINK.search(value)):
         raise ValueError("Expected bounded English prose")
     # A bare performance figure cannot represent its baseline and workload here. Structured
@@ -227,7 +232,7 @@ def excerpts(sections):
     for section in sections:
         sentences = [s for p in section.paragraphs for s in re.split(r"(?<=[.!?])\s+", p)
                      if 5 <= len(s.split()) <= min(12, remaining) and s.endswith(".")
-                     and TECHNICAL.search(s) and not MEASUREMENT.search(s)
+                     and plain(s) and plain(section.heading) and TECHNICAL.search(s) and not MEASUREMENT.search(s)
                      and not re.match(r"(?:Past that|At that|This|They|It|These|Those|We|Fig(?:ure)?)\b", s, re.I)]
         if sentences:
             choice = max(sentences, key=lambda s: (bool(SIGNALS.search(s)), len(s.split())))
@@ -235,3 +240,56 @@ def excerpts(sections):
                           "source_url": section.url})
             remaining -= len(choice.split())
     return notes
+
+
+def commit_notes(comparison, repo):
+    """Use commits only for an exact, forward tag comparison in the configured repository."""
+    base = comparison.get("base_commit", {}).get("sha")
+    if (comparison.get("status") != "ahead" or not isinstance(base, str) or not re.fullmatch(r"[a-f0-9]{40}", base)
+            or comparison.get("merge_base_commit", {}).get("sha") != base):
+        return "", []
+    selected = []
+    for commit in comparison.get("commits", []):
+        sha = commit.get("sha", "")
+        url = f"https://github.com/{repo}/commit/{sha}"
+        if not re.fullmatch(r"[a-f0-9]{40}", sha) or commit.get("html_url") != url:
+            continue
+        lines = commit.get("commit", {}).get("message", "").strip().splitlines()
+        if not lines or re.match(r"(?:Merge\b|bump\b|release\b|chore(?:\(|:))", lines[0], re.I):
+            continue
+        subject = re.sub(r"\s*\(#\d+\)$", "", lines[0])
+        label = re.match(r"([\w-]+)(?:\(([\w.-]+)\))?:\s*(.+)", subject)
+        if label:
+            subject = label[3]
+        # Commit messages can contain contributor metadata, code and follow-up cherry-pick trailers.
+        detail = next((p for p in "\n".join(lines[1:]).strip().split("\n\n")
+                       if 25 <= len(p) <= 1000 and not LINK.search(p) and not re.search(
+                           r"Signed-off-by|Co-authored-by|cherry.picked|\x60|^[-*]|https?://", p, re.I)), "")
+        subject = " ".join(subject.split())
+        if len(subject.split()) < 4 or LINK.search(subject):
+            continue
+        area = label[2] if label and label[2] else ""
+        heading = f"{area} change" if area else subject[:120]
+        priority = int(bool(label and label[1].lower() in {"perf", "feat", "fix"}))
+        selected.append((priority, Section(heading, url, sha, [subject + ".", " ".join(detail.split())] if detail
+                                           else [subject + "."])))
+    selected.sort(key=lambda row: -row[0])
+    sections = [s for _, s in selected[:4]]
+    text = " ".join(s.paragraphs[0] for s in sections)
+    return text, sections
+
+
+def covers_multiple(lead, notes):
+    """Require concepts identifying two distinct sections and reject a newly named system."""
+    source = " ".join(p["heading"] + " " + p["body"] for p in notes)
+    labels = re.findall(r"\b[A-Za-z][A-Za-z0-9_-]*", lead)
+    if any(not re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", source, re.I)
+           for word in labels[1:] if any(c.isupper() or c.isdigit() for c in word)):
+        return False
+    def terms(text):
+        return set(re.findall(r"\b[a-z][a-z0-9-]{3,}\b", text.casefold())) - {
+            "each", "uses", "from", "this", "with", "while", "that", "their", "have", "implementation", "change"}
+    vocab = [terms(p["heading"] + " " + p["body"]) for p in notes]
+    actual = terms(lead)
+    return sum(bool(actual & (v - set().union(*(others for j, others in enumerate(vocab) if j != i))))
+               for i, v in enumerate(vocab)) >= 2

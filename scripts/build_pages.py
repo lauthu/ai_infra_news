@@ -11,15 +11,16 @@ import re
 import stat
 import sys
 import tempfile
-import unicodedata
 from typing import Optional
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, urlsplit
 
 if __package__:
+    from .public_text import plain
     from .formula_mathml import formula_html
     from . import wechat
     from .technical_evidence import evidence_id, load_evidence, outline_markdown
 else:
+    from public_text import plain
     from formula_mathml import formula_html
     import wechat
     from technical_evidence import evidence_id, load_evidence, outline_markdown
@@ -34,7 +35,7 @@ CARD_NAME = re.compile(r"sources/(?P<month>[0-9]{4}-[0-9]{2})/(?P<day>(?P=month)
 SOURCE_REPOSITORY = "https://github.com/lauthu/ai_infra_news/blob/main/"
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
         r"FlashInfer releases|Reading inbox|WeChat); (?:verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
-        r"publisher page description|feed excerpt|title and link only|reviewed original article); (?:local model|source excerpt|metadata|editorial review)\.\*")
+        r"publisher page description|feed excerpt|title and link only|reviewed original article|upstream commit comparison); (?:local model|source excerpt|metadata|editorial review)\.\*")
 ORIGINAL_LINK = r" · \[Original source\]\((?P<original>https://[^\s()<>]+)\)"
 TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + ORIGINAL_LINK)
 FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]"
@@ -42,14 +43,6 @@ FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.
 END = {"related reading", "further reading", "coverage", "collection coverage", "reader notes",
        "personal notes", "my notes", "private notes", "internal notes", "notes", "comments", "annotations"}
 RELEASES = {"sgl-project/sglang": "SGLang", "vllm-project/vllm": "vLLM", "flashinfer-ai/flashinfer": "FlashInfer"}
-UNSAFE = re.compile(
-    r"[<>\[\]`@＠\\]|(?:[a-z][a-z\d+.\-]*:(?://|/)|\b(?:mailto|javascript|data|file):)|"
-    r"(?:^|[\s(])(?:~?/[^\s]|\.\.?/)|\b(?:localhost|www\.)|\b(?:\d{1,3}\.){3}\d{1,3}\b|"
-    r"\b[\w-]+\.[a-z]{2,}(?:[/?#:]|\b)|\b(?:digests|sources|topics|inbox)/|"
-    r"\b[A-Z]:[\\/]|(?<!\w)#\d+|(?:\*\*|__|<!--|-->)", re.I)
-LANGUAGE = re.compile(r"[\u3400-\u9fff\u3040-\u30ff]")
-CODE_NAMES = re.compile(r"(?<![\w./:@-])(?:llama\.cpp|torch\.(?:compile|export|cuda\.graph|distributed))"
-                        r"(?=$|[\s,;)]|\.(?=\s|$))")
 
 
 @dataclass(frozen=True)
@@ -84,24 +77,6 @@ class Edition:
         if self.window_start:
             return f"{self.window_start:%b %d} – {self.day:%b %d, %Y} · Retrospective"
         return f"{self.day:%B} {self.day.day}, {self.day.year}" + (" · First edition" if self.first else "")
-
-
-def plain(raw):
-    # Only unescape the literal punctuation that our editorial writer emits.
-    value = re.sub(r"\\([*_!|~#])", r"\1", html.unescape(raw)).strip()
-    if (not value or len(value) > 2400 or LANGUAGE.search(value) or not re.search("[A-Za-z]", value)
-            or any(unicodedata.category(c).startswith("C") for c in value)):
-        return None
-    # Inspect decoded forms too, without putting those forms back into the published text.
-    inspect = unicodedata.normalize("NFKC", value)
-    for _ in range(3):
-        if UNSAFE.search(CODE_NAMES.sub("codeSymbol", inspect)):
-            return None
-        decoded = html.unescape(unquote(inspect))
-        if decoded == inspect:
-            return value
-        inspect = decoded
-    return None
 
 
 def original(raw):
