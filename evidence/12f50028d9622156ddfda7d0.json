@@ -11,12 +11,14 @@
     {
       "label": "Reachable prefix length (Eq. 1)",
       "expression": "h = max { k : every block b₁ … bₖ has a copy accessible to the serving replica }",
+      "latex": "h=\\max\\{k:\\text{every block } b_1,\\ldots,b_k \\text{ has a copy accessible to the serving replica}\\}",
       "context": "Count complete blocks in request order. The first missing block ends reuse.",
       "source_url": "https://arxiv.org/html/2612.16206v1#S2.E1"
     },
     {
       "label": "KV prefill cost (Eq. 2)",
       "expression": "T = Σᵢ₌₁…ₕ min(accessible copy costs for bᵢ) + (n − h) × τ_rec",
+      "latex": "T=\\sum_{i=1}^{h}\\min(\\text{accessible copy costs for }b_i)+(n-h)\\,\\tau_{\\mathrm{rec}}",
       "context": "For n requested blocks, the first h incur the cheapest available fetch cost. The rest incur per-block recomputation cost τ_rec.",
       "source_url": "https://arxiv.org/html/2612.16206v1#S2.E2"
     }

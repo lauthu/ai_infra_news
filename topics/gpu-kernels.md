@@ -10,9 +10,9 @@ id: "gpu-kernels"
 
 - **2026-12-03.** SiblingAttention assigns prefill and decode to different warpgroups within one multiprocessor. Its comparison with POD-Attention isolates a mixed-batch scheduling question. [Source note](../sources/2026-12/2026-12-03-5ae3360f3113cf3fe42d2bd2-bc123f73.md) · [Original source](https://arxiv.org/abs/2612.05716v1)
 
-- **2026-12-12.** FlashInfer is a kernel library designed for the serving of large language models (LLMs). [Source note](../sources/2026-12/2026-12-12-79a654a893f27f22a5066c14-19462fce.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc3)
+- **2026-12-12.** The TensorRT-LLM batch attention backend now allocates a contiguous default output and checks storage layouts and scale placement before launching. The release candidate also widens KDA kernel address calculations and changes how the W4A16 MoE tuner times candidates. [Source note](../sources/2026-12/2026-12-12-79a654a893f27f22a5066c14-19462fce.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc3)
 
-- **2026-12-12.** Contribute to FlashInfer-ai/FlashInfer development by creating an account on GitHub. [Source note](../sources/2026-12/2026-12-12-4a38f755a8a175c2e5097c4a-ac148506.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2)
+- **2026-12-12.** The Llama 4 FP8 routing kernel was paying to pad an index array that this path never reads. Removing that work returned a one-token B200 microbenchmark to its earlier timing. The same candidate also restores native SM107 builds of the XQA attention kernel. [Source note](../sources/2026-12/2026-12-12-4a38f755a8a175c2e5097c4a-ac148506.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2)
 
 <!-- end of generated evidence -->
 

@@ -11,6 +11,7 @@
     {
       "label": "Causal work threshold",
       "expression": "Hq × Σᵢ floor(qᵢ × (2kᵢ − qᵢ + 1) / 2) ≥ 2²⁴",
+      "latex": "H_q\\sum_i\\left\\lfloor\\frac{q_i(2k_i-q_i+1)}{2}\\right\\rfloor\\geq 2^{24}",
       "context": "Hq is the number of query heads and qᵢ and kᵢ are actual query and KV lengths for request i. This is the work check for the H100 causal BF16 path in the cited change; additional hardware and layout checks apply.",
       "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9451"
     }

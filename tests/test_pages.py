@@ -10,6 +10,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from scripts import build_pages as pages
+from scripts import query, technical_evidence
 
 
 DAY = "2026-12-11"
@@ -49,6 +50,33 @@ class PagesTests(unittest.TestCase):
 
     def write(self, body):
         self.daily.write_text(f"# AI infrastructure reading brief · {DAY}\n\n" + body)
+
+    def test_outline_matches_digest_and_is_searchable_with_its_own_citations(self):
+        source = ORIGINAL.replace("/abs/", "/html/") + "#S2.SS1"
+        outline = [{"heading": "Memory & routing", "body": "DWDP shards the dense weights across ranks.",
+                    "source_url": source}]
+        evidence_dir = self.root / "evidence"
+        evidence_dir.mkdir()
+        path = evidence_dir / (pages.evidence_id(ORIGINAL) + ".json")
+        data = {"source_url": ORIGINAL, "outline": outline}
+        path.write_text(json.dumps(data))
+        block = technical_evidence.outline_markdown(outline)
+        self.write(item() + "\n" + block + "\n")
+        pages.build(self.root, self.output)
+        index = json.loads((self.output / "index.json").read_text())
+        hit, = query.search(index["items"], "DWDP routing", 3)
+        self.assertEqual(query.get(index["items"], hit["id"], hit["edition"])["outline"], outline)
+        for file in ("index.html", DAY + "/index.html", "search/index.html"):
+            self.assertIn("dwdp", (self.output / file).read_text().lower())
+        self.assertIn(f'href="{source}"', (self.output / "index.html").read_text())
+        self.write(item() + "\n" + block.replace("shards", "replicates") + "\n")
+        with self.assertRaisesRegex(ValueError, "outline differs"):
+            pages.public_index(self.root)
+        self.write(item())
+        outline[0]["source_url"] = "https://example.org/unrelated"
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "evidence link"):
+            pages.public_index(self.root)
 
     def test_only_recognized_content_and_original_destinations_are_published(self):
         self.write("Unstructured private introduction\n\n" + item() +

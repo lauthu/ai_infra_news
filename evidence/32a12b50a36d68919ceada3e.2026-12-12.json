@@ -1,0 +1,112 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin",
+  "analysis": "Kimi K3.1 Pro activates about 105B of its 2.78T parameters per token. Its workload changes between prompts, decode steps and idle turns. To choose a layout for another deployment, compare step time at the serving load and check how many reusable prefixes fit between turns. Both affect the throughput achievable at a target interactivity.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#the-right-parallelism-for-each-phase",
+  "tags": [
+    "Inference serving",
+    "Prefill and decode",
+    "Expert parallelism",
+    "KV cache",
+    "GPU kernels"
+  ],
+  "outline": [
+    {
+      "heading": "Prefill shares dense weights across GPUs",
+      "body": "For sparse traffic, TP8 and DCP8 spread a prompt over eight GPUs to reduce time to first token. At high load, each data-parallel rank takes whole prompts and the routed experts stay sharded. Distributed Weight Data Parallelism (DWDP) also shards the dense weights and prefetches them over NVLink two layers ahead. This lets an eight-GPU prefill group fit in memory.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#high-throughput-dep--dwdp"
+    },
+    {
+      "heading": "Decode changes layout as concurrency rises",
+      "body": "With a 78K context and seven draft tokens, tensor and context parallelism across 16 GPUs gave the shortest steps at low load. Around 1.5 requests per GPU the preferred layout changed to eight groups of four with 32-way expert parallelism. Each group splits the dense work and cached context while routing tokens across the decode engine.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#decode"
+    },
+    {
+      "heading": "Routing estimates time rather than counting tokens",
+      "body": "Expert-parallel prefill ranks synchronize at every MoE layer. Equally long batches can take different times when cached context lengths differ. Dynamo chooses an instance and rank using queued work, uncached tokens and attention cost. The vLLM scheduler then caps each rank’s step by predicted time, reducing waits for the slowest rank.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#data-parallel-load-balancing-dplb"
+    },
+    {
+      "heading": "Idle GPU memory keeps prefixes alive between turns",
+      "body": "An evicted prefix costs another prefill when a session resumes. Mooncake combines spare prefill and decode HBM with host DRAM into a shared KV store reachable over RDMA. At 2,176 concurrent sessions this added 2,752 GiB to 17,824 GiB of host memory. The authors observed a 95.5% prefix-cache hit rate over the measured hour.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#hbm-kv-pool-idle-hbm-as-extra-kv-capacity"
+    },
+    {
+      "heading": "Small decode batches need a shorter critical path",
+      "body": "The specialized CUDA graph overlaps the shared expert with routed experts, fuses Kimi Delta Attention projection and recurrence, and verifies draft tokens on vocabulary shards. Sharded verification avoids gathering full logits. At batch one and 78K context these changes cut the full decode step from 6.61 to 4.21 ms on 16 Rubin GPUs.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#low-latency-a-specialized-decode-path"
+    },
+    {
+      "heading": "Large decode batches reward data locality",
+      "body": "MegaMoE keeps each expert’s weights and compute tiles on the same Rubin die. A persistent Kimi Delta Attention kernel combines verification and state updates that previously required separate kernels. Figure 5 reports 167.4 to 60.4 µs for the MoE layer at EP32 and 162.3 to 42.7 µs for the attention kernel. These are per-layer timings.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#high-throughput-rubin-local-megamoe-and-kda-decode"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Throughput per GPU at matched P90 interactivity",
+      "value": 8.08,
+      "unit": "×",
+      "baseline_value": 1,
+      "baseline": "GB300 NVL72 with Dynamo and vLLM",
+      "conditions": "SemiAnalysis AgentX, Kimi K3.1 Pro. Vera Rubin NVL72 reached 103.5K total tokens/s per GPU at 238 tokens/s per user.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#tldr"
+    },
+    {
+      "label": "KV cache capacity per prefill GPU",
+      "value": 129.4,
+      "unit": "GiB",
+      "baseline_value": 71.4,
+      "baseline": "DEP16 with replicated dense weights",
+      "conditions": "Figure 2, Kimi K3.1 Pro on Vera Rubin. Both use 16 prefill GPUs per instance. The optimized layout uses DWDP16.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#high-throughput-dep--dwdp"
+    },
+    {
+      "label": "Step time spent waiting for the busiest prefill rank",
+      "value": 24.5,
+      "unit": "%",
+      "baseline_value": 30,
+      "baseline": "Original DEP16 prefill scheduler",
+      "conditions": "In-server A/B with time-budgeted steps and long prompts scheduled last. The authors report 10–14% higher prefill throughput in this test.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#data-parallel-load-balancing-dplb"
+    },
+    {
+      "label": "Full decode step time",
+      "value": 4.21,
+      "unit": "ms",
+      "baseline_value": 6.61,
+      "baseline": "Existing specialized vLLM decode backend",
+      "conditions": "Figure 4, batch one, 78K context, seven draft tokens, 16 Vera Rubin GPUs with TP16 and DCP16.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#low-latency-a-specialized-decode-path"
+    },
+    {
+      "label": "MoE layer time",
+      "value": 60.4,
+      "unit": "µs",
+      "baseline_value": 167.4,
+      "baseline": "Baseline high-batch MoE path in Figure 5",
+      "conditions": "Kimi K3.1 Pro on Vera Rubin, EP32 decode, optimized MegaMoE. The figure gives no exact batch size for this point.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#high-throughput-rubin-local-megamoe-and-kda-decode"
+    },
+    {
+      "label": "Kimi Delta Attention kernel time",
+      "value": 42.7,
+      "unit": "µs",
+      "baseline_value": 162.3,
+      "baseline": "Triton verification with a separate state commit",
+      "conditions": "Figure 5, high-batch decode on Vera Rubin. The optimized kernel verifies and updates state in one pass. The figure gives no exact batch size.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#high-throughput-rubin-local-megamoe-and-kda-decode"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. Throughput and interactivity",
+      "description": "The curve separates the systems comparison at matched interactivity from Rubin’s absolute throughput peak.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#tldr"
+    },
+    {
+      "label": "Figure 3. Decode step time by load",
+      "description": "Shows the crossover between TP16 and hybrid data parallelism at 78K context. Both pure DEP series and some points on other curves are estimates.",
+      "source_url": "https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#decode"
+    }
+  ]
+}

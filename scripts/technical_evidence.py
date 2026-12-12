@@ -21,6 +21,7 @@ else:
 
 
 GROUPS = {
+    "outline": ("heading", "body", "source_url"),
     "formulas": ("label", "expression", "context", "source_url"),
     "metrics": ("label", "value", "unit", "baseline", "conditions", "source_url"),
     "figures": ("label", "description", "source_url"),
@@ -31,6 +32,14 @@ ANCHOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\Z")
 TECHNICAL = re.compile(r"\b(?:memory|cache|batch\w*|GPU\w*|model|scheduler|kernel|compiler|GPU|"
                        r"quantiz\w*|latency|throughput|training|inference|interconnect|NCCL|"
                        r"bandwidth|compute|decoder|communication|collective|tensor|parallel\w*)\b", re.I)
+
+
+def outline_markdown(entries):
+    if not entries:
+        return ""
+    rows = [f"- **{editorial.safe_text(point['heading'])}.** {editorial.safe_text(point['body'])} "
+            f"[Evidence]({editorial.public_url(point['source_url'])})" for point in entries]
+    return "**Technical outline**\n\n" + "\n".join(rows)
 
 
 def evidence_id(url):
@@ -96,7 +105,7 @@ def validate(data):
             raise ValueError(f"Expected up to six {group}")
         for entry in entries:
             required = set(fields)
-            optional = {"baseline_value"} if group == "metrics" else set()
+            optional = {"metrics": {"baseline_value"}, "formulas": {"latex"}}.get(group, set())
             if not isinstance(entry, dict) or not required <= set(entry) <= required | optional:
                 raise ValueError(f"Invalid {group} entry fields")
             for key, value in entry.items():
@@ -255,20 +264,21 @@ class PaperHTML(HTMLParser):
         return data
 
 
-def paper_details(url, title):
+def paper_details(url, title, html=None):
     identity, _, revision = collect.urls(url)
     if not revision or not identity.startswith("https://arxiv.org/abs/"):
         return {}
     source = identity.replace("/abs/", "/html/") + revision
     try:
-        request = Request(source, headers={"User-Agent": "ai_infra_news/1.0 (technical evidence)", "Accept": "text/html"})
-        with build_opener(editorial.SourceRedirect("arxiv")).open(request, timeout=8) as response:
-            if response.geturl() != source or response.headers.get_content_type() != "text/html":
-                return {}
-            parser = PaperHTML(source)
-            html = response.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
-            parser.feed(html)
-            parser.close()
+        if html is None:
+            request = Request(source, headers={"User-Agent": "ai_infra_news/1.0 (technical evidence)", "Accept": "text/html"})
+            with build_opener(editorial.SourceRedirect("arxiv")).open(request, timeout=8) as response:
+                if response.geturl() != source or response.headers.get_content_type() != "text/html":
+                    return {}
+                html = response.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
+        parser = PaperHTML(source)
+        parser.feed(html)
+        parser.close()
         data = parser.selected(title)
         tables = result_tables.extract(html, source)
         if tables:
@@ -291,7 +301,9 @@ def supplement(root, item, coverage, editing, edition_slug=None):
         return None
     data = {"source_url": url}
     if item["source"] == "arxiv":
-        data.update(paper_details(url, item["title"]))
+        data.update(paper_details(url, item["title"], editing.get("paper_html")))
+    if editing.get("outline"):
+        data["outline"] = editing["outline"]
     quote = editing.get("quote", "").strip()
     if (coverage in {"Publisher abstract", "Selected paragraphs from the original", "Publisher page description"}
             and not editorial.CJK.search(quote) and TECHNICAL.search(quote)):

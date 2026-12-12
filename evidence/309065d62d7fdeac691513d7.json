@@ -2,32 +2,110 @@
   "source_url": "https://arxiv.org/abs/2612.16993v1",
   "formulas": [
     {
-      "label": "Display equation",
+      "label": "Completeness of rank assignments",
       "expression": "\\textstyle\\bigcup_{r}\\mathcal{W}_{r}=\\mathcal{W}.",
-      "context": "The authors give this equation in “2.2 What We Prove per Component”.",
+      "context": "W contains all logical work required by the sequential specification. W with subscript r is the work executed by rank r. Taking the union across ranks checks that no tensor shard, partial product or routed token–expert contribution is missing.",
       "source_url": "https://arxiv.org/html/2612.16993v1#S2.Ex1"
     },
     {
-      "label": "Display equation",
+      "label": "Disjointness across ranks",
       "expression": "\\mathcal{W}_{r}\\cap\\mathcal{W}_{s}=\\varnothing\\quad\\text{for }r\\neq s.",
-      "context": "The authors give this equation in “2.2 What We Prove per Component”.",
+      "context": "Distinct ranks r and s must have disjoint logical work sets. Together with completeness, this prevents a contribution from being counted twice. Deliberately replicated inputs are modeled separately.",
       "source_url": "https://arxiv.org/html/2612.16993v1#S2.Ex2"
     }
   ],
   "figures": [
     {
-      "label": "Figure 1",
+      "label": "Figure 1. Component composition",
       "source_url": "https://arxiv.org/html/2612.16993v1#S2.F1",
-      "description": "In “2.1 Overall Architecture”, the authors caption this figure “Overall design and how the components compose.…”."
+      "description": "Shows how sharded attention, expert routing and execution feed the composed MoE block and its verification obligations."
     },
     {
-      "label": "Table 2",
+      "label": "Table 2. Kernel and schedule comparisons",
       "source_url": "https://arxiv.org/html/2612.16993v1#S3.T2",
-      "description": "In “Equivalent in the exact model at .”, the authors caption this table “End-to-end GSM8K accuracy (strict / flexible) and…”."
+      "description": "Reports strict and flexible GSM8K accuracy and generation throughput across ten configurations. Four DP1/TP8 rows isolate the two substitutions covered by the equivalence proof."
     }
   ],
   "tags": [
     "Inference serving and scheduling",
     "GPU kernels"
+  ],
+  "analysis": "Holding the router, parameters and surrounding transformer block fixed gives each optimized variant a common result to refine. That makes it possible to compare throughput while stating exactly which arithmetic, communication and implementation assumptions still require an audit.",
+  "analysis_url": "https://arxiv.org/html/2612.16993v1#S2.SS4",
+  "outline": [
+    {
+      "heading": "Define the unit of work",
+      "body": "The sequential specification assigns a contribution to every token–expert selection. Per-rank contracts account for those contributions, their destinations and collective ordering. Verus checks that component contracts compose into coverage, disjointness, race freedom and deadlock freedom in the model.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S2.SS3"
+    },
+    {
+      "heading": "Exploit replicated input",
+      "body": "With data parallelism of one, all expert ranks start with the same activations. Each computes its local expert contributions and one all-reduce combines them. The same exact reference result covers both the explicit expert loop and the grouped fused kernel. Partitioned inputs need a different communication schedule.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S2.SS4"
+    },
+    {
+      "heading": "Audit the link to running code",
+      "body": "An expert checked contract assumptions against Python, Triton and collective operations. The audit removed 13 unintended trusted proof bodies and tightened 21 vacuous postconditions. The exact-arithmetic composition theorem leaves the correspondence to runtime collectives and atomic operations to human review.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S2.SS5"
+    },
+    {
+      "heading": "Test what task accuracy misses",
+      "body": "In the mutation experiment at DP8 and TP1, only one of seven injected bugs collapsed GSM8K accuracy. A separate comparison against a PyTorch reference detected four mutations in at least one trial. Input coverage and error tolerances still allowed three mutations to pass every direct test.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S3.SS3"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "GSM8K generation throughput",
+      "value": 1625,
+      "unit": "tokens/s",
+      "baseline": "Per-expert loop with all-to-all dispatch",
+      "baseline_value": 1139,
+      "conditions": "Qwen3-30B-A3B, BF16, DP1/TP8, one node with eight A100-SXM4-80GB GPUs. The optimization combines the fused kernel with all-reduce. Throughput counts completion tokens over prefill plus decode for 1,319 five-shot greedy GSM8K examples.",
+      "source_url": "https://arxiv.org/html/2612.16993v1#S3.T2"
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 2. DP1/TP8 GSM8K results on eight A100 GPUs",
+      "columns": [
+        "(DP, TP)",
+        "Kernel and communication",
+        "Strict accuracy",
+        "Flexible accuracy",
+        "Completion tokens/s"
+      ],
+      "rows": [
+        [
+          "(1,8)",
+          "Loop, dispatch",
+          "0.902",
+          "0.901",
+          "1139"
+        ],
+        [
+          "(1,8)",
+          "Loop, all-reduce",
+          "0.903",
+          "0.895",
+          "1306"
+        ],
+        [
+          "(1,8)",
+          "Fused, dispatch",
+          "0.895",
+          "0.888",
+          "1414"
+        ],
+        [
+          "(1,8)",
+          "Fused, all-reduce",
+          "0.898",
+          "0.892",
+          "1625"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.16993v1#S3.T2"
+    }
   ]
 }

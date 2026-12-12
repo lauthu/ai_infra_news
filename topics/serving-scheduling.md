@@ -14,9 +14,9 @@ id: "serving-scheduling"
 
 - **2026-12-05.** When decode admission backs up, SGLang refreshes device prefixes for queued requests to avoid reloading them. The release benchmark includes a deliberately saturated disaggregated setup. [Source note](../sources/2026-12/2026-12-05-fd9f9562ecf164b968996f35-e49a697b.md) · [Original source](https://github.com/sgl-project/sglang/releases/tag/v1.0.0)
 
-- **2026-12-12.** RePrism is an LLM serving system that optimizes request scheduling and caching by exploiting dependencies and reuse opportunities across requests. [Source note](../sources/2026-12/2026-12-12-35fdf318639d07fdee0521b1-fbcb081a.md) · [Original source](https://arxiv.org/abs/2611.32545v2)
+- **2026-12-12.** RePrism pairs each ready call with a prompt representation and retains idle adapters or KV by expected future recovery work per byte. At 1.8 arriving sessions/s on one 24 GB RTX 3090, P95 session completion fell from 159.5 s with S-LoRA to 38.9 s. [Source note](../sources/2026-12/2026-12-12-35fdf318639d07fdee0521b1-fbcb081a.md) · [Original source](https://arxiv.org/abs/2611.32545v2)
 
-- **2026-12-12.** Kimi K3.1 Pro, a 2.78T-parameter model, runs up to 8.08× faster on NVIDIA Vera Rubin compared to NVIDIA GB300, with peak throughput reaching 175.8K tokens/s per GPU. [Source note](../sources/2026-12/2026-12-12-32a12b50a36d68919ceada3e-fbb238f0.md) · [Original source](https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin)
+- **2026-12-12.** On Kimi K3.1 Pro, agent sessions compete for KV storage between turns. Mooncake pooled spare prefill and decode HBM with host DRAM, adding 2,752 GiB at 2,176 concurrent sessions. The authors measured a 95.5% prefix-cache hit rate over one hour on Vera Rubin NVL72. [Source note](../sources/2026-12/2026-12-12-32a12b50a36d68919ceada3e-fbb238f0.md) · [Measurement](https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#hbm-kv-pool-idle-hbm-as-extra-kv-capacity)
 
 <!-- end of generated evidence -->
 

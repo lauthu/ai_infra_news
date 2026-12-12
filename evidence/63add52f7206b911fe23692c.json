@@ -12,6 +12,7 @@
     {
       "label": "Frontier stopping certificate",
       "expression": "max_{b in frontier} p(b) ≤ (1 + δ) × s_K",
+      "latex": "\\max_{b\\in\\mathrm{frontier}}p(b)\\leq(1+\\delta)\\,s_K",
       "context": "s_K is the exact score of the current Kth item. At δ = 0, no unscored completion can have a strictly larger score. A positive δ gives the paper’s rankwise approximation bound.",
       "source_url": "https://arxiv.org/html/2611.32855v1#S4.SS0.SSS0.Px1"
     }

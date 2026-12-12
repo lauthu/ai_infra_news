@@ -23,7 +23,7 @@ def search(items, query, limit):
         )
         for i, item in enumerate(items, start=1):
             evidence = []
-            for field in ("formulas", "metrics", "figures"):
+            for field in ("outline", "formulas", "metrics", "figures"):
                 for entry in item.get(field, []):
                     evidence.extend(str(v) for k, v in entry.items() if k != "source_url")
             for table in item.get("result_tables", []):

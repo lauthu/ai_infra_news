@@ -61,7 +61,10 @@ jobs:
           fi
           site="$RUNNER_TEMP/public-site"
           mkdir "$site"
-          python3 scripts/build_pages.py --output "$site"
+          python3 -m venv "$RUNNER_TEMP/pages-venv"
+          py="$RUNNER_TEMP/pages-venv/bin/python"
+          "$py" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r scripts/requirements-pages.txt
+          "$py" scripts/build_pages.py --output "$site"
           python3 - "$site" <<'PY'
           from datetime import date
           from pathlib import Path

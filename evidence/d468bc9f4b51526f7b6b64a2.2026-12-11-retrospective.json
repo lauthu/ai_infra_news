@@ -29,6 +29,7 @@
     {
       "label": "Clock-adjusted utilization",
       "expression": "TFU = TPA × (current SM clock / reference SM clock)",
+      "latex": "\\mathrm{TFU}=\\mathrm{TPA}\\times\\frac{\\text{current SM clock}}{\\text{reference SM clock}}",
       "context": "TPA is the fraction of cycles the Tensor Core pipe is active. The reference is the clock used for the published Tensor Core peak when available.",
       "source_url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/#tensor_flop_utilization"
     }

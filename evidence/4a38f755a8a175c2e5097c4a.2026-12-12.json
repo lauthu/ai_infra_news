@@ -1,8 +1,36 @@
 {
   "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2",
-  "analysis": "This passage indicates that GitHub is the platform for contributing to the FlashInfer project, which is a kernel library for large language model serving.",
-  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2",
   "tags": [
-    "GPU kernels"
+    "GPU kernels",
+    "Mixture of experts",
+    "Quantization"
+  ],
+  "outline": [
+    {
+      "heading": "One-token routing",
+      "body": "At 128 experts the main-branch kernel took 35.07 microseconds per call. The patched kernel took 33.22, matching the earlier release candidate on the same B200. The authors interleaved five rounds to control timing drift.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10658"
+    },
+    {
+      "heading": "XQA architecture selection",
+      "body": "A CUTLASS update made the JIT select the native SM107 target. XQA now chooses the same tile and shared-memory constants that the previous fallback build had used on Rubin.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10640"
+    },
+    {
+      "heading": "Runner selection",
+      "body": "A partially constructed MoE layer can reach the runner-selection logic without a tuner object. A default tuner value lets this path choose a runner outside autotuning mode.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10543"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "One-token routing call",
+      "value": 33.22,
+      "baseline_value": 35.07,
+      "unit": "µs",
+      "baseline": "Pre-patch main on the same B200",
+      "conditions": "Llama-4-Scout shape, FP8 per-tensor MoE, 128 experts, one token; median CUPTI duration over five interleaved rounds.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10658"
+    }
   ]
 }

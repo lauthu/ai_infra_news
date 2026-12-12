@@ -1,8 +1,25 @@
 {
   "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc3",
-  "analysis": "This passage introduces FlashInfer, a tool specifically for serving large language models, which is a significant contribution to the field of AI infrastructure.",
-  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc3",
   "tags": [
-    "GPU kernels"
+    "GPU kernels",
+    "Attention",
+    "Mixture of experts"
+  ],
+  "outline": [
+    {
+      "heading": "Batch attention",
+      "body": "The decode and context launchers pass several tensor pointers without stride metadata. They now reject incompatible layouts and scale tensors on the wrong device. The default output allocation is contiguous even when the input query has a different layout.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10564"
+    },
+    {
+      "heading": "KDA addressing",
+      "body": "The output-only WY kernel and the RecoverSSM-compatible path now compute global offsets using 64-bit arithmetic. This preserves address calculations as the sequence or cached state grows.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9812"
+    },
+    {
+      "heading": "W4A16 MoE autotuning",
+      "body": "The SwapAB path now uses CUDA graph replay by default when profiling cold-L2 candidates. Replay reduces the contribution of Python launch overhead to the timings used to choose a kernel.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10607"
+    }
   ]
 }

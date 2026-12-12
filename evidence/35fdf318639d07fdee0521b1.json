@@ -2,39 +2,39 @@
   "source_url": "https://arxiv.org/abs/2611.32545v2",
   "formulas": [
     {
-      "label": "Equation 3",
+      "label": "Discounted value of future reuse",
       "expression": "G_{t}^{\\mathrm{reuse}}(v,m)=\\frac{1}{T_{D}}\\sum_{u}\\frac{p_{u}\\,\\Delta T_{u}}{1+d_{u}/T_{0}}",
-      "context": "The authors give this equation in “A.2 Estimating Representation Value”.",
+      "context": "For each later request u, p is its execution probability, ΔT is time saved by reuse and d is time until dependencies are satisfied. T₀ = 1 second sets the discount horizon. Dividing by the current request’s estimated Direct execution time T_D makes the result a relative benefit.",
       "source_url": "https://arxiv.org/html/2611.32545v2#A1.E3"
     },
     {
-      "label": "Display equation",
+      "label": "Feasible request and representation pairs",
       "expression": "\\mathcal{C}_{t}=\\{(v,m)\\mid v\\in\\mathcal{R}_{t},\\;m\\in\\mathcal{M}(v),\\;E_{t}(v,m)=1\\}.",
-      "context": "The authors give this equation in “4.2 Pairing Requests with Representations”.",
+      "context": "At scheduling time t, R contains submitted requests with satisfied dependencies and branch conditions. For each ready request v, M(v) lists possible representations. Indicator E selects the eligible pairs that the batch scheduler can score.",
       "source_url": "https://arxiv.org/html/2611.32545v2#S4.Ex1"
     }
   ],
   "figures": [
     {
-      "label": "Figure 9",
+      "label": "Figure 9. Reuse distance under resource pressure",
       "source_url": "https://arxiv.org/html/2611.32545v2#S5.F9",
-      "description": "In “5.1 Experimental Setup”, the authors caption this figure “Effect of reuse distance and the number…”."
+      "description": "Compares short and long reuse distances for six or 32 distinct instruction and residual-context pairs in the CI repair workflow. Cycling through more pairs can force KV rebuilds before the next use."
     },
     {
-      "label": "Table 3",
+      "label": "Table 3. Capabilities of the baselines",
       "source_url": "https://arxiv.org/html/2611.32545v2#S5.T3",
-      "description": "In “5.1 Experimental Setup”, the authors caption this table “Serving mechanisms in our evaluation. DAG access…”."
+      "description": "Shows which serving systems can see the workflow graph and which prompt representations each supports. This matters when interpreting end-to-end differences."
     }
   ],
   "result_tables": [
     {
-      "label": "Table 4: RePrism versus RF at tokens.",
+      "label": "Table 4. Joint versus request-first scheduling at 256 residual and 256 query tokens",
       "columns": [
-        "DAG",
-        "Queue",
-        "Rebuilds",
-        "Faster",
-        "TTFT"
+        "Workflow",
+        "Mean queue (RF)",
+        "Fewer KV rebuilds",
+        "Sessions faster",
+        "Lower mean TTFT"
       ],
       "rows": [
         [
@@ -64,5 +64,49 @@
   ],
   "tags": [
     "Inference serving and scheduling"
+  ],
+  "analysis": "Workflows expose reuse across calls at two timescales. Long-lived instructions can use a qualified adapter, while a changing residual context can reuse KV only when it matches. Choosing when to serve a request changes which of those resources remains available for later calls.",
+  "analysis_url": "https://arxiv.org/html/2611.32545v2#S4.SS3",
+  "outline": [
+    {
+      "heading": "Enumerate feasible prompt representations",
+      "body": "A ready call may use its full prompt, a prefix KV cache, an offline LoRA adapter for stable instructions, or the adapter plus residual KV. In the hybrid case, matching both resources leaves only the query to prefill. Eligibility depends on satisfied workflow dependencies and compatible representations.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S4.SS2"
+    },
+    {
+      "heading": "Score a request and its representation together",
+      "body": "The scheduler weighs advancement of the session against the immediate execution saving, likely future reuse and the cost of displaced cache entries. It can serve a different ready request first if the currently resident adapter and KV will be expensive to rebuild.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S4.SS3"
+    },
+    {
+      "heading": "Reserve memory for the batch before choosing what to keep",
+      "body": "Admission accounts for adapters, reusable KV and dynamic KV needed by running requests. Under pressure, the resource manager ranks idle resources by estimated future recovery work saved per byte. A large prefix can thus lose its slot to several smaller resources that will be needed sooner.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S4.SS4"
+    },
+    {
+      "heading": "Separate serving cost from output quality",
+      "body": "The main evaluation uses Llama-2-7B-Chat. To scale the scheduling experiments, the authors use proxy adapters with the same tensor shapes as trained adapters. Timing and memory comparisons support the serving-cost approximation. The proxy experiments do not demonstrate that a replacement adapter reproduces an instruction’s behavior.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S3.SS3"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Request throughput under dynamic arrivals",
+      "value": 1.37,
+      "unit": "×",
+      "baseline": "S-LoRA",
+      "baseline_value": 1,
+      "conditions": "Three workflow templates arriving at 1.8 sessions/s. Llama-2-7B-Chat on one RTX 3090 with 24 GB of GPU memory.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S5.SS2"
+    },
+    {
+      "label": "P95 session completion time",
+      "value": 38.9,
+      "unit": "s",
+      "baseline": "S-LoRA",
+      "baseline_value": 159.5,
+      "conditions": "Same dynamic workload, 1.8 arriving sessions/s, Llama-2-7B-Chat, one 24 GB RTX 3090. The measurement ends when the session completes.",
+      "source_url": "https://arxiv.org/html/2611.32545v2#S5.SS2"
+    }
   ]
 }

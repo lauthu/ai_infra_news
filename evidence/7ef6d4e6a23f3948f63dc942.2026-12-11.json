@@ -11,6 +11,7 @@
     {
       "label": "Bandwidth outlier rule",
       "expression": "|b_rank − median(b)| / median(b) > 0.30",
+      "latex": "\\frac{\\left|b_{\\mathrm{rank}}-\\operatorname{median}(b)\\right|}{\\operatorname{median}(b)}>0.30",
       "context": "The article describes this threshold for startup network diagnostics. A flag identifies a rank for follow-up.",
       "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#run_nccl_diagnostics"
     }

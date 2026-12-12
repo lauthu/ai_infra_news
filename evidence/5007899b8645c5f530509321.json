@@ -13,6 +13,7 @@
     {
       "label": "Decode latency guard (Eq. 2, compact notation)",
       "expression": "max(L_steady(c, K), L_transition(c, K)) ≤ τ",
+      "latex": "\\max(L_{\\mathrm{steady}}(c,K),L_{\\mathrm{transition}}(c,K))\\leq\\tau",
       "context": "c is the prefill chunk size, K the proposed draft length, and τ the target time per output token. Both estimates must pass while earlier drafts are still in flight.",
       "source_url": "https://arxiv.org/html/2611.36722v2#S4.E2"
     }

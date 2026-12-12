@@ -16,11 +16,13 @@ from typing import Optional
 from urllib.parse import quote, unquote, urlsplit
 
 if __package__:
+    from .formula_mathml import formula_html
     from . import wechat
-    from .technical_evidence import evidence_id, load_evidence
+    from .technical_evidence import evidence_id, load_evidence, outline_markdown
 else:
+    from formula_mathml import formula_html
     import wechat
-    from technical_evidence import evidence_id, load_evidence
+    from technical_evidence import evidence_id, load_evidence, outline_markdown
 
 
 DAY_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.md")
@@ -32,7 +34,7 @@ CARD_NAME = re.compile(r"sources/(?P<month>[0-9]{4}-[0-9]{2})/(?P<day>(?P=month)
 SOURCE_REPOSITORY = "https://github.com/lauthu/ai_infra_news/blob/main/"
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
         r"FlashInfer releases|Reading inbox|WeChat); (?:verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
-        r"publisher page description|feed excerpt|title and link only); (?:local model|source excerpt|metadata)\.\*")
+        r"publisher page description|feed excerpt|title and link only|reviewed original article); (?:local model|source excerpt|metadata|editorial review)\.\*")
 ORIGINAL_LINK = r" · \[Original source\]\((?P<original>https://[^\s()<>]+)\)"
 TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + ORIGINAL_LINK)
 FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]"
@@ -58,6 +60,7 @@ class Item:
     url: str
     published_date: str = ""
     card: str = ""
+    outline_block: str = ""
 
 
 @dataclass(frozen=True)
@@ -162,6 +165,10 @@ def parse_edition(text, day, first=False, report=None):
     for title, body in sections:
         body = "\n".join(body).strip().split("\n\n")
         published = ""
+        outline_block = ""
+        if not first and len(body) >= 4 and body[-2] == "**Technical outline**":
+            outline_block = "\n\n".join(body[-2:])
+            body = body[:-2]
         if not first and len(body) == 3 and re.fullmatch(r"Published \d{4}-\d{2}-\d{2}", body[0]):
             try:
                 day_of_source = date.fromisoformat(body.pop(0)[10:])
@@ -179,7 +186,7 @@ def parse_edition(text, day, first=False, report=None):
         body = body[:-1] + [match[1]]
         content = [plain(field) for field in [title] + body]
         if source and all(content):
-            items.append(Item(content[0], tuple(content[1:]), *source, published, match["card"]))
+            items.append(Item(content[0], tuple(content[1:]), *source, published, match["card"], outline_block))
     omitted = len(sections) - len(items)
     if omitted and report:
         report(f"{day}: omitted {omitted} unrecognized or unsafe item section(s)")
@@ -309,8 +316,11 @@ meter::-webkit-meter-bar{border:0;border-radius:0;background:#e0e5eb;height:.5re
 meter::-webkit-meter-optimum-value{background:#7790a6}.reported::-webkit-meter-optimum-value{background:#27668e}
 meter::-moz-meter-bar{background:#7790a6}.reported::-moz-meter-bar{background:#27668e}
 input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;border-radius:.2rem;max-width:32rem;width:100%}
+.equation{max-width:100%;overflow-x:auto;margin:.45rem 0;padding:.45rem .2rem;font-size:1.12rem}
+.equation math{width:max-content;margin-inline:0}.equation-source{font-size:.85rem;color:var(--muted)}
 .search{max-width:56rem;margin-block:2rem}.search label{display:block;font-weight:600;margin-bottom:.3rem}
 .results li{border-top:1px solid var(--rule);padding:.9rem 0}.results h2{font-size:1.05rem;margin-bottom:.25rem}
+.outline{padding-inline-start:1.35rem}.outline li{margin:.5rem 0}
 .info section{border-top:1px solid var(--rule);margin-top:1.5rem;padding-top:1.25rem;scroll-margin-top:1rem}
 .info li{margin:.3rem 0}.info time{font-variant-numeric:tabular-nums;color:var(--muted)}
 .count{margin:.5rem 0 1.15rem}[hidden]{display:none!important}
@@ -403,8 +413,11 @@ def make_records(root, editions, accounts=()):
                 raise ValueError(f"Duplicate source within the {edition.slug} edition")
             seen.add(key)
             evidence = load_evidence(root, item.url, edition.slug)
+            outline = evidence.get("outline", [])
+            if item.outline_block and outline_markdown(outline) != item.outline_block:
+                raise ValueError(f"Digest outline differs from the source evidence for {key}")
             citations = [evidence["analysis_url"]] if evidence.get("analysis_url") else []
-            for group in ("formulas", "metrics", "figures", "result_tables"):
+            for group in ("outline", "formulas", "metrics", "figures", "result_tables"):
                 citations.extend(entry["source_url"] for entry in evidence.get(group, []))
             if not all(related_citation(cite, item.url) for cite in citations):
                 raise ValueError(f"Unapproved technical evidence link for {key}")
@@ -416,7 +429,7 @@ def make_records(root, editions, accounts=()):
                 "publisher": item.publisher, "original_url": item.url,
                 "permalink": f"{edition.slug}/#item-{key}", "summary": item.paragraphs[0],
                 "analysis": evidence.get("analysis") or context, "analysis_url": evidence.get("analysis_url", ""),
-                "tags": tags, "formulas": evidence.get("formulas", []),
+                "outline": outline, "tags": tags, "formulas": evidence.get("formulas", []),
                 "metrics": evidence.get("metrics", []), "figures": evidence.get("figures", []),
                 "result_tables": evidence.get("result_tables", []),
             }
@@ -529,7 +542,7 @@ def technical_html(record):
         out.append("<h3>Formulas</h3>")
         for f in record["formulas"]:
             out.append(f'<figure><figcaption>{link(f["label"], f["source_url"])}</figcaption>'
-                       f'<pre><code>{html.escape(f["expression"])}</code></pre><p>{html.escape(f["context"])}</p></figure>')
+                       f'{formula_html(f)}<p>{html.escape(f["context"])}</p></figure>')
     out.append(metric_table(record["metrics"]))
     for table in record["result_tables"]:
         heads = "".join(f'<th scope="col">{html.escape(c)}</th>' for c in table["columns"])
@@ -577,7 +590,7 @@ def page(edition, editions, items, home):
         published = f' · Published {esc(r["published_date"])}' if "published_date" in r else ""
         part = [f'<article id="{anchor}"><h2><a href="{prefix}{r["permalink"]}">{title}</a></h2>',
                 f'<p class="source">{link(r["publisher"], r["original_url"])}{published}</p>',
-                f'<p>{esc(r["summary"])}</p>', bar_comparisons(r["metrics"])]
+                f'<p>{esc(r["summary"])}</p>']
         if r.get("editorial_context"):
             part.append(f'<p>{esc(r["editorial_context"])}</p>')
         if r["analysis"]:
@@ -586,6 +599,11 @@ def page(edition, editions, items, home):
                             f'{link("Evidence", r["analysis_url"])}</p>')
             else:
                 part.append(f'<p>{esc(r["analysis"])}</p>')
+        if r["outline"]:
+            points = (f'<li><strong>{esc(p["heading"])}</strong> — {esc(p["body"])} '
+                      f'{link("Source", p["source_url"])}</li>' for p in r["outline"])
+            part.append('<h3>Technical outline</h3><ul class="outline">' + "".join(points) + '</ul>')
+        part.append(bar_comparisons(r["metrics"]))
         part.append(technical_html(r))
         if r["tags"]:
             tags = "".join(f'<li><a href="{prefix}search/?q={quote(t, safe="")}">{esc(t)}</a></li>' for t in r["tags"])
@@ -611,7 +629,7 @@ def search_page(records):
         fields.extend(r.get(k, "") for k in ("source_id", "account_name", "source_type", "published_date",
                                              "editorial_context", "metric_provenance"))
         fields.extend(r["tags"])
-        for category in ("metrics", "formulas", "figures"):
+        for category in ("outline", "metrics", "formulas", "figures"):
             for entry in r[category]:
                 fields.extend(str(v) for k, v in entry.items() if k != "source_url")
         for table in r["result_tables"]:

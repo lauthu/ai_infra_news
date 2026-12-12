@@ -11,6 +11,7 @@
     {
       "label": "Quantized attention rewrite",
       "expression": "q · (s c + z) = s (q · c) + z Σᵢ qᵢ",
+      "latex": "q\\cdot(sc+z)=s(q\\cdot c)+z\\sum_i q_i",
       "context": "With per-token scalar scale s and offset z, the query q can multiply the integer key codes c directly, avoiding reconstruction of a full-precision key.",
       "source_url": "https://arxiv.org/html/2612.16243v1#S3.SS5"
     }
