@@ -75,6 +75,8 @@ class PagesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outline differs"):
             pages.public_index(self.root)
         self.write(item())
+        errors = check.public_edition_errors(self.root, pages.date.fromisoformat(DAY))
+        self.assertTrue(any("missing digest outline" in message for message in errors))
         outline[0]["source_url"] = "https://example.org/unrelated"
         path.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "evidence link"):

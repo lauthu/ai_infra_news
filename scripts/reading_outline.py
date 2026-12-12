@@ -16,7 +16,7 @@ SKIP = {"aside", "nav", "header", "footer", "form", "button", "script", "style",
 NONCONTENT = re.compile(r"^(?:references|bibliography|acknowledg\w*|authors?|related (?:articles|posts)|"
                         r"further reading|appendix|citation|contribut\w*|how to contribute|report(?:ing)? (?:an? )?(?:issue|bug)|"
                         r"installation|how to install|quick[ -]?start|next steps|resources|contents|table of contents|"
-                        r"tl;?dr|resources|about the authors?|getting (?:involved|started))\b", re.I)
+                        r"tl;?dr|resources|about the authors?|get(?:ting)? (?:involved|started))\b", re.I)
 SIGNALS = re.compile(r"\b(?:because|instead|whereas|however|bottleneck|unlike|when|limits?|"
                      r"trade-?off|avoid\w*|replac\w*|overlap\w*|partition\w*|replicat\w*|"
                      r"redistribut\w*|interleav\w*|shard\w*|schedul\w*|fuse[ds]?|compar\w*)\b", re.I)
@@ -49,10 +49,12 @@ class ArticleHTML(HTMLParser):
         if tag in VOID:
             return
         attrs = dict(attrs)
-        if tag in {"svg", "math"} and self.capture and self.capture[1].startswith("h"):
-            # Rich math stays available at its original anchor. Never publish the
-            # remaining heading with its subject or bound silently excised.
-            self.incomplete_heading = True
+        if tag in {"svg", "math"} and self.capture:
+            if self.capture[1].startswith("h"):
+                self.incomplete_heading = True
+            else:
+                # Never paraphrase a calculation with its values or operands removed.
+                self.capture[3].append(" \ufffc ")
         classes = set((attrs.get("class") or "").lower().split())
         area, skip, anchor = self.stack[-1][1:] if self.stack else (None, False, "")
         skip = skip or tag in SKIP or bool(classes & {"sidebar", "toc", "comments", "related-posts"})
@@ -111,7 +113,9 @@ def select_sections(sections):
     for section in sections:
         if section.heading.casefold() in seen:
             continue
-        usable = [p for p in section.paragraphs if len(p.split()) >= 9 and not LINK.search(p)]
+        usable = [" ".join(s for s in re.split(r"(?<=[.!?])\s+", p) if "\ufffc" not in s)
+                  for p in section.paragraphs if not LINK.search(p)]
+        usable = [p for p in usable if len(p.split()) >= 9]
         if not usable:
             continue
         def score(p):
@@ -132,7 +136,9 @@ def select_sections(sections):
         return candidates
     # Favor substantive mechanism passages over the overview when a family has both.
     ranked = sorted(range(len(candidates)),
-                    key=lambda i: (bool(SIGNALS.search(" ".join(candidates[i].paragraphs))),
+                    key=lambda i: (not re.search(r"\b(?:introduction|background|related work|prior work)\b",
+                                                  candidates[i].family, re.I),
+                                   bool(SIGNALS.search(" ".join(candidates[i].paragraphs))),
                                    len(set(TECHNICAL.findall(" ".join(candidates[i].paragraphs))))), reverse=True)
     chosen, families = [], set()
     for i in ranked:
@@ -143,7 +149,9 @@ def select_sections(sections):
         if len(chosen) == 4:
             break
     chosen += [i for i in ranked if i not in chosen][:4 - len(chosen)]
-    return [candidates[i] for i in sorted(chosen)]
+    # A rejected paraphrase can be replaced with a different technical section.
+    backups = [i for i in ranked if i not in chosen][:4]
+    return [candidates[i] for i in sorted(chosen) + backups]
 
 
 def release_notes(markdown, url):
@@ -175,18 +183,25 @@ def release_notes(markdown, url):
 
 MEASUREMENT = re.compile(r"[%×]|\b\d[\d.,]*\s*(?:x\b|ms\b|[µμ]s\b|seconds?\b|tokens?\b|(?:[kmgti]+)?b(?:/s)?\b)", re.I)
 
+# A short action phrase cannot faithfully convey these qualifications. Select a
+# clearer source sentence instead, or keep a complete short sentence as a quote.
+SENSITIVE = re.compile(
+    r"\b(?:cannot|can['’]t|never|unchanged|unmodified|without|unless|not|neither|nor|only (?:if|when)|"
+    r"would|could|might|may|for (?:example|instance)|counterexample|suppose|if|"
+    r"fails?|failed|mistakenly|incorrectly|erroneously|violat\w*|ineligible)\b", re.I)
+PROCEDURE = re.compile(r"^(?:run|execute|download|install|save|open|click|type|paste|invoke|enter|launch)\b", re.I)
+
 
 def mechanism_context(section):
     # One identifiable operation per draft prevents the editor from combining the
     # result of one kernel with the mechanism or hardware of a neighboring kernel.
     candidates = [s.strip() for p in section.paragraphs for s in re.split(r"(?<=[.!?])\s+", p)
                   if 8 <= len(s.split()) <= 72 and not MEASUREMENT.search(s)
-                  and not s.rstrip().endswith(":") and not re.match(r"(?:Table|Figure|Fig\.|This post|Read more|We show)\b", s, re.I)
+                  and not s.rstrip().endswith(":") and not SENSITIVE.search(s) and not PROCEDURE.search(s)
+                  and not re.match(r"(?:Table|Figure|Fig\.|This post|Read more|We show)\b", s, re.I)
                   and not re.search(r"(?:following|below|example) (?:code|command|snippet)|(?:run|execute) the following|"
                                     r"open (?:an? )?(?:bug|issue)|file (?:an? )?(?:bug|issue)|bug report|provide feedback", s, re.I)]
     heading_terms = set(re.findall(r"[a-z][a-z0-9-]+", section.heading.lower())) - {"for", "the", "and", "with", "as", "from", "to"}
-    candidates = [s.partition(": ")[2].strip() if ": " in s and len(s.partition(": ")[2].split()) >= 10
-                  else s for s in candidates]
     def priority(s):
         operation = re.search(r"\b(?:fetch|keep|split|run|dispatch|reus|schedul|replac|load|"
                               r"partition|replicat|overlap|place|write|assign|estim|share|fuse|select|"
@@ -197,10 +212,51 @@ def mechanism_context(section):
     return max(candidates, key=priority) if candidates else ""
 
 
+FUNCTION_WORDS = set("""a an the that this these those it its they them their there here to of from in on at
+    for into by with as than and or is are was were be been being do does has have had s the authors describe
+    using uses use used via using through which who how where then each all both also based""".split())
+
+# Only small, interchangeable vocabulary groups. Technical names, objective functions,
+# evidence types and axes of comparison must come from the individual source sentence.
+EQUIVALENTS = (("extra", "additional", "surplus", "spare"), ("fetch", "read"), ("split", "partition", "shard"),
+               ("store", "keep", "retain", "hold"), ("group", "batch"), ("give", "provide"),
+               ("idle", "inactive"), ("size", "sized"), ("peer", "neighbor"), ("employ", "use"),
+               ("whole", "entire"), ("determine", "decide"), ("cap", "limit"), ("shard", "portion"),
+               ("increase", "ascend"), ("decrease", "descend"), ("while", "and"),
+               ("match", "align", "coincide"), ("establish", "prove"), ("over", "via", "through"),
+               ("across", "among"), ("preparation", "prepare"))
+
+
+def forms(word):
+    variants = {word}
+    for suffix in ("ies", "es", "s", "ing", "ed"):
+        if len(word) >= len(suffix) + 3 and word.endswith(suffix):
+            root = word[:-len(suffix)]
+            if suffix == "ies":
+                variants.add(root + "y")
+            else:
+                variants.update([root, root + "e"])
+                if len(root) > 2 and root[-1] == root[-2]:
+                    variants.add(root[:-1])
+    return variants
+
+
+def supported_terms(value, source):
+    def tokens(text):
+        return re.findall(r"[a-z0-9]+", text.casefold())
+    known = set().union(*(forms(w) for w in tokens(source)))
+    for group in EQUIVALENTS:
+        if known.intersection(group):
+            known.update(group)
+    return all(word in FUNCTION_WORDS or known.intersection(forms(word)) for word in tokens(value))
+
+
 def grounded(value, source):
     if not isinstance(value, str):
         raise ValueError("Expected an English note")
     value = re.sub(r"^We ", "The authors ", " ".join(value.split()))
+    if value[:1].islower() and not any(ch.isupper() for ch in value.split()[0]):
+        value = value[:1].upper() + value[1:]
     if (not plain(value) or not 7 <= len(value.split()) <= 60 or not value.endswith((".", "!", "?")) or
             re.search(r"[\x00-\x1f<>\x7f\[\]`\\@\u3400-\u9fff]|\b(?:we|our)\b", value, re.I) or LINK.search(value)):
         raise ValueError("Expected bounded English prose")
@@ -220,8 +276,14 @@ def grounded(value, source):
     shared = {w for w in words if len(w) >= 4 and w in source_tokens}
     if len(shared - {"with", "which", "that", "from", "this", "these", "into", "they", "their", "each"}) < 2:
         raise ValueError("The note lacks identifying source terms")
+    if SENSITIVE.search(source) or SENSITIVE.search(value) or PROCEDURE.search(source) or not supported_terms(value, source):
+        raise ValueError("The paraphrase changes source terminology or requires a qualified reading")
+    for constraint in (r"\bcan\b", r"\bwhen\b", r"\bbefore\b", r"\bafter\b",
+                       r"\binstead\b", r"\bsame\b", r"\blow\b"):
+        if bool(re.search(constraint, source, re.I)) != bool(re.search(constraint, value, re.I)):
+            raise ValueError("The paraphrase changes an explicit qualifier")
     phrases = {tuple(source_tokens[i:i+10]) for i in range(len(source_tokens) - 9)}
-    if any(tuple(words[i:i+10]) in phrases for i in range(len(words) - 9)):
+    if words == source_tokens or any(tuple(words[i:i+10]) in phrases for i in range(len(words) - 9)):
         raise ValueError("The note quotes too much")
     return value
 

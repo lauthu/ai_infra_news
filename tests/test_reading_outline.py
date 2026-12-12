@@ -51,7 +51,7 @@ class ReadingOutlineTests(unittest.TestCase):
             with opener as get, patch.object(edition.brief, "select", return_value=report), \
                  patch.object(edition, "show_feed_coverage", return_value=""), \
                  patch.object(editorial, "reading_sentence", side_effect=mock_note), \
-                 patch.object(editorial, "reading_fields", return_value={"first": "storing idle cache blocks in host memory",
+                 patch.object(editorial, "reading_fields", return_value={"first": "storing paused requests’ cache blocks in host memory",
                                                                           "second": "grouping a batch to reduce padding"}):
                 get.return_value.open.side_effect = lambda *a, **kw: Response(HTML)
                 result = edition.generate(root, DAY, model="http://127.0.0.1:8080/v1/chat/completions")
@@ -63,7 +63,7 @@ class ReadingOutlineTests(unittest.TestCase):
                 digest = (root / report["digest"]).read_text()
                 self.assertIn(markdown, card)
                 self.assertIn(markdown, digest)
-                self.assertIn("storing idle cache blocks in host memory and grouping a batch to reduce padding", digest)
+                self.assertIn("storing paused requests’ cache blocks in host memory and grouping a batch to reduce padding", digest)
                 self.assertEqual(build_pages.public_index(root)["items"][0]["outline"], evidence["outline"])
                 # A preview can independently measure the new editor for an already curated revision.
                 path = next(root.glob("evidence/*.json"))
@@ -87,6 +87,35 @@ class ReadingOutlineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reading_outline.grounded("The pool reduces the need for context caching for inactive sessions.",
                                      "Spare GPU memory joins the global pool for inactive sessions.")
+
+    def test_distinct_metrics_modality_predicates_and_qualifiers_survive_editing(self):
+        examples = [
+            ("The fused kernel proves correctness for each routed row.",
+             "The fused kernel ensures accuracy for each routed row."),
+            ("The engine needs a fused MoE GPU kernel for execution.",
+             "The engine needs a multi-precision model parallel GPU kernel for execution."),
+            ("The algorithm uses joint scoring to advance sessions while keeping first-token latency low.",
+             "The algorithm advances sessions by minimizing first-token latency with joint scoring."),
+            ("For example, serving a memory-intensive request first can displace a reusable KV cache.",
+             "The authors describe serving a memory-intensive request first."),
+            ("The bug leaves the routing metadata unchanged but zeroes the final computed row.",
+             "The bug alters the routing metadata and zeroes the final computed row."),
+            ("Run the matching wrapper and save stdout and stderr separately.",
+             "Save stdout and stderr separately and run the matching wrapper."),
+        ]
+        for source, note in examples:
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                reading_outline.grounded(note, source)
+
+    def test_only_complete_source_sentences_survive_inline_math(self):
+        parser = reading_outline.ArticleHTML(URL)
+        parser.feed('<article><h2>Measurements</h2><p>The measured throughput increases by up to '
+                    '<math><mn>4</mn></math>. Each GPU caches the complete input for the next batch.</p>'
+                    '<h2>Get started evaluating node health</h2><p>The project lists its bug report guidelines '
+                    'and requirements for contributors.</p></article>')
+        parser.close()
+        self.assertEqual(len(parser.sections()), 1)
+        self.assertEqual(parser.sections()[0].paragraphs, ["Each GPU caches the complete input for the next batch."])
 
     def test_trusted_tag_comparison_excludes_neighboring_repository(self):
         repo = "flashinfer-ai/flashinfer"

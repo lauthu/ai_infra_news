@@ -92,10 +92,11 @@ def public_edition_errors(root, day):
         result = build_pages.parse_edition(digest.read_text(encoding="utf-8"), day, report=warnings.append)
         if result is None or warnings:
             return warnings or [f"{day}: no readable edition"]
-        build_pages.make_records(root, [result])
+        records = build_pages.make_records(root, [result])
+        return [f"{day}: missing digest outline for {record['id']}"
+                for item, record in zip(result.items, records) if record["outline"] and not item.outline_block]
     except (OSError, ValueError) as exc:
         return [f"{day}: {exc}"]
-    return []
 
 
 if __name__ == "__main__":

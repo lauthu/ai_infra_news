@@ -622,7 +622,7 @@ def outline_lead(url, notes):
         phrase = clean(draft[key]).rstrip(".")
         if not re.match(r"^[a-z]+ing\b", phrase) or not 4 <= len(phrase.split()) <= 16:
             raise ValueError("Expected a short action phrase")
-        reading_outline.grounded("The authors describe " + phrase + ".", point["heading"] + ". " + point["body"])
+        reading_outline.grounded("The authors describe " + phrase + ".", point["body"])
         actions.append(phrase)
     lead = f"The authors describe {actions[0]} and {actions[1]}."
     if not reading_outline.covers_multiple(lead, pair):
@@ -654,8 +654,8 @@ def rich_edit(item, sections, model):
             continue
         prompts = ("Teach the main idea of this sentence in 10 to 18 words, using a different "
                    "sentence structure and your own words.",
-                   "Explain the mechanism as a short technical takeaway, focusing on the concrete action. "
-                   "Change the sentence structure completely.")
+                   "Select one fact from this sentence. Compress it to 8–14 words with source nouns and "
+                   "verbs. Omit long lists. Keep all necessary qualifiers and name the acting component.")
         for instruction in prompts:
             try:
                 body = reading_sentence(model, instruction, context)
@@ -667,6 +667,12 @@ def rich_edit(item, sections, model):
         else:
             continue
         notes.append({"heading": section.heading, "body": body, "source_url": section.url})
+        if len(notes) == 4:
+            break
+    if len(notes) < 3:
+        used = {point["heading"] for point in notes}
+        alternatives = [s for s in sections if s.heading not in used]
+        notes.extend(reading_outline.excerpts(alternatives)[:3 - len(notes)])
     if len(notes) < 2:
         return None
     summary = notes[0]["body"] + " " + notes[-1]["body"]
