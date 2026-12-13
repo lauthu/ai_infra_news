@@ -20,6 +20,7 @@ LINK = re.compile(r"\]\((<[^>]+>|[^)\s]+)\)")
 
 
 def check(root):
+    root = root.resolve()
     for path in sorted((root / "evidence").glob("*.json")):
         try:
             technical_evidence.read_file(root, path)
@@ -75,6 +76,7 @@ def check(root):
 
 def projection_errors(root, edition, text):
     """Check the links and revisions independently of the public parser's section boundaries."""
+    root = root.resolve()
     links = re.findall(build_pages.CARD, text)
     if links != [item.card for item in edition.items]:
         yield f"{edition.slug}: source cards differ between Markdown and the reading page"

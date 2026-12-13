@@ -119,6 +119,11 @@ class EditionTests(unittest.TestCase):
         self.assertEqual(result["candidates"], 2)
         self.assertEqual(result["deferred_public"], [inbox["id"], bad["id"]])
         self.assertEqual(check.public_archive_errors(self.root), [])
+        # A macOS preview under /tmp can be reached through a symlink to /private/tmp.
+        with tempfile.TemporaryDirectory() as tmp:
+            alias = Path(tmp) / "preview"
+            alias.symlink_to(self.root, target_is_directory=True)
+            self.assertEqual(check.public_edition_errors(alias, DAY), [])
         self.assertIn("## vLLM Blog — Coverage", self.digest.read_text())
         self.assertEqual(len(list(self.root.glob("evidence/*.json"))), 2)
         self.assertEqual(len(list(self.root.glob("sources/*/*.md"))), 2)
