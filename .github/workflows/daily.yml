@@ -17,6 +17,10 @@ on:
         description: Original collection run ID and attempt for a published preview (e.g. 12345-1)
         type: string
         required: false
+      preview_source:
+        description: Optional 24-character source ID for a single-item published preview
+        type: string
+        required: false
       preview_wechat:
         description: Re-select and translate WeChat articles into a review artifact only
         type: boolean
@@ -24,7 +28,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: news-daily-main
+  group: ${{ (inputs.preview_published || inputs.preview_wechat) && 'news-preview-main' || 'news-daily-main' }}
   cancel-in-progress: false
 
 jobs:
@@ -51,6 +55,7 @@ jobs:
           REVIEW: ${{ inputs.preview_published == true }}
           WECHAT: ${{ inputs.preview_wechat == true }}
           SNAPSHOT: ${{ inputs.preview_snapshot }}
+          SOURCE_ID: ${{ inputs.preview_source }}
         run: |
           python3 - <<'PY'
           from datetime import date, datetime
@@ -67,6 +72,9 @@ jobs:
               review = os.environ['REVIEW'] == 'true'
               wechat = os.environ['WECHAT'] == 'true'
               snapshot = os.environ['SNAPSHOT']
+              source = os.environ['SOURCE_ID']
+              if source and (not review or not re.fullmatch(r'[0-9a-f]{24}', source)):
+                  raise SystemExit('A source ID requires a published preview and 24 hexadecimal characters.')
               if snapshot and (not review or not re.fullmatch(r'[1-9][0-9]*-[1-9][0-9]*', snapshot)):
                   raise SystemExit('A collection snapshot requires a published preview and RUN_ID-ATTEMPT.')
               print('cache_key=news-sqlite-v1-' + (snapshot or os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']), file=out)
@@ -156,8 +164,10 @@ jobs:
         if: steps.plan.outputs.mode == 'published'
         env:
           DAY: ${{ steps.plan.outputs.day }}
+          SOURCE_ID: ${{ inputs.preview_source }}
         run: |
-          python3 scripts/edition.py --date "$DAY" --public --published-preview --preview "$RUNNER_TEMP/review" > "$RUNNER_TEMP/editorial-result.json"
+          python3 scripts/edition.py --date "$DAY" --public --published-preview --preview-source "$SOURCE_ID" \
+            --preview "$RUNNER_TEMP/review" > "$RUNNER_TEMP/editorial-result.json"
           cat "$RUNNER_TEMP/editorial-result.json"
           cp "$RUNNER_TEMP/editorial-result.json" "$RUNNER_TEMP/review/result.json"
       - name: Translate the WeChat shortlist for review

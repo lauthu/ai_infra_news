@@ -182,6 +182,18 @@ class EditionTests(unittest.TestCase):
             self.assertNotIn("metrics", json.loads(fresh.read_text()))
             self.assertEqual(stored, json.loads(sidecar.read_text()))
 
+    def test_replay_one_id_never_changes_normal_selection(self):
+        with self.assertRaisesRegex(ValueError, "requires --published-preview"):
+            self.run_edition(preview_source=ITEM["id"])
+        with tempfile.TemporaryDirectory() as dest, \
+             patch.object(edition, "published_selection", return_value=self.report):
+            self.report["candidates"].append(dict(ITEM, id="b" * 24))
+            with self.assertRaisesRegex(ValueError, "one item"):
+                self.run_edition(preview=Path(dest), published_preview=True, preview_source="c" * 24)
+            result = self.run_edition(preview=Path(dest), published_preview=True, preview_source=ITEM["id"])
+            self.assertEqual(result["candidates"], 1)
+            self.assertEqual(len(self.report["candidates"]), 2)
+
     def test_published_preview_requires_the_exact_cached_revision(self):
         self.run_edition()
         (self.root / "config").mkdir()

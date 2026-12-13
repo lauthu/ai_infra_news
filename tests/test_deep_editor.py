@@ -32,8 +32,8 @@ def model(endpoint, prompt, context, schema, **options):
         return {"main": LEAD.split(". Peak")[0] + ".", "separate": "Peak throughput reaches 150 tokens/s.",
                 "metrics": [{"value": "2.1", "unit": "×", "label": "Throughput", "baseline": "Static Serving",
                              "conditions": "Image queries at matched latency."}]}
-    if "analysis" in schema["properties"]:
-        return {"analysis": WHY}
+    if "explanation" in schema["properties"]:
+        return {"explanation": WHY}
     return {"heading": name, "body": f"{name} groups requests that share prefixes. A shared cache avoids "
             "repeated computation and reduces latency when scheduling work."}
 
@@ -99,3 +99,39 @@ class DeepEditorTests(unittest.TestCase):
             _, note = editorial.edit(ITEM, MODEL)
             short.assert_called_once()
             self.assertEqual(note["mode"], "fallback")
+
+    def test_keep_completed_work_when_last_request_times_out(self):
+        def interrupted(*args, **kwargs):
+            if args[2]["section"] == POINTS[-1]:
+                raise TimeoutError()
+            output = model(*args, **kwargs)
+            if "separate" in output:
+                output["separate"] = "Peak throughput is 500 tokens/s."
+            return output
+        note = deep_editor.edit("Paper", passages(), MODEL, interrupted)
+        self.assertEqual(len(note["outline"]), 3)
+        self.assertNotIn("500", note["summary"])
+
+    def test_rate_denominators_reversed_results_and_experiment_scope(self):
+        evidence = "The system reached 5K tokens/s per GPU at 80 tokens/s per user."
+        self.assertTrue(deep_editor.supported("A user gets 80 tokens/s per user.", evidence))
+        self.assertFalse(deep_editor.supported("The rate was 5K tokens/s per user.", evidence))
+        self.assertFalse(deep_editor.supported("The rate was 80 tokens/s/GPU.", evidence))
+        self.assertFalse(deep_editor.supported("Time went from 7 to 12 ms.", "Time fell from 12 to 7 ms."))
+        evidence = {"text": "At C50, the measured hit rate held at 92% with 40 GiB of memory."}
+        for claim in ("At C50, adding 40 GiB of spare memory improved the measured hit rate to 92%.",
+                      "When 40 GiB of memory was available, the measured hit rate remained 92%."):
+            point = {"body": "Original."}
+            deep_editor.add_observation(point, evidence, lambda *args: {"observation": claim})
+            self.assertEqual(point["body"], "Original.")
+
+    def test_analysis_omits_quantitative_results(self):
+        inputs = []
+
+        def capture(*args, **kwargs):
+            if "explanation" in args[3]["properties"]:
+                inputs.append(args[2]["passage"])
+            return model(*args, **kwargs)
+        deep_editor.edit("Paper", passages(), MODEL, capture)
+        self.assertNotIn("2.1×", inputs[0])
+        self.assertIn("repeated computation", inputs[0])

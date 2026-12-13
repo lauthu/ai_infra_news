@@ -159,6 +159,15 @@ def make_entry(item, editing, coverage, card):
     if outline:
         body = body.replace("\n## Evidence and limits\n", "\n" + outline + "\n\n## Evidence and limits\n", 1)
         block += "\n" + outline + "\n"
+    if editing.get("metrics"):
+        body += "\n## Source-reported measurements\n\n"
+        for row in editing["metrics"]:
+            baseline = s(row["baseline"])
+            if "baseline_value" in row:
+                baseline += f" ({row['baseline_value']} {s(row['unit'])})"
+            body += (f"- **{s(row['label'])}** · {row['value']} {s(row['unit'])} · "
+                     f"Compared with {baseline}. {s(row['conditions'])} "
+                     f"[Evidence]({editorial.public_url(row['source_url'])})\n")
     if item.get("previous_card"):
         previous = posixpath.relpath(item["previous_card"], posixpath.dirname(card))
         body += f"\n[Previous revision]({quote(previous)})\n"
@@ -209,7 +218,8 @@ def published_selection(root, day):
     return {"status": "ready", "digest": relative, "candidates": candidates}
 
 
-def generate(root, day, model=None, preview=None, published_preview=False, *, wechat_preview=False, public=False):
+def generate(root, day, model=None, preview=None, published_preview=False, *, wechat_preview=False,
+             preview_source="", public=False):
     root = root.resolve()
     if model:
         editorial.model_url(model)
@@ -224,9 +234,16 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         raise ValueError("--wechat-preview requires a separate --preview directory")
     if wechat_preview and published_preview:
         raise ValueError("Choose either the WeChat shortlist or the published shortlist")
+    if preview_source and not published_preview:
+        raise ValueError("--preview-source requires --published-preview")
     report = (published_selection(root, day) if published_preview
               else brief.select(root, day, ignore_existing=preview is not None, wechat_preview=wechat_preview,
                                 accept_url=build_pages.original if public else None))
+    if preview_source:
+        selected = [item for item in report["candidates"] if item["id"] == preview_source]
+        if len(selected) != 1:
+            raise ValueError("The source ID must identify one item in the published shortlist")
+        report = dict(report, candidates=selected)
     relative = report["digest"]
     result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}, "deep": [],
               "deferred_wechat": 0, "deferred_public": report.get("deferred_public", [])}
@@ -249,7 +266,7 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         supplement = None
         if evidence and preview is None:
             # Source cards, digest and Pages must use the same curated revision.
-            editing = dict(editing, outline=evidence.get("outline", []))
+            editing = dict(editing, outline=evidence.get("outline", []), metrics=evidence.get("metrics", []))
         else:
             supplement = technical_evidence.supplement(output, item, coverage, editing, edition_slug)
             if supplement:
@@ -263,7 +280,7 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
                         combined.pop("outline", None)
                     evidence_json = json.dumps(combined, ensure_ascii=False, indent=2) + "\n"
             elif editing.get("outline"):
-                editing = dict(editing, outline=[])
+                editing = dict(editing, outline=[], metrics=[])
         if editing["headline"].casefold() in build_pages.END:
             editing = dict(editing, headline=f'{SOURCES.get(item["source"], "Article")} — {editing["headline"]}')
         body, block = make_entry(item, editing, coverage, card)
@@ -318,6 +335,7 @@ def main():
                         help="Write the next unarchived candidates to a separate empty directory")
     parser.add_argument("--published-preview", action="store_true",
                         help="With --preview, reuse the same published bot edition's cached input revisions")
+    parser.add_argument("--preview-source", default="", help="Limit a published preview to one source ID")
     parser.add_argument("--wechat-preview", action="store_true",
                         help="With --preview, reselect eligible WeChat articles even after publication")
     parser.add_argument("--public", action="store_true",
@@ -327,7 +345,7 @@ def main():
     args = parser.parse_args()
     try:
         result = generate(args.root, args.date, args.model_url, args.preview, args.published_preview,
-                          wechat_preview=args.wechat_preview, public=args.public)
+                          wechat_preview=args.wechat_preview, preview_source=args.preview_source, public=args.public)
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.exit(1, f"edition: {error}\n")
     json.dump(result, sys.stdout, ensure_ascii=False)

@@ -723,15 +723,18 @@ def edit(item, url):
         try:
             markup, target = material["article_html"], material["article_url"]
             passages = article_passages.select(markup, target)
-            if len(passages) >= 3 and sum(len(p["text"]) for p in passages) >= 1500:
+            if len(deep_editor.detailed(passages)) >= 3 and sum(len(p["text"]) for p in passages) >= 1500:
                 if item["source"] == "vllm-blog":
                     passages = chart_labels.enrich(markup, target, passages)
                 title = source_headline(item)
                 editing = deep_editor.edit(title, passages, url, structured_completion)
                 coverage = "Selected paragraphs from the original"
         except FAILING as exc:
+            if isinstance(exc, (OSError, http.client.HTTPException)):
+                # A failed endpoint should not trigger many more requests for this article.
+                url = None
             print(f"editorial: {item['id']}: long-form draft rejected ({type(exc).__name__}), "
-                  "trying the short editor", file=sys.stderr)
+                  "using the fallback path", file=sys.stderr)
     if editing is None and len(sections) >= 2 and not any(CJK.search(s.heading + " ".join(s.paragraphs)) for s in sections):
         if url:
             editing = rich_edit(item, sections, url)
