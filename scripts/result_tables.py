@@ -83,7 +83,8 @@ class TableReader(HTMLParser):
                 if not NUMBER.fullmatch(value):
                     self.unsupported = True
                 self.cell.append(value)
-        elif tag in ("script", "style") and self.cell is not None:
+        elif self.cell is not None and tag in ("script", "style", "br", "sup", "sub", "img", "svg"):
+            # Flattening 10<sup>3</sup> as 103 or joining two lines changes the measurement.
             self.unsupported = True
 
     def start_figure(self, anchor):

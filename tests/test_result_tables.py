@@ -26,3 +26,8 @@ class ResultTableTests(unittest.TestCase):
     def test_literal_math_percent_is_not_repeated(self):
         html = TABLE.replace("1,200", '<math alttext="12\\%"><mn>12</mn><annotation>12%</annotation></math>')
         self.assertEqual(extract(html, URL)[0]["rows"][0][1], "12%")
+
+    def test_formatted_numbers_must_not_turn_into_other_measurements(self):
+        for cell in ("10<sup>3</sup>", "11<br>22", "8<sub>2</sub>", '5<img alt="×">2'):
+            with self.subTest(cell=cell):
+                self.assertEqual(extract(TABLE.replace("1,200", cell), URL), [])

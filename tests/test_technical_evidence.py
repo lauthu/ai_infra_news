@@ -129,6 +129,14 @@ class EvidenceTests(unittest.TestCase):
         with patch.object(ev, "build_opener", side_effect=TimeoutError):
             self.assertEqual(ev.paper_details(ABS, "Missing HTML"), {})
 
+    def test_incomplete_equations_cannot_be_published_as_single_formulas(self):
+        start = ('<section id="S2"><h2>Scheduling</h2><table class="ltx_equation" id="S2.E1">'
+                 '<tr><td><math display="block" alttext="t=n"/></td>')
+        for tail in ["", '<td><math display="block">+b</math></td></tr></table></section>',
+                     '<td><math display="block" alttext="+b"/></td></tr></table></section>']:
+            with self.subTest(tail=tail):
+                self.assertNotIn("formulas", ev.paper_details(ABS, ITEM["title"], start + tail))
+
     def test_unread_source_and_incomplete_excerpt_do_not_generate_analysis(self):
         with TemporaryDirectory() as tmp, patch.object(ev, "paper_details", return_value={}):
             root = Path(tmp)

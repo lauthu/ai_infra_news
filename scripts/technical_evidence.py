@@ -173,6 +173,7 @@ class PaperHTML(HTMLParser):
         self.headings = {}
         self.capture = None
         self.formulas = []
+        self.equation_parts = Counter()
         self.captions = {"figure": [], "table": []}
 
     def section(self):
@@ -195,6 +196,8 @@ class PaperHTML(HTMLParser):
                         break
         if tag == "math" and attrs.get("display") == "block":
             owner = next((a for _, a, cls in reversed(self.stack) if "ltx_equation" in cls and ANCHOR.fullmatch(a)), "")
+            # A missing or unusable second operand still makes the first one incomplete.
+            self.equation_parts[owner] += 1
             expression = " ".join((attrs.get("alttext") or "").split())
             heading = self.headings.get(self.section())
             if (owner and heading and 3 <= len(expression) <= 500 and
@@ -235,12 +238,12 @@ class PaperHTML(HTMLParser):
 
         data = {}
         equations = []
-        counts = Counter(row[1] for row in self.formulas)
+        unfinished = {a for _, a, cls in self.stack if "ltx_equation" in cls}
         for heading, anchor, expression in sorted(self.formulas, key=rank, reverse=True):
             if len(equations) == 2:
                 break
             # A single anchor with several rows is an equation group. Do not present a partial expression.
-            if counts[anchor] != 1:
+            if self.equation_parts[anchor] != 1 or anchor in unfinished:
                 continue
             number = re.search(r"(?:^|\.)E(\d+)$", anchor)
             equations.append({"label": f"Equation {number[1]}" if number else "Display equation",

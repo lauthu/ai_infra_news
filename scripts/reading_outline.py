@@ -181,7 +181,13 @@ def release_notes(markdown, url):
     return " ".join(paragraphs)[:2200], select_sections(sections)
 
 
-MEASUREMENT = re.compile(r"[%×]|\b\d[\d.,]*\s*(?:x\b|ms\b|[µμ]s\b|seconds?\b|tokens?\b|(?:[kmgti]+)?b(?:/s)?\b)", re.I)
+RATE = r"(?:req(?:uest)?s?|tokens?)(?:\s*/\s*s(?:ec(?:ond)?)?|\s+per\s+second)\b|[qt]ps\b|rps\b"
+MEASUREMENT = re.compile(
+    rf"[%×]|\b\d[\d.,]*\s*(?:{RATE}|x\b|ms\b|[µμ]s\b|seconds?\b|tokens?\b|(?:[kmgti]+)?b(?:/s)?\b)", re.I)
+BENCHMARK_CLAIM = re.compile(
+    rf"[%×]|\b\d[\d.,]*\s*(?:{RATE}|x\b|ms\b|[µμ]s\b|seconds?\b|tokens?\b|[KMG]?B/s\b)|"
+    r"\b(?:raise[sd]?|increas\w*|reduc\w*|improv\w*|enhanc\w*|lower\w*|faster)\b[^.!?]{0,48}"
+    r"\b(?:throughput|latency|accuracy|speed)\b", re.I)
 
 # A short action phrase cannot faithfully convey these qualifications. Select a
 # clearer source sentence instead, or keep a complete short sentence as a quote.
@@ -262,9 +268,7 @@ def grounded(value, source):
         raise ValueError("Expected bounded English prose")
     # A bare performance figure cannot represent its baseline and workload here. Structured
     # measurements have separate fields. Product/configuration names such as FP8 remain usable.
-    if re.search(r"[%×]|\b\d[\d.,]*\s*(?:x\b|ms\b|seconds?\b|tokens?\b|[KMG]?[Bb]/s\b)|"
-                 r"\b(?:raise[sd]?|increas\w*|reduc\w*|improv\w*|enhanc\w*|lower\w*|faster)\b[^.!?]{0,48}"
-                 r"\b(?:throughput|latency|accuracy|speed)\b", value, re.I):
+    if BENCHMARK_CLAIM.search(value):
         raise ValueError("Benchmark statements require scoped evidence")
     for change in (r"\b(?:reduc|decreas|lower|eliminat|avoid)\w*", r"\b(?:improv|enhanc|increas|rais|boost)\w*"):
         if re.search(change, value, re.I) and not re.search(change, source, re.I):

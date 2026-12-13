@@ -13,6 +13,11 @@ import collect
 
 
 class CollectorTests(unittest.TestCase):
+    def test_arxiv_url_variants_share_identity_and_revision(self):
+        canonical = "https://arxiv.org/abs/2612.16206v1"
+        for path in ("abs/2612.16206v1/", "html/2612.16206v1/", "pdf/2612.16206V1.pdf"):
+            self.assertEqual(collect.urls("https://arxiv.org/" + path), collect.urls(canonical))
+
     def test_rss_arxiv_revision_and_inbox_duplicates(self):
         rss = b"""<rss><channel><item><title>KV cache</title>
         <link>https://arxiv.org/abs/2601.00099</link>
@@ -34,7 +39,8 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertEqual((row["source"], row["in_inbox"], row["revision"]), ("arxiv", 1, "v3"))
-            self.assertEqual(row["updated"], "2026-09-16T07:00:00Z")
+            # The same announcement timestamp can cover two different revisions.
+            self.assertEqual(row["updated"], "2026-09-15T04:00:00Z")
 
     def test_old_feed_item_retains_first_manual_submission_across_reruns(self):
         url = "https://example.org/releases/v1"
@@ -50,6 +56,26 @@ class CollectorTests(unittest.TestCase):
             result = db.execute("SELECT updated,first_seen,inbox_seen,source FROM items").fetchone()
             self.assertEqual(tuple(result), ("2026-03-01T12:00:00Z", "2026-03-02T12:00:00Z",
                                             "2026-12-11T06:00:00Z", "project"))
+
+    def test_newer_inbox_revision_wins_over_stale_feed_in_either_order(self):
+        base = "https://arxiv.org/abs/2611.32545"
+        seen = "2026-12-11T06:00:00Z"
+        for order in (("arxiv", "inbox"), ("inbox", "arxiv")):
+            with self.subTest(order=order), TemporaryDirectory() as tmp:
+                db = collect.database(Path(tmp))
+                self.addCleanup(db.close)
+                entries = {
+                    "arxiv": collect.item("arxiv", "Old", base + "v2", "Old summary", "2026-12-01T06:00:00Z", ""),
+                    "inbox": collect.item("inbox", "New", base + "v3", "", "", ""),
+                }
+                for source in order:
+                    collect.save(db, entries[source], seen)
+                row = db.execute("SELECT source,url,title,summary,updated FROM items").fetchone()
+                self.assertEqual(tuple(row), ("inbox", base + "v3", "New", "", seen))
+                current = collect.item("arxiv", "New paper", base + "v3", "Current summary", seen, "")
+                collect.save(db, current, seen)
+                row = db.execute("SELECT source,url,summary FROM items").fetchone()
+                self.assertEqual(tuple(row), ("arxiv", base + "v3", "Current summary"))
 
     def test_concurrent_old_database_migration(self):
         with TemporaryDirectory() as tmp:

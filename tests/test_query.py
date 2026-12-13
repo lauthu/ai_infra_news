@@ -17,6 +17,27 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(search([one], "NVLink", 5), [])
         self.assertEqual(search([one], "32.6", 5)[0]["id"], "a")
 
+    def test_dates_versions_and_decimal_values_must_match_as_written(self):
+        old = record("2026-12-11", "old", "Kimi K3 with 1 worker", "32 cores, 6 threads")
+        new = record("2026-12-12", "new", "Kimi K3.1", "GPU")
+        old["metrics"][0]["value"] = 132.6
+        for terms in ("2026-12-12", "Kimi K3.1", "32.6"):
+            with self.subTest(terms=terms):
+                self.assertEqual([r["id"] for r in search([old, new], terms, 5)], ["new"])
+
+    def test_paper_and_source_identifiers_only_match_the_current_appearance(self):
+        items = []
+        for version in (1, 2):
+            item = record(f"2026-12-1{version}", "abcdef123", "Cache management", "GPU")
+            item["original_url"] = f"https://arxiv.org/abs/2612.16993v{version}"
+            items.append(item)
+        for item in items:
+            item["appearances"] = [{"original_url": r["original_url"]} for r in items]
+        self.assertEqual(len(search(items, "abcdef123", 5)), 2)
+        self.assertEqual(len(search(items, "2612.16993", 5)), 2)
+        hit, = search(items, "2612.16993v1", 5)
+        self.assertEqual(get(items, hit["id"], hit["edition"]), items[0])
+
     def test_query_matches_reference_table_cells(self):
         article = record("2026-12-11", "a", "Compiler", "")
         article["result_tables"] = [{"label": "Table 5", "columns": ["Method", "Score"],

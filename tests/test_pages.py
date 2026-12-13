@@ -151,6 +151,8 @@ class PagesTests(unittest.TestCase):
         search = (self.output / "search/index.html").read_text()
         self.assertIn('href="../' + fresh["permalink"] + '"', search)
         self.assertIn("gb300, concurrency one", search)
+        self.assertIn("2612.16206v1", search)
+        self.assertIn("2612.16206v2", search)
         self.assertIn("t_load &lt; t_step", search)
         self.assertIn("batch configuration", search)
         self.assertIn("42 ms", search)
@@ -193,17 +195,22 @@ class PagesTests(unittest.TestCase):
         self.assertNotIn("annotation", page.lower())
         self.assertEqual(pages.plain("Use torch.compile with llama.cpp."), "Use torch.compile with llama.cpp.")
         self.assertIsNone(pages.plain("Read torch.compile/private"))
+        self.assertEqual(pages.plain("Restart Node.js workers."), "Restart Node.js workers.")
+        self.assertIsNone(pages.plain("Read Node.js/private"))
 
     def test_strict_original_hosts_paths_and_wechat_share_form(self):
         good = [ORIGINAL, "https://arxiv.org/html/2612.16196v1#S2.SS3",
                 "https://vllm.ai/blog/2026-12-10-zaya1.5-8b-diffusion#performance",
                 "https://developer.nvidia.com/blog/communication-diagnostics/",
                 "https://tech.meituan.com/2026/12/10/infra.html",
+                "https://tech.meituan.com/2026/11/10/Meituan-LongCat-2.5-Open-Source.html",
                 "https://github.com/sgl-project/sglang/releases/tag/v0.5.0",
                 "https://mp.weixin.qq.com/s/WeChatShareId0001234567"]
         bad = ["//arxiv.org/abs/2612.16196", "http://arxiv.org/abs/2612.16196", "javascript:alert(1)",
                "https://arxiv.org.evil.com/abs/2612.16196", "https://arxiv.org@evil.test/abs/2612.16196",
                "https://vllm.ai:443/blog/example", "https://vllm.ai/blog/example?secret=123",
+               "https://tech.meituan.com/2026/11/10/LongCat-2..5.html",
+               "https://tech.meituan.com/2026/11/10/LongCat-2.5.html?secret=123",
                "https://vllm.ai/blog/%2e%2e/private", "https://arxiv.org/html/2612.16196#private-info",
                "https://github.com/lauthu/news/releases/tag/v1", "https://github.com/sgl-project/sglang/issues/1",
                "https://github.com/sgl-project/sglang/releases/tag/../../private",

@@ -88,6 +88,49 @@ class ReadingOutlineTests(unittest.TestCase):
             reading_outline.grounded("The pool reduces the need for context caching for inactive sessions.",
                                      "Spare GPU memory joins the global pool for inactive sessions.")
 
+    def test_abstract_redirect_cannot_supply_a_different_paper_revision(self):
+        item = dict(ITEM, source="arxiv", url="https://arxiv.org/abs/2612.12345v1")
+        newer = Response('<blockquote class="abstract">This later revision changes the scheduler implementation.</blockquote>')
+        newer.geturl = lambda: item["url"].replace("v1", "v2")
+        with patch.object(editorial, "build_opener") as opener:
+            opener.return_value.open.side_effect = [OSError(), newer]
+            self.assertEqual(editorial.passage(item), ("Feed excerpt", item["summary"]))
+
+    def test_short_draft_cannot_borrow_numbers_or_reassign_measurements(self):
+        parts = ["The scheduler splits batches across GPUs.", "Host utilization reaches 73% on 16 CPUs."]
+        draft = dict(headline="Scheduler design", summary="The scheduler uses 16 GPUs.",
+                     why="How are requests scheduled?", evidence=1)
+        with self.assertRaisesRegex(ValueError, "unsupported number"):
+            editorial.validate(draft, ITEM["title"], parts)
+        with self.assertRaisesRegex(ValueError, "scoped evidence"):
+            editorial.validate(dict(draft, evidence=2, summary="Throughput rises by 73%."), ITEM["title"], parts)
+
+    def test_fallback_skips_math_markup_that_cannot_be_published_as_prose(self):
+        passage = r"We propose a new algorithm for $\mathrm{GL}(5)$." + " The kernel groups requests by token count."
+        draft = editorial.fallback(ITEM, passage, "Feed excerpt")
+        self.assertEqual(draft["quote"], "The kernel groups requests by token count.")
+
+    def test_release_headlines_and_excerpts_round_trip_through_pages(self):
+        url = "https://github.com/vllm-project/vllm/releases/tag/v0.35.0rc2"
+        item = dict(ITEM, source="vllm-releases", url=url, id=technical_evidence.evidence_id(url),
+                    title="v0.35.0rc2: [XPU][CI]Fix the KV Connector path issue (#71451)")
+        release = {"tag_name": "v0.35.0rc2", "html_url": url,
+                   "body": "## Dispatch\nEach rank keeps a complete copy of the GPU cache.\n"
+                           "## Packing\nThe scheduler groups incoming requests by their tensor length."}
+        model = "http://127.0.0.1:8080/v1/chat/completions"
+        for answers, mode in [(ValueError, "source excerpt"),
+                              (["Each rank retains the entire GPU cache.", "Tensor length determines the batch."], "local model")]:
+            with self.subTest(mode=mode), patch.object(editorial, "github_json", return_value=release), \
+                 patch.object(editorial, "reading_fields", side_effect=ValueError), \
+                 patch.object(editorial, "reading_sentence", side_effect=answers):
+                coverage, draft = editorial.edit(item, model)
+                self.assertEqual(draft["mode"], mode)
+                self.assertEqual(len(draft["outline"]), 2)
+                card, block = edition.make_entry(item, draft, coverage, edition.source_path(DAY, item))
+                self.assertIn("71451", card)
+                public = build_pages.parse_edition(f"# AI infrastructure reading brief · {DAY}\n\n{block}", DAY)
+                self.assertEqual(public.items[0].title, "v0.35.0rc2: XPU CI Fix the KV Connector path issue")
+
     def test_distinct_metrics_modality_predicates_and_qualifiers_survive_editing(self):
         examples = [
             ("The fused kernel proves correctness for each routed row.",

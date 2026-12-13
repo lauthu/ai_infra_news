@@ -25,7 +25,7 @@ else:
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 MAX_FEED_BYTES = 16 * 1024 * 1024
-ARXIV_ID = re.compile(r"^/(?:abs|html|pdf)/((?:[a-z.-]+/)?[0-9.]+)(v\d+)?(?:\.pdf)?$", re.I)
+ARXIV_ID = re.compile(r"^/(?:abs|html|pdf)/((?:[a-z.-]+/)?[0-9.]+)(v\d+)?(?:\.pdf)?/?$", re.I)
 MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
 PLAIN_URL = re.compile(r"^(https?://\S+)(?:\s+(.*))?$")
 
@@ -72,7 +72,7 @@ def urls(value, revision_hint=""):
     if arxiv:
         base = "https://arxiv.org/abs/" + arxiv[1]
         match = re.search(re.escape(arxiv[1]) + r"(v\d+)\b", revision_hint, re.I)
-        version = arxiv[2] or (match[1] if match else "")
+        version = (arxiv[2] or (match[1] if match else "")).lower()
         return base, base + version, version
     args = []
     for key, val in parse_qsl(parts.query, keep_blank_values=True):
@@ -197,32 +197,38 @@ def database(root):
     return db
 
 
+def revision_number(revision):
+    return int(revision[1:]) if revision else 0
+
+
 def save(db, entry, seen):
     prior = db.execute("SELECT * FROM items WHERE id=?", (entry["id"],)).fetchone()
     is_inbox = entry["source"] == "inbox"
     submitted = seen if is_inbox else ""
+    version = revision_number(entry["revision"])
+    previous_version = revision_number(prior["revision"]) if prior else 0
     if is_inbox:
-        # There is no upstream time for a hand-submitted URL. Keep its first local timestamp.
-        entry["updated"] = prior["first_seen"] if prior else seen
+        # Preserve the first submission time per revision, even after a cache retry.
+        entry["updated"] = prior["updated"] if prior and version == previous_version else seen
     if prior:
         db.execute("""
             UPDATE items SET last_seen=?, in_inbox=MAX(in_inbox, ?),
               inbox_seen=CASE WHEN inbox_seen='' THEN ? ELSE inbox_seen END WHERE id=?
         """, (seen, int(is_inbox), submitted, entry["id"]))
-        if (is_inbox and prior["source"] != "inbox") or (not is_inbox and prior["source"] not in (entry["source"], "inbox")):
+        # A newer pinned paper wins regardless of whether the inbox or RSS arrived first.
+        if version < previous_version:
+            return
+        if is_inbox and prior["source"] != "inbox" and version == previous_version:
+            return
+        if not is_inbox and prior["source"] not in (entry["source"], "inbox"):
             return
         if prior["source"] == entry["source"]:
-            if is_inbox:
+            if is_inbox and version == previous_version:
                 if entry["title"] == entry["url"] and prior["title"]:
                     entry["title"] = prior["title"]
                 entry["summary"] = entry["summary"] or prior["summary"]
-            if prior["revision"] and int((entry["revision"] or "v0")[1:]) < int(prior["revision"][1:]):
-                return
             if entry["revision"] == prior["revision"] and prior["updated"] > entry["updated"]:
                 return
-            if entry["revision"] and prior["revision"] != entry["revision"] and entry["updated"] <= prior["updated"]:
-                # RSS can stamp two arXiv revisions with the same announcement day.
-                entry["updated"] = seen
             if prior["revision"] and prior["revision"] == entry["revision"]:
                 entry["updated"] = prior["updated"]
             entry["published"] = prior["published"] or entry["published"]

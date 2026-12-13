@@ -88,6 +88,59 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.select(), {"date": "2026-12-11", "status": "existing_digest",
                                         "digest": "digests/2026-12-11.md", "candidates": []})
 
+    def test_arxiv_versions_survive_cache_rebuild_and_shared_announcement_dates(self):
+        base = "https://arxiv.org/abs/2612.16457"
+        posted = "2026-12-10T09:53:55Z"
+        announced = "2026-12-11T05:00:00Z"
+        self.commit_card("paper.md", f'---\nid: paper\nupdated: {posted}\nurl: "{base}v9"\n---\n')
+        self.item("paper", url=base + "v9", updated=announced)
+        # RSS timestamps can be later than the API timestamp for the same paper.
+        self.assertEqual(self.select()["status"], "no_candidates")
+        self.db.execute("UPDATE items SET url=?,updated=? WHERE id='paper'", (base + "v10", posted))
+        self.db.commit()
+        row, = self.select()["candidates"]
+        self.assertEqual(row["previous_card"], "sources/paper.md")
+        self.assertEqual(row["updated"], posted)
+        self.commit_card("revision.md", f"---\nid: paper\nupdated: {posted}\nurl: {base}v10\n---\n")
+        self.db.execute("UPDATE items SET url=?,updated=? WHERE id='paper'", (base + "v9", announced))
+        self.db.commit()
+        self.assertEqual(self.select()["status"], "no_candidates")
+        stale = "2026-12-01T05:00:00Z"
+        self.db.execute("UPDATE items SET url=?,published=?,updated=? WHERE id='paper'", (base + "v11", stale, stale))
+        self.db.commit()
+        self.assertEqual(self.select()["status"], "no_candidates")
+
+    def test_new_manually_shared_arxiv_version_links_the_latest_committed_version(self):
+        base = "https://arxiv.org/abs/2611.32545"
+        for revision in ("v3", "v2"):
+            self.commit_card(revision + ".md", f"---\nid: paper\nupdated: 2026-12-10T00:00:00Z\nurl: {base}{revision}\n---\n")
+        self.item("paper", url=base + "v4", source="inbox")
+        row, = self.select()["candidates"]
+        self.assertEqual(row["previous_card"], "sources/v3.md")
+
+    def test_removed_subscriptions_cannot_reappear_from_cache(self):
+        (self.root / "config/feeds.json").write_text(json.dumps([{"id": "arxiv"}]))
+        self.item("a", source="wechat-retired")
+        self.item("b", source="arxiv")
+        self.item("c", source="inbox")
+        self.item("d", source="retired-blog", inbox_seen="2026-12-11T05:00:00Z")
+        self.assertEqual({i["id"]: i["source"] for i in self.select()["candidates"]},
+                         {"b": "arxiv", "c": "inbox", "d": "inbox"})
+
+    def test_unsupported_shared_links_do_not_spend_the_inbox_quota(self):
+        for key in ("a", "b", "c"):
+            self.item(key, source="inbox")
+        selection = brief.select(self.root, self.today, self.now, accept_url=lambda url: url.endswith("/c"))
+        self.assertEqual(selection["deferred_public"], ["a", "b"])
+        self.assertEqual([row["id"] for row in selection["candidates"]], ["c"])
+
+    def test_release_description_edits_do_not_repeat_a_tag(self):
+        base = "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc"
+        self.commit_card("old.md", f"---\nid: old\nurl: {base}3\nupdated: 2026-12-10T01:00:00Z\n---\n")
+        self.item("old", source="flashinfer-releases", url=base + "3")
+        self.item("new", source="flashinfer-releases", url=base + "4")
+        self.assertEqual([row["id"] for row in self.select()["candidates"]], ["new"])
+
     def test_wechat_preview_replays_only_configured_relevant_revisions(self):
         (self.root / "digests").mkdir()
         (self.root / "digests/2026-12-11.md").write_text("# Published")

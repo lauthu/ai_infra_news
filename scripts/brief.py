@@ -9,8 +9,16 @@ import subprocess
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
+
+if __package__:
+    from . import collect
+    from .source_card import metadata
+else:
+    import collect
+    from source_card import metadata
 
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -28,22 +36,24 @@ def timestamp(value):
     return parsed.astimezone(UTC)
 
 
-def card_revision(content):
-    lines = content.splitlines()
-    if not lines or lines[0] != "---" or "---" not in lines[1:]:
-        return None
-    fields = {}
-    for line in lines[1:lines.index("---", 1)]:
-        key, sep, value = line.partition(":")
-        if sep and key in {"id", "updated"}:
-            value = value.strip()
-            if value.startswith('"'):
-                value = json.loads(value)
-            elif value.startswith("'") and value.endswith("'"):
-                value = value[1:-1].replace("''", "'")
-            fields[key] = value
+class ArchivedRevision(NamedTuple):
+    updated: Optional[datetime]
+    version: int
+    path: str
+
+    @property
+    def order(self):
+        return self.version, self.updated or datetime.min.replace(tzinfo=UTC)
+
+
+def paper_version(url):
+    return collect.revision_number(collect.urls(url)[2]) if url else 0
+
+
+def card_revision(content, path):
+    fields = metadata(content)
     if fields.get("id") and "updated" in fields:
-        return fields["id"], timestamp(fields["updated"])
+        return fields["id"], ArchivedRevision(timestamp(fields["updated"]), paper_version(fields.get("url")), path)
     return None
 
 
@@ -60,23 +70,23 @@ def archived_revisions(root):
     for entry in listing.split(b"\0"):
         info, _, name = entry.partition(b"\t")
         if name.endswith(b".md") and info.startswith(b"100"):
-            objects.append(info.split()[2])
+            objects.append((info.split()[2], name.decode("utf-8")))
     revisions = {}
     if objects:
         raw = subprocess.check_output(git + ["cat-file", "--batch"],
-                                      input=b"\n".join(objects) + b"\n")
+                                      input=b"\n".join(oid for oid, _ in objects) + b"\n")
         blobs = io.BytesIO(raw)
-        for oid in objects:
+        for oid, path in objects:
             object_id, kind, size = blobs.readline().split()
             if kind != b"blob" or oid != object_id:
                 raise ValueError("Unexpected source note object from git")
-            card = card_revision(blobs.read(int(size)).decode("utf-8"))
+            card = card_revision(blobs.read(int(size)).decode("utf-8"), path)
             blobs.read(1)  # git terminates each blob with a newline
             if card:
-                item_id, updated = card
+                item_id, revision = card
                 previous = revisions.get(item_id)
-                if previous is None or (updated is not None and previous < updated):
-                    revisions[item_id] = updated
+                if previous is None or revision.order > previous.order:
+                    revisions[item_id] = revision
     return revisions
 
 
@@ -127,9 +137,18 @@ def candidate(row, patterns, revisions, start, end):
     latest = max(dates)
 
     last_archived = revisions.get(row["id"])
-    if row["id"] in revisions and (source == "inbox" or updated is None or
-                                    (last_archived is not None and updated <= last_archived)):
-        return None
+    if last_archived:
+        # GitHub often edits a release description after the tag was announced.
+        # The tag is already part of the collector ID, so that edit is not a new release.
+        if source.endswith("-releases") and urlsplit(row["url"]).hostname == "github.com":
+            return None
+        # RSS announcement times can differ from submission times or coincide
+        # across versions. A pinned paper's version survives a cold cache.
+        if last_archived.version:
+            if paper_version(row["url"]) <= last_archived.version:
+                return None
+        elif source == "inbox" or updated is None or (last_archived.updated and updated <= last_archived.updated):
+            return None
 
     title = normalized_text(row["title"] or "")
     description = normalized_text(row["summary"] or "")
@@ -154,13 +173,15 @@ def candidate(row, patterns, revisions, start, end):
     score = points + max(0, 3 - hours_old / 24)
     summary = " ".join((row["summary"] or "").split())
     result = {key: row[key] or "" for key in ("id", "title", "url", "source", "published", "updated")}
+    if last_archived:
+        result["previous_card"] = last_archived.path
     if shared_by_cutoff:
         result["inbox_seen"] = share_time
     result.update(summary=summary[:449] + "…" if len(summary) > 450 else summary, topics=topics)
     return score, latest, result
 
 
-def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False):
+def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False, accept_url=None):
     digest = f"digests/{day.isoformat()}.md"
     result = {"date": day.isoformat(), "status": "no_candidates", "digest": digest, "candidates": []}
     if not ignore_existing and not wechat_preview and (root / digest).is_file():
@@ -176,10 +197,13 @@ def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False):
     end = min(now or datetime.now(UTC), local_end.astimezone(UTC))
     start = local_start.astimezone(UTC)
     patterns = topic_patterns(config)
-    accounts = None
-    if wechat_preview:
-        feeds = json.loads((root / "config/feeds.json").read_text(encoding="utf-8"))
-        accounts = {feed["id"] for feed in feeds if feed.get("type") == "wechat"}
+    enabled = None
+    subscription_file = root / "config/feeds.json"
+    if wechat_preview or subscription_file.exists():
+        feeds = json.loads(subscription_file.read_text(encoding="utf-8"))
+        enabled = {feed["id"] for feed in feeds if not wechat_preview or feed.get("type") == "wechat"}
+        if not wechat_preview:
+            enabled.add("inbox")
     # A translation preview can replay an already-published revision.
     revisions = {} if wechat_preview else archived_revisions(root)
     db_uri = (root / ".state" / "news.sqlite3").resolve().as_uri() + "?mode=ro"
@@ -187,8 +211,12 @@ def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False):
     with sqlite3.connect(db_uri, uri=True) as db:
         db.row_factory = sqlite3.Row
         for row in db.execute("SELECT * FROM items"):
-            if accounts is not None and row["source"] not in accounts:
-                continue
+            if enabled is not None and row["source"] not in enabled:
+                # A shared URL may originally have come from a retired feed.
+                shared = timestamp(row["inbox_seen"]) if "inbox_seen" in row.keys() else None
+                if wechat_preview or shared is None or not start <= shared <= end:
+                    continue
+                row = dict(row, source="inbox")
             match = candidate(row, patterns, revisions, start, end)
             if match:
                 ranked.append(match)
@@ -200,6 +228,9 @@ def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False):
         key = url_key(item["url"])
         source = item["source"]
         if key in seen_urls or counts.get(source, 0) >= MAX_PER_SOURCE:
+            continue
+        if accept_url and not accept_url(item["url"]):
+            result.setdefault("deferred_public", []).append(item["id"])
             continue
         result["candidates"].append(item)
         seen_urls.add(key)

@@ -2,23 +2,29 @@
 
 import argparse
 from collections import Counter
+from contextlib import ExitStack
 from datetime import date, datetime
-import hashlib
+import fcntl
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import sqlite3
 import sys
 import tempfile
+from urllib.parse import quote
 
 if __package__:
-    from . import brief, check, editorial, technical_evidence
+    from . import brief, build_pages, check, editorial, technical_evidence
+    from .source_card import metadata, source_path
 else:
     import brief
+    import build_pages
     import check
     import editorial
     import technical_evidence
+    from source_card import metadata, source_path
 
 
 TOPICS = {
@@ -60,11 +66,30 @@ def destination(root, relative):
     return path
 
 
-def source_path(day, item):
-    if not re.fullmatch(r"[a-f0-9]{24}", item["id"]):
-        raise ValueError("Invalid collector item ID")
-    rev = hashlib.sha256(item["updated"].encode()).hexdigest()[:8]
-    return f"sources/{day:%Y-%m}/{day}-{item['id']}-{rev}.md"
+def write_edition(output, files, originals, day, public):
+    """Serialize writers during the short commit step, after fetching and editing."""
+    output.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as lock, ExitStack() as undo:
+        directory = os.open(output, os.O_RDONLY | os.O_DIRECTORY)
+        lock.callback(os.close, directory)
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        for name, body in files.items():
+            path = destination(output, name)
+            current = path.read_bytes() if path.exists() else None
+            if current == body.encode("utf-8"):
+                continue
+            if current != originals.get(name):
+                raise ValueError(f"Archive changed while editing: {name}. Retry with the current files.")
+            atomic_write(path, body)
+            if current is None:
+                undo.callback(path.unlink, missing_ok=True)
+            else:
+                undo.callback(atomic_write, path, current.decode("utf-8"))
+        if public:
+            errors = check.public_edition_errors(output, day)
+            if errors:
+                raise ValueError("\n".join(errors))
+        undo.pop_all()
 
 
 def show_feed_coverage(root, day, *, wechat_only=False):
@@ -134,16 +159,20 @@ def make_entry(item, editing, coverage, card):
     if outline:
         body = body.replace("\n## Evidence and limits\n", "\n" + outline + "\n\n## Evidence and limits\n", 1)
         block += "\n" + outline + "\n"
+    if item.get("previous_card"):
+        previous = posixpath.relpath(item["previous_card"], posixpath.dirname(card))
+        body += f"\n[Previous revision]({quote(previous)})\n"
     return body, block
 
 
-def add_evidence(root, files, topic, item, editing, card, day):
+def add_evidence(root, files, originals, topic, item, editing, card, day):
     slug, question = TOPICS[topic]
     relative = f"topics/{slug}.md"
     path = destination(root, relative)
     current = files.get(relative)
     if current is None:
-        current = path.read_text(encoding="utf-8") if path.exists() else (
+        originals[relative] = path.read_bytes() if path.exists() else None
+        current = originals[relative].decode("utf-8") if originals[relative] is not None else (
             f"---\nid: {json.dumps(slug)}\n---\n\n# {question}\n\n## Evidence by date\n\n"
             f"{MARK}\n\n## Reader notes\n")
     # Only pages with the explicit insertion point accept machine additions.
@@ -167,7 +196,7 @@ def published_selection(root, day):
     with sqlite3.connect((root / ".state/news.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
         db.row_factory = sqlite3.Row
         for card in links:
-            meta = check.metadata(destination(root, card).read_text(encoding="utf-8"))
+            meta = metadata(destination(root, card).read_text(encoding="utf-8"))
             if source_path(day, meta) != card:
                 raise ValueError("Published preview accepts only generated source-note paths")
             row = db.execute("SELECT * FROM items WHERE id=?", (meta["id"],)).fetchone()
@@ -180,7 +209,7 @@ def published_selection(root, day):
     return {"status": "ready", "digest": relative, "candidates": candidates}
 
 
-def generate(root, day, model=None, preview=None, published_preview=False, *, wechat_preview=False):
+def generate(root, day, model=None, preview=None, published_preview=False, *, wechat_preview=False, public=False):
     root = root.resolve()
     if model:
         editorial.model_url(model)
@@ -196,24 +225,27 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
     if wechat_preview and published_preview:
         raise ValueError("Choose either the WeChat shortlist or the published shortlist")
     report = (published_selection(root, day) if published_preview
-              else brief.select(root, day, ignore_existing=preview is not None, wechat_preview=wechat_preview))
+              else brief.select(root, day, ignore_existing=preview is not None, wechat_preview=wechat_preview,
+                                accept_url=build_pages.original if public else None))
     relative = report["digest"]
-    result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}, "deferred_wechat": 0}
+    result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {},
+              "deferred_wechat": 0, "deferred_public": report.get("deferred_public", [])}
     if report["status"] != "ready":
         return result
     coverage_text = show_feed_coverage(root, day, wechat_only=wechat_preview)
-    files, blocks, related, counts = {}, [], set(), Counter()
+    files, originals, blocks, related, counts = {}, {}, [], set(), Counter()
+    heading = f"# AI infrastructure reading brief · {day}\n\n"
     for item in report["candidates"]:
         card = source_path(day, item)
-        path = destination(output, card)
         coverage, editing = editorial.edit(item, model)
-        if preview is None and item["source"].startswith("wechat-") and editing["mode"] == "metadata":
+        if (preview is None or public) and item["source"].startswith("wechat-") and editing["mode"] == "metadata":
             # Only a committed card marks this revision published. Leave it eligible
             # for another attempt while it still falls inside the selection window.
             result["deferred_wechat"] += 1
             continue
         edition_slug = day.isoformat()
         evidence = technical_evidence.load_evidence(root, item["url"], edition_slug)
+        supplement = None
         if evidence and preview is None:
             # Source cards, digest and Pages must use the same curated revision.
             editing = dict(editing, outline=evidence.get("outline", []))
@@ -229,42 +261,47 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
                     if not editing.get("outline"):
                         combined.pop("outline", None)
                     evidence_json = json.dumps(combined, ensure_ascii=False, indent=2) + "\n"
-                files[evidence_path] = evidence_json
             elif editing.get("outline"):
                 editing = dict(editing, outline=[])
+        if editing["headline"].casefold() in build_pages.END:
+            editing = dict(editing, headline=f'{SOURCES.get(item["source"], "Article")} — {editing["headline"]}')
         body, block = make_entry(item, editing, coverage, card)
-        if path.exists() and path.read_text(encoding="utf-8") != body:
-            raise ValueError(f"Unpublished source note differs from this run: {card}. Preserve it before retrying.")
+        # One rejected entry must not block valid articles or leave an orphaned
+        # card that suppresses a future retry. Reuse the actual publication parser.
+        if public and build_pages.parse_edition(heading + block, day) is None:
+            result["deferred_public"].append(item["id"])
+            continue
+        if supplement:
+            files[evidence_path] = evidence_json
         files[card] = body
         blocks.append(block)
         counts[editing["mode"]] += 1
         if editing["mode"] == "local model" and (editing["quote"] or editing.get("outline")) and coverage != "Title and link only":
             for topic in item.get("topics", []):
                 if topic in TOPICS:
-                    path_key = add_evidence(root if published_preview else output, files,
-                                            topic, item, editing, card, day)
+                    path_key = add_evidence(output, files, originals, topic, item, editing, card, day)
                     if path_key:
                         related.add(path_key)
                     break
+    if published_preview and public and len(blocks) != len(report["candidates"]):
+        raise ValueError("Published preview could not reproduce the complete shortlist")
     if not blocks:
         result["status"] = "deferred"
         return result
-    text = f"# AI infrastructure reading brief · {day}\n\n" + "\n".join(blocks)
+    text = heading + "\n".join(blocks)
     if related:
         text += "\n## Related reading\n\n"
         for relative_topic in sorted(related):
             question = next(q for slug, q in TOPICS.values() if relative_topic == f"topics/{slug}.md")
             text += f"- [{question}](../{relative_topic})\n"
     older = f"{day}.first.md"
-    if ((root if published_preview else output) / "digests" / older).is_file():
+    if (output / "digests" / older).is_file():
         text += f"\n[First edition]({older})\n"
     methods = ", ".join(f"{n} {name}" for name, n in sorted(counts.items()))
     text += (f"\n## Coverage\n\n{coverage_text}\n\n"
              f"Editorial methods: {methods}. Source claims are attributed to their publishers.\n")
     files[relative] = text  # the digest acts as the completion marker, so write it last
-    paths = [(destination(output, name), body) for name, body in files.items()]
-    for path, body in paths:
-        atomic_write(path, body)
+    write_edition(output, files, originals, day, public)
     result.update(status="written", candidates=len(blocks), methods=dict(counts))
     return result
 
@@ -279,12 +316,14 @@ def main():
                         help="With --preview, reuse the same published bot edition's cached input revisions")
     parser.add_argument("--wechat-preview", action="store_true",
                         help="With --preview, reselect eligible WeChat articles even after publication")
+    parser.add_argument("--public", action="store_true",
+                        help="Defer candidates that cannot appear on the public reading site")
     parser.add_argument("--model-url", default=os.environ.get("NEWS_MODEL_URL"),
                         help="Loopback llama.cpp chat completion endpoint")
     args = parser.parse_args()
     try:
         result = generate(args.root, args.date, args.model_url, args.preview, args.published_preview,
-                          wechat_preview=args.wechat_preview)
+                          wechat_preview=args.wechat_preview, public=args.public)
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.exit(1, f"edition: {error}\n")
     json.dump(result, sys.stdout, ensure_ascii=False)

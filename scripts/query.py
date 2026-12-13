@@ -7,6 +7,11 @@ import re
 import sqlite3
 import sys
 
+if __package__:
+    from .public_text import search_fields
+else:
+    from public_text import search_fields
+
 
 def search(items, query, limit):
     words = re.findall(r"[^\W_]+", query, re.UNICODE)
@@ -14,6 +19,10 @@ def search(items, query, limit):
         raise ValueError("Enter at least one search term.")
     if limit < 1:
         raise ValueError("The result limit must be positive.")
+    # unicode61 splits dates and decimal values on punctuation. Check their
+    # literal form before ranking so unrelated numbers cannot fill the limit.
+    literals = [re.compile(r"(?<!\d)" + re.escape(term) + r"(?!\d)", re.I)
+                for term in re.findall(r"\d{4}-\d{2}-\d{2}|[A-Za-z]*\d+(?:\.\d+)+[A-Za-z0-9]*", query)]
     match = " AND ".join(f'"{word}"' for word in words)
     connection = sqlite3.connect(":memory:")
     try:
@@ -22,21 +31,14 @@ def search(items, query, limit):
             "title, tags, prose, evidence, tokenize='porter unicode61')"
         )
         for i, item in enumerate(items, start=1):
-            evidence = []
-            for field in ("outline", "formulas", "metrics", "figures"):
-                for entry in item.get(field, []):
-                    evidence.extend(str(v) for k, v in entry.items() if k != "source_url")
-            for table in item.get("result_tables", []):
-                evidence.extend([table["label"], *table["columns"]])
-                for row in table["rows"]:
-                    evidence.extend(row)
+            fields = search_fields(item)
+            if literals:
+                text = " ".join(fields)
+                if not all(pattern.search(text) for pattern in literals):
+                    continue
             connection.execute(
                 "INSERT INTO docs(rowid, title, tags, prose, evidence) VALUES(?, ?, ?, ?, ?)",
-                (i, item["title"], " ".join(item["tags"]),
-                 " ".join(item.get(k) or "" for k in ("publisher", "account_name", "source_id", "source_type",
-                                                       "summary", "analysis", "editorial_context",
-                                                       "published_date", "edition")),
-                 " ".join(evidence)),
+                (i, *fields),
             )
         rows = connection.execute(
             "SELECT rowid FROM docs WHERE docs MATCH ? "

@@ -15,12 +15,12 @@ from typing import Optional
 from urllib.parse import quote, urlsplit
 
 if __package__:
-    from .public_text import plain
+    from .public_text import plain, search_fields
     from .formula_mathml import formula_html
     from . import wechat
     from .technical_evidence import evidence_id, load_evidence, outline_markdown
 else:
-    from public_text import plain
+    from public_text import plain, search_fields
     from formula_mathml import formula_html
     import wechat
     from technical_evidence import evidence_id, load_evidence, outline_markdown
@@ -106,7 +106,8 @@ def original(raw):
         return None
     if host == "developer.nvidia.com" and re.fullmatch(r"/blog/[a-z0-9][a-z0-9-]{1,180}/?", path):
         return "NVIDIA Developer Blog", raw
-    if host == "tech.meituan.com" and re.fullmatch(r"/\d{4}/\d{2}/\d{2}/[A-Za-z0-9_-]+\.html", path):
+    if host == "tech.meituan.com" and re.fullmatch(
+            r"/\d{4}/\d{2}/\d{2}/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.html", path):
         return "Meituan Tech", raw
     if host == "github.com":
         for repo, name in RELEASES.items():
@@ -312,11 +313,19 @@ SEARCH_JS = r"""'use strict';
 const field = document.getElementById('query');
 const rows = Array.from(document.querySelectorAll('[data-terms]'));
 const count = document.getElementById('matches');
+function matcher(term) {
+  // A query for v1 must not also match v10, or 32.6 within 132.6.
+  if (/^[a-z]*\d+(?:\.\d+)+[a-z0-9]*$/.test(term)) {
+    const literal = new RegExp('(?:^|[^0-9])' + term.replaceAll('.', '\\.') + '(?![0-9])');
+    return text => literal.test(text);
+  }
+  return text => text.includes(term);
+}
 function update() {
-  const terms = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  const checks = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean).map(matcher);
   let hits = 0;
   for (const row of rows) {
-    row.hidden = !terms.every(term => row.dataset.terms.includes(term));
+    row.hidden = !checks.every(matches => matches(row.dataset.terms));
     if (!row.hidden) hits += 1;
   }
   count.textContent = hits + (hits === 1 ? ' matching item' : ' matching items');
@@ -599,19 +608,7 @@ def page(edition, editions, items, home):
 def search_page(records):
     rows = []
     for r in records:
-        # The same public fields used by the JSON index are searchable, including mathematical notation.
-        fields = [r[key] for key in ("id", "title", "summary", "analysis", "publisher", "date", "edition")]
-        fields.extend(r.get(k, "") for k in ("source_id", "account_name", "source_type", "published_date",
-                                             "editorial_context", "metric_provenance"))
-        fields.extend(r["tags"])
-        for category in ("outline", "metrics", "formulas", "figures"):
-            for entry in r[category]:
-                fields.extend(str(v) for k, v in entry.items() if k != "source_url")
-        for table in r["result_tables"]:
-            fields.extend([table["label"], *table["columns"]])
-            for cells in table["rows"]:
-                fields.extend(cells)
-        terms = html.escape(" ".join(fields).lower(), quote=True)
+        terms = html.escape(" ".join(search_fields(r)).lower(), quote=True)
         display_date = ("Published " + r["published_date"]) if "published_date" in r else r["date"]
         meta = html.escape(" · ".join([display_date, r["publisher"]] + r["tags"]))
         rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
@@ -659,7 +656,6 @@ def info_page(index):
         if not group:
             content.append('<p>No archived articles yet.</p>')
             continue
-        cards = {r["id"]: r["source_card_url"] for r in reversed(group) if "source_card_url" in r}
         seen = set()
         content.append('<ul>')
         for r in group:
@@ -667,7 +663,7 @@ def info_page(index):
                 continue
             seen.add(r["id"])
             day = esc(r.get("published_date") or ("Edition " + r["date"]))
-            card = ' · ' + link("Source card", cards[r["id"]]) if r["id"] in cards else ""
+            card = ' · ' + link("Source card", r["source_card_url"]) if "source_card_url" in r else ""
             content.append(f'<li><time>{day}</time> · <a href="../{esc(r["permalink"])}">{esc(r["title"])}</a>'
                            f' · {link("WeChat original", r["original_url"])}{card}</li>')
         content.append('</ul>')

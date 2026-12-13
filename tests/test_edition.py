@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import edition, editorial
+from scripts import check, collect, edition, editorial
 
 
 DAY = date(2026, 12, 11)
@@ -72,6 +72,89 @@ class EditionTests(unittest.TestCase):
         self.assertFalse((self.root / "sources").exists())
         self.assertEqual(self.topic.read_text(), self.content)
 
+    def test_failed_digest_write_rolls_back_cards_topics_and_evidence_then_retries(self):
+        write = edition.atomic_write
+
+        def interrupted(path, text):
+            if path == self.digest:
+                raise OSError("interrupted before digest")
+            write(path, text)
+
+        with patch.object(edition, "atomic_write", side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                self.run_edition()
+        self.assertFalse(self.digest.exists())
+        self.assertFalse(list(self.root.glob("sources/*/*.md")))
+        self.assertFalse(list(self.root.glob("evidence/*.json")))
+        self.assertEqual(self.topic.read_text(), self.content)
+        self.assertEqual(self.run_edition()["status"], "written")
+        self.assertEqual(self.topic.read_text().count("[Source note]"), 1)
+
+    def test_reader_edit_during_generation_is_preserved(self):
+        commit = edition.write_edition
+
+        def concurrent_edit(*args):
+            self.topic.write_text(self.content + "New annotation.\n")
+            commit(*args)
+
+        with patch.object(edition, "write_edition", side_effect=concurrent_edit):
+            with self.assertRaisesRegex(ValueError, "Archive changed"):
+                self.run_edition()
+        self.assertIn("New annotation.", self.topic.read_text())
+        self.assertFalse(self.digest.exists())
+        self.assertFalse(list(self.root.glob("sources/*/*.md")))
+
+    def test_public_edit_isolates_deferred_items_and_escapes_reserved_headings(self):
+        def blog(slug):
+            return collect.item("vllm-blog", "Article", "https://vllm.ai/blog/" + slug, "",
+                                ITEM["published"], ITEM["updated"])
+        good, bad, reserved = blog("good"), blog("bad"), blog("reserved")
+        inbox = collect.item("inbox", "Other site", "https://example.org/article", "", "", "")
+        self.report.update(candidates=[good, bad, reserved], deferred_public=[inbox["id"]])
+        drafts = [DRAFT, dict(DRAFT, summary="See [unknown link]."), dict(DRAFT, headline="Coverage")]
+        with patch.object(edition.brief, "select", return_value=self.report), \
+             patch.object(edition, "show_feed_coverage", return_value=""), \
+             patch.object(editorial, "edit", side_effect=[("Publisher abstract", d) for d in drafts]):
+            result = edition.generate(self.root, DAY, public=True)
+        self.assertEqual(result["candidates"], 2)
+        self.assertEqual(result["deferred_public"], [inbox["id"], bad["id"]])
+        self.assertEqual(check.public_archive_errors(self.root), [])
+        self.assertIn("## vLLM Blog — Coverage", self.digest.read_text())
+        self.assertEqual(len(list(self.root.glob("evidence/*.json"))), 2)
+        self.assertEqual(len(list(self.root.glob("sources/*/*.md"))), 2)
+        self.digest.write_text(self.digest.read_text().replace("## vLLM Blog — Coverage", "## Coverage"))
+        self.assertIn("source cards differ", " ".join(check.public_edition_errors(self.root, DAY)))
+
+    def test_mutable_source_cannot_be_relinked_to_a_different_day(self):
+        item = collect.item("vllm-blog", "Cache", ITEM["url"], "", ITEM["published"], ITEM["updated"])
+        self.report["candidates"] = [item]
+        self.run_edition(public=True)
+        card = edition.source_path(DAY, item)
+        older = edition.source_path(date(2026, 12, 10), item)
+        (self.root / older).write_text((self.root / card).read_text())
+        self.digest.write_text(self.digest.read_text().replace(card, older))
+        self.assertIn("wrong edition", " ".join(check.public_archive_errors(self.root)))
+
+    def test_same_day_paper_revisions_are_distinct_and_links_must_match(self):
+        (self.root / "README.md").write_text("# Reading archive")
+        paper = "https://arxiv.org/abs/2612.16206"
+        old = collect.item("arxiv", "Old", paper + "v1", "", ITEM["published"], ITEM["updated"])
+        new = dict(old, url=paper + "v2", previous_card="sources/2026-11/old.md")
+        previous = self.root / new["previous_card"]
+        previous.parent.mkdir(parents=True)
+        previous.write_text(edition.make_entry(old, DRAFT, "Publisher abstract", new["previous_card"])[0])
+        self.report["candidates"] = [new]
+        with patch.object(edition.technical_evidence, "paper_details", return_value={}):
+            self.run_edition(public=True)
+        current = self.root / edition.source_path(DAY, new)
+        self.assertIn("[Previous revision](../2026-11/old.md)", current.read_text())
+        self.assertEqual(list(check.check(self.root)), [])
+        self.assertEqual(check.public_archive_errors(self.root), [])
+        current.write_text(current.read_text().replace(paper + "v2", paper + "v1")
+                           .replace(ITEM["updated"], "2026-12-11T03:00:00Z"))
+        self.assertIn("Duplicate source revision", " ".join(check.check(self.root)))
+        self.assertIn("cited source and revision", " ".join(check.public_archive_errors(self.root)))
+
     def test_preview_isolated_existing_material(self):
         self.digest.write_text("# Original")
         with tempfile.TemporaryDirectory() as dest:
@@ -114,7 +197,7 @@ class EditionTests(unittest.TestCase):
                  patch.object(edition, "show_feed_coverage", return_value=""), \
                  patch.object(editorial, "edit", return_value=("Attributed WeChat feed excerpt", DRAFT)) as edit:
                 result = edition.generate(self.root, DAY, preview=output, wechat_preview=True)
-            select.assert_called_once_with(self.root, DAY, ignore_existing=True, wechat_preview=True)
+            select.assert_called_once_with(self.root, DAY, ignore_existing=True, wechat_preview=True, accept_url=None)
             edit.assert_called_once_with(item, None)
             self.assertEqual(result["methods"], {"local model": 1})
             self.assertIn(DRAFT["summary"], (output / result["digest"]).read_text())
@@ -149,6 +232,12 @@ class EditionTests(unittest.TestCase):
         claim = "The release adds a small-page attention kernel."
         self.assertEqual(editorial.fallback(release, mirror + " " + claim, "Feed excerpt")["quote"], claim)
         self.assertEqual(editorial.fallback(release, mirror, "Feed excerpt")["mode"], "metadata")
+
+    def test_throughput_without_conditions_cannot_displace_a_mechanism(self):
+        for unit in ["requests/s", "req/s", "requests per second", "QPS"]:
+            sample = f"The authors report 5.903 versus 5.910 {unit}. The scheduler groups similar requests."
+            self.assertEqual(editorial.fallback(ITEM, sample, "Feed excerpt")["quote"],
+                             "The scheduler groups similar requests.")
 
     def test_no_candidates_does_not_make_an_empty_digest(self):
         with patch.object(edition.brief, "select", return_value=dict(self.report, status="no_candidates", candidates=[])):

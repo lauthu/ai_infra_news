@@ -64,6 +64,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/pages-venv"
           py="$RUNNER_TEMP/pages-venv/bin/python"
           "$py" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r scripts/requirements-pages.txt
+          "$py" -m unittest discover -s tests -q
+          "$py" scripts/check.py --public-archive
           "$py" scripts/build_pages.py --output "$site"
           python3 - "$site" <<'PY'
           from datetime import date
@@ -94,9 +96,8 @@ jobs:
               if path.stat().st_size == 0:
                   raise SystemExit('Unexpected empty public file.')
               actual.add(name)
-          if not assets <= actual or not (actual - assets) or any(
-                  n.endswith('-retrospective/index.html') and n not in actual for n in expected):
-              raise SystemExit('Incomplete public artifact.')
+          if actual != expected or not (actual - assets):
+              raise SystemExit('Incomplete public artifact. Missing: ' + ', '.join(sorted(expected - actual)))
           PY
           {
             echo "artifact=public-html-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

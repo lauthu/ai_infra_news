@@ -157,6 +157,21 @@ class InfoTests(unittest.TestCase):
         self.assertNotIn("This sentence exists only in the card body.", info + str(records))
         self.assertNotIn(CARD, info + str(records))
 
+    def test_deduplication_keeps_the_card_bound_to_its_own_appearance(self):
+        # The daily entry supersedes a retrospective entry with an older card.
+        key = pages.evidence_id(self.new)
+        older = f"sources/2026-12/2026-12-07-{key}-0fdc213a.md"
+        path = self.root / older
+        path.parent.mkdir(parents=True)
+        path.write_text("Earlier source revision.")
+        review = self.digests / f"{DAY}.retrospective.md"
+        review.write_text(review.read_text().replace(CARD + ") · [Original source](" + self.new,
+                                                     older + ") · [Original source](" + self.new))
+        info = self.build()
+        self.assertIn("Training over slower links", info)
+        self.assertNotIn(older, info)
+        self.assertIn(older, (self.site / "index.json").read_text())
+
     def test_unrelated_missing_and_redirected_files_cannot_be_source_cards(self):
         key = pages.evidence_id(self.new)
         month = self.root / "sources" / "2026-12"

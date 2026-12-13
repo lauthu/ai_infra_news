@@ -248,7 +248,7 @@ def passage(item, *, material=None):
                 with build_opener(SourceRedirect(source)).open(request, timeout=8) as response:
                     if response.headers.get_content_type() != "text/html":
                         continue
-                    if target == paper_html and response.geturl() != target:
+                    if paper and response.geturl() != target:
                         continue
                     markup = response.read(2 * 1024 * 1024).decode(response.headers.get_content_charset() or "utf-8",
                                                                 errors="replace")
@@ -365,7 +365,7 @@ def validate(draft, title, parts, *, translation=False):
         raise ValueError("Evidence number outside supplied passages")
     evidence = parts[index - 1]
     prose = " ".join(fields[k] for k in ("headline", "summary", "why"))
-    if CJK.search(prose) or re.search(r"https?://|@|<[^>]+>", prose, re.I):
+    if not all(reading_outline.plain(safe_text(value)) for value in fields.values()):
         raise ValueError("Expected plain English prose")
     if translation:
         if not prose.isascii() or not all(re.search(r"[A-Za-z]{2,}", value) for value in fields.values()):
@@ -408,9 +408,13 @@ def validate(draft, title, parts, *, translation=False):
                     continue
                 raise ValueError("Use only source-spelled names or generic roles")
     source = " ".join(parts)
-    original_numbers = set(re.findall(r"\d+(?:\.\d+)?", evidence if translation else title + " " + source))
-    if set(re.findall(r"\d+(?:\.\d+)?", prose)) - original_numbers:
-        raise ValueError("Editorial text introduced an unsupported number")
+    for key, value in fields.items():
+        # A number in a different passage may belong to a different system or workload.
+        basis = title + " " + evidence if key == "headline" and not translation else evidence
+        if set(re.findall(r"\d+(?:\.\d+)?", value)) - set(re.findall(r"\d+(?:\.\d+)?", basis)):
+            raise ValueError("Editorial text introduced an unsupported number")
+    if not translation and reading_outline.BENCHMARK_CLAIM.search(prose):
+        raise ValueError("Benchmark statements require scoped evidence")
     source_words = re.findall(r"[a-z0-9]+", source.casefold())
     source_phrases = {tuple(source_words[i:i + 13]) for i in range(len(source_words) - 12)}
     for field in ("summary", "why"):
@@ -521,6 +525,7 @@ def infer(item, text, url):
             allowed = {"Extended verbatim wording requires a paraphrase", "Priority claim lacks author attribution",
                        "Software library or serving engine described as a model",
                        "Editorial text introduced an unsupported number", "Expected plain English prose",
+                       "Benchmark statements require scoped evidence",
                        "Summary needs an identifier from the selected passage",
                        "Omit all numbers from translated prose", "Translate one mechanism in one short sentence",
                        "Omit benchmark and performance claims from translated prose",
@@ -540,8 +545,17 @@ def infer(item, text, url):
                     "Use ordinary English words in every field. Omit web addresses and markup.")
 
 
-def fallback(item, text, coverage):
+def source_headline(item):
     title = clean(item["title"])
+    if item["source"] in RELEASES and not reading_outline.plain(safe_text(title)):
+        # A release often uses a commit subject such as “[CI][GPU] Fix … (#123)”.
+        # Keep the original spelling and references on the source card.
+        title = clean(re.sub(r"[\[\]]|\s*\(#\d+\)$", " ", title))
+    return title
+
+
+def fallback(item, text, coverage):
+    title = source_headline(item)
     plain = re.sub(r"^arXiv:\S+\s+Announce Type:.*?Abstract:\s*", "", text, flags=re.I)
     plain = re.sub(r"^Abstract:\s*", "", plain, flags=re.I)
     non_english = bool(CJK.search(title))
@@ -554,9 +568,8 @@ def fallback(item, text, coverage):
         # A short, specific finding is more useful than the first sentence of an abstract.
         # Release announcements sometimes lead with a link to a mirror or changelog.
         # Keep the primary-source link in its own field and select a substantive sentence.
-        link_text = re.compile(r"https?://|www\.|\b[\w.-]+\.[a-z]{2,}/|@\w+|(?<!\w)#\d+", re.I)
         candidates = [s for s in sentences if len(s.split()) >= 5 and not s.endswith(("…", "..."))
-                      and not link_text.search(s)]
+                      and reading_outline.plain(safe_text(s)) and not reading_outline.MEASUREMENT.search(s)]
         sentence = max(candidates, key=lambda s: (bool(signals.search(s)), len(s.split()) <= 20), default="")
         words = sentence.split()
         if len(words) > 20:
@@ -669,6 +682,8 @@ def rich_edit(item, sections, model):
         notes.append({"heading": section.heading, "body": body, "source_url": section.url})
         if len(notes) == 4:
             break
+    if not notes:
+        return None
     if len(notes) < 3:
         used = {point["heading"] for point in notes}
         alternatives = [s for s in sections if s.heading not in used]
@@ -681,7 +696,7 @@ def rich_edit(item, sections, model):
     except FAILING:
         pass
     why = f'Read “{notes[0]["heading"]}” and “{notes[-1]["heading"]}” for the implementation details.'
-    return {"headline": clean(item["title"]), "summary": summary, "why": why, "quote": "",
+    return {"headline": source_headline(item), "summary": summary, "why": why, "quote": "",
             "mode": "local model", "outline": notes}
 
 
@@ -702,7 +717,7 @@ def edit(item, url):
             # editor is unavailable. Avoid assembling fragmentary or lengthy quotations.
             outline = reading_outline.excerpts(sections)
             if len(outline) >= 2:
-                editing = {"headline": clean(item["title"]), "summary": " ".join(p["body"] for p in outline),
+                editing = {"headline": source_headline(item), "summary": " ".join(p["body"] for p in outline),
                            "why": "The cited passages describe the implementation in the publisher’s own words.",
                            "quote": "", "mode": "source excerpt", "outline": outline}
     if editing is None and url and len(text) >= 30:
