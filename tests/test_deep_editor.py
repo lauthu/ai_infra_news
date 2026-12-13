@@ -112,6 +112,24 @@ class DeepEditorTests(unittest.TestCase):
         self.assertEqual(len(note["outline"]), 3)
         self.assertNotIn("500", note["summary"])
 
+    def test_slow_runner_can_finish_the_last_sections_but_cannot_exceed_the_budget(self):
+        sample = passages()
+        for heading in ("Routing", "Aggregation"):
+            sample.append(dict(sample[-1], heading=heading, source_url=URL + "#" + heading))
+        for cost, expected in ((59, 6), (80, 4)):
+            clock = [0]
+
+            def slow(*args, **kwargs):
+                self.assertLessEqual(clock[0] + kwargs["timeout"], deep_editor.ARTICLE_SECONDS)
+                if cost > kwargs["timeout"]:
+                    raise TimeoutError()
+                clock[0] += cost
+                return model(*args, **kwargs)
+
+            with patch.object(deep_editor.time, "monotonic", side_effect=lambda: clock[0]):
+                note = deep_editor.edit("Paper", sample, MODEL, slow)
+            self.assertEqual(len(note["outline"]), expected)
+
     def test_rate_denominators_reversed_results_and_experiment_scope(self):
         evidence = "The system reached 5K tokens/s per GPU at 80 tokens/s per user."
         self.assertTrue(deep_editor.supported("A user gets 80 tokens/s per user.", evidence))

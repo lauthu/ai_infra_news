@@ -59,6 +59,9 @@ SENTENCES = re.compile(r"(?<!vs\.)(?<=[.!?])\s+")
 PERFORMANCE = re.compile(r"\d(?:[×%]|\\times)|by (?:a )?factors? (?:of|ranging)")
 INVALID = (ValueError, KeyError, TypeError, IndexError)
 INTERRUPTED = (OSError, http.client.HTTPException)
+# The daily editor has a 55-minute job and at most five articles. Leave
+# 15 minutes for startup, collection, network requests and archive checks.
+ARTICLE_SECONDS = 8 * 60
 
 
 def normalize(text):
@@ -192,7 +195,8 @@ def add_observation(point, evidence, write):
 
 def edit(title, passages, url, complete):
     """Keep model calls independent so one experiment cannot supply another's evidence."""
-    deadline = time.monotonic() + 360
+    deadline = time.monotonic() + ARTICLE_SECONDS
+    interrupted = False
 
     def write(section, instruction, schema):
         context = {"section": section["heading"], "passage": section["text"]}
@@ -244,6 +248,7 @@ def edit(title, passages, url, complete):
         except INVALID:
             continue
         except INTERRUPTED:
+            interrupted = True
             break
         if not any(p["heading"].casefold() == heading.casefold() or p["body"] == body for p in outline):
             outline.append({"heading": heading, "body": body, "source_url": section["source_url"]})
@@ -256,9 +261,13 @@ def edit(title, passages, url, complete):
         explanation = outline.pop(0)
         why, analysis_url = explanation["body"], explanation["source_url"]
     if not why or len(outline) < 3:
+        if interrupted:
+            raise TimeoutError("Long-form editor interrupted without a complete draft")
         raise ValueError("Too few supported mechanisms")
     for point, evidence in observations[:3]:
-        if point not in outline or time.monotonic() >= deadline:
+        if interrupted or time.monotonic() >= deadline:
+            break
+        if point not in outline:
             continue
         try:
             add_observation(point, evidence, write)
