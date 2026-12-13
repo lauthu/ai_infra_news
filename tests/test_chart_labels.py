@@ -137,3 +137,15 @@ class ChartComparisonTests(unittest.TestCase):
         rows = chart_labels.comparisons([{"source_url": URL, "text": line + "\n" + line}])
         self.assertEqual(len(rows), 1)
         self.assertIn("batch 4", rows[0]["conditions"])
+
+    def test_figure_keeps_percentiles_and_estimate_warnings_without_guessing_missing_axes(self):
+        text = ("Figure 1. Throughput as a function of P95 latency at fixed batch size.\n"
+                "Chart (Step time by load (12K context)): Some layouts were estimated.\n"
+                "Figure 2. More information at https://example.org\n"
+                "Figure 3 shows a different workload.")
+        rows = chart_labels.figures([dict(text=text, heading="Decode layouts", source_url=URL + "#decode")])
+        self.assertEqual(len(rows), 2)
+        self.assertIn("P95 latency", rows[0]["description"])
+        self.assertIn("12K context", rows[1]["description"])
+        self.assertIn("estimates", rows[1]["description"])
+        self.assertEqual(rows[1]["source_url"], URL + "#decode")

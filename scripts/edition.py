@@ -163,11 +163,17 @@ def make_entry(item, editing, coverage, card):
         body += "\n## Source-reported measurements\n\n"
         for row in editing["metrics"]:
             baseline = s(row["baseline"])
+            unit = s(row["unit"])
+            comparison = f"{row['value']} {unit} compared with {baseline}"
             if "baseline_value" in row:
-                baseline += f" ({row['baseline_value']} {s(row['unit'])})"
-            body += (f"- **{s(row['label'])}** · {row['value']} {s(row['unit'])} · "
-                     f"Compared with {baseline}. {s(row['conditions'])} "
+                comparison = f"{baseline} {row['baseline_value']} {unit}, optimized {row['value']} {unit}"
+            body += (f"- **{s(row['label'])}** · {comparison}. {s(row['conditions'])} "
                      f"[Evidence]({editorial.public_url(row['source_url'])})\n")
+    if editing.get("figures"):
+        body += "\n## Figures in the source\n\n"
+        for figure in editing["figures"]:
+            body += (f"- [{s(figure['label'])}]({editorial.public_url(figure['source_url'])}) · "
+                     f"{s(figure['description'])}\n")
     if item.get("previous_card"):
         previous = posixpath.relpath(item["previous_card"], posixpath.dirname(card))
         body += f"\n[Previous revision]({quote(previous)})\n"
@@ -266,7 +272,8 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         supplement = None
         if evidence and preview is None:
             # Source cards, digest and Pages must use the same curated revision.
-            editing = dict(editing, outline=evidence.get("outline", []), metrics=evidence.get("metrics", []))
+            editing = dict(editing, outline=evidence.get("outline", []), metrics=evidence.get("metrics", []),
+                           figures=evidence.get("figures", []))
         else:
             supplement = technical_evidence.supplement(output, item, coverage, editing, edition_slug)
             if supplement:
@@ -280,7 +287,7 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
                         combined.pop("outline", None)
                     evidence_json = json.dumps(combined, ensure_ascii=False, indent=2) + "\n"
             elif editing.get("outline"):
-                editing = dict(editing, outline=[], metrics=[])
+                editing = dict(editing, outline=[], metrics=[], figures=[])
         if editing["headline"].casefold() in build_pages.END:
             editing = dict(editing, headline=f'{SOURCES.get(item["source"], "Article")} — {editing["headline"]}')
         body, block = make_entry(item, editing, coverage, card)

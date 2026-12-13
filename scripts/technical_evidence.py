@@ -312,6 +312,8 @@ def supplement(root, item, coverage, editing, edition_slug=None):
         data["analysis_url"] = editing["analysis_url"]
         if editing.get("metrics"):
             data["metrics"] = editing["metrics"]
+        if editing.get("figures") and not data.get("figures"):
+            data["figures"] = editing["figures"]
     quote = editing.get("quote", "").strip()
     if (coverage in {"Publisher abstract", "Selected paragraphs from the original", "Publisher page description"}
             and not editorial.CJK.search(quote) and TECHNICAL.search(quote)):

@@ -185,3 +185,28 @@ def comparisons(passages):
                         rows.append(row)
     order = [i for batch in zip_longest(*groups.values()) for i in batch if i is not None]
     return [rows[i] for i in sorted(order[:5])]
+
+
+def figures(passages):
+    """Keep short publisher captions, including axis definitions and estimate warnings."""
+    items = []
+    for section in passages:
+        for line in section["text"].splitlines():
+            caption = re.fullmatch(r"(Figure \d+)[.:] (.{8,190})", line, re.I)
+            chart = re.fullmatch(r"Chart \((.{1,160}?)\): (.+)", line)
+            if caption:
+                label, description = caption.groups()
+            elif chart:
+                label, description = section["heading"], chart[1]
+                if re.search(r"\bestimate[ds]?\b", chart[2], re.I):
+                    description = description.rstrip(".") + ". Some plotted values are estimates."
+            else:
+                continue
+            if not plain(label) or not plain(description) or len(description.split()) > 32:
+                continue
+            entry = dict(label=label, description=description, source_url=section["source_url"])
+            if entry not in items:
+                items.append(entry)
+            if len(items) == 6:
+                return items
+    return items

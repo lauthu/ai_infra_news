@@ -728,6 +728,8 @@ def edit(item, url):
                     passages = chart_labels.enrich(markup, target, passages)
                 title = source_headline(item)
                 editing = deep_editor.edit(title, passages, url, structured_completion)
+                if item["source"] != "arxiv":
+                    editing["figures"] = chart_labels.figures(passages)
                 coverage = "Selected paragraphs from the original"
         except FAILING as exc:
             if isinstance(exc, (OSError, http.client.HTTPException)):
