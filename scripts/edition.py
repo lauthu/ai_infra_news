@@ -228,7 +228,7 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
               else brief.select(root, day, ignore_existing=preview is not None, wechat_preview=wechat_preview,
                                 accept_url=build_pages.original if public else None))
     relative = report["digest"]
-    result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {},
+    result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}, "deep": [],
               "deferred_wechat": 0, "deferred_public": report.get("deferred_public", [])}
     if report["status"] != "ready":
         return result
@@ -244,7 +244,8 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
             result["deferred_wechat"] += 1
             continue
         edition_slug = day.isoformat()
-        evidence = technical_evidence.load_evidence(root, item["url"], edition_slug)
+        # A benchmark replay must not give the model credit for a human editor's measurements.
+        evidence = {} if published_preview else technical_evidence.load_evidence(root, item["url"], edition_slug)
         supplement = None
         if evidence and preview is None:
             # Source cards, digest and Pages must use the same curated revision.
@@ -276,6 +277,9 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         files[card] = body
         blocks.append(block)
         counts[editing["mode"]] += 1
+        if editing.get("deep"):
+            result["deep"].append({"id": item["id"], "points": len(editing["outline"]),
+                                   "metrics": len(editing.get("metrics", []))})
         if editing["mode"] == "local model" and (editing["quote"] or editing.get("outline")) and coverage != "Title and link only":
             for topic in item.get("topics", []):
                 if topic in TOPICS:

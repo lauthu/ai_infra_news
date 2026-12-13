@@ -144,6 +144,9 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print('status=' + result['status'], file=out)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              print(f"Editor: {os.getenv('NEWS_MODEL_NAME', 'source excerpts')}. Long-form notes: {len(result['deep'])}.", file=out)
+              for entry in result['deep']:
+                  print(f"- {entry['id']} · {entry['points']} points, {entry['metrics']} comparisons", file=out)
               print(f"WeChat articles deferred for evidence or English translation: {result['deferred_wechat']}.", file=out)
               if result['deferred_public']:
                   print("Deferred by the reading site's URL or text checks: " + ", ".join(result['deferred_public']), file=out)
@@ -154,7 +157,9 @@ jobs:
         env:
           DAY: ${{ steps.plan.outputs.day }}
         run: |
-          python3 scripts/edition.py --date "$DAY" --public --published-preview --preview "$RUNNER_TEMP/review"
+          python3 scripts/edition.py --date "$DAY" --public --published-preview --preview "$RUNNER_TEMP/review" > "$RUNNER_TEMP/editorial-result.json"
+          cat "$RUNNER_TEMP/editorial-result.json"
+          cp "$RUNNER_TEMP/editorial-result.json" "$RUNNER_TEMP/review/result.json"
       - name: Translate the WeChat shortlist for review
         if: steps.plan.outputs.mode == 'wechat'
         env:

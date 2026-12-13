@@ -3,6 +3,7 @@
 import html
 import http.client
 import json
+import os
 import re
 import sys
 import time
@@ -13,8 +14,11 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 if __package__:
-    from . import reading_outline, wechat, wechat_outline
+    from . import article_passages, chart_labels, deep_editor, reading_outline, wechat, wechat_outline
 else:
+    import article_passages
+    import chart_labels
+    import deep_editor
     import reading_outline
     import wechat_outline
     import wechat
@@ -263,6 +267,8 @@ def passage(item, *, material=None):
                     break
                 if target == paper_html:
                     material["paper_html"] = markup
+                if target == paper_html or source in {"vllm-blog", "nvidia-blog"}:
+                    material.update(article_html=markup, article_url=target)
                 article = reading_outline.ArticleHTML(target)
                 article.feed(markup)
                 article.close()
@@ -609,19 +615,23 @@ slots to transmit a packet”, write “giving each device a transmission slot i
 terminology. Never add a claim or mix information between notes. Return two different phrases in JSON."""
 
 
-def reading_fields(url, prompt, context, keys):
+def structured_completion(url, prompt, context, schema, *, tokens, timeout):
     model_url(url)
-    schema = {"type": "object", "properties": {k: {"type": "string"} for k in keys},
-              "additionalProperties": False, "required": list(keys)}
-    payload = {"model": "local", "temperature": 0, "max_tokens": 140,
+    payload = {"model": "local", "temperature": 0, "max_tokens": tokens,
                "response_format": {"type": "json_schema", "json_schema": {"name": "reading_note", "strict": True,
                                                                          "schema": schema}},
                "messages": [{"role": "system", "content": prompt},
-                            {"role": "user", "content": json.dumps(context)}]}
+                            {"role": "user", "content": json.dumps(context, ensure_ascii=False)}]}
     request = Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
-    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=55) as response:
-        draft = json.loads(response.read(16000))["choices"][0]["message"]["content"]
+    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as response:
+        draft = json.loads(response.read(65536))["choices"][0]["message"]["content"]
     return json.loads(draft)
+
+
+def reading_fields(url, prompt, context, keys):
+    schema = {"type": "object", "properties": {k: {"type": "string"} for k in keys},
+              "additionalProperties": False, "required": list(keys)}
+    return structured_completion(url, prompt, context, schema, tokens=140, timeout=55)
 
 
 def outline_lead(url, notes):
@@ -709,7 +719,20 @@ def edit(item, url):
         clauses = (source_clause(sentence, item["title"])[1] for p in material["wechat_paragraphs"]
                    if CJK.search(p) for sentence in mechanism_sentence(p, item["title"]))
         editing = wechat_outline.build(clauses, item["url"], lambda clause: infer(item, clause, url), FAILING)
-    if len(sections) >= 2 and not any(CJK.search(s.heading + " ".join(s.paragraphs)) for s in sections):
+    if url and os.getenv("NEWS_DEEP_MODEL") == "1" and material.get("article_html"):
+        try:
+            markup, target = material["article_html"], material["article_url"]
+            passages = article_passages.select(markup, target)
+            if len(passages) >= 3 and sum(len(p["text"]) for p in passages) >= 1500:
+                if item["source"] == "vllm-blog":
+                    passages = chart_labels.enrich(markup, target, passages)
+                title = source_headline(item)
+                editing = deep_editor.edit(title, passages, url, structured_completion)
+                coverage = "Selected paragraphs from the original"
+        except FAILING as exc:
+            print(f"editorial: {item['id']}: long-form draft rejected ({type(exc).__name__}), "
+                  "trying the short editor", file=sys.stderr)
+    if editing is None and len(sections) >= 2 and not any(CJK.search(s.heading + " ".join(s.paragraphs)) for s in sections):
         if url:
             editing = rich_edit(item, sections, url)
         if editing is None:

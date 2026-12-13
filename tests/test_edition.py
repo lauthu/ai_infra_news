@@ -168,6 +168,20 @@ class EditionTests(unittest.TestCase):
         self.assertEqual(self.digest.read_text(), "# Original")
         self.assertEqual(self.topic.read_text(), self.content)
 
+    def test_benchmark_preview_cannot_inherit_reviewed_evidence(self):
+        self.run_edition()
+        sidecar, = (self.root / "evidence").glob("*.json")
+        stored = json.loads(sidecar.read_text())
+        stored["metrics"] = [dict(label="Reviewed only", value=7, unit="ms", baseline="Earlier",
+                                  conditions="Hand checked", source_url=ITEM["url"])]
+        sidecar.write_text(json.dumps(stored))
+        with tempfile.TemporaryDirectory() as dest, \
+             patch.object(edition, "published_selection", return_value=self.report):
+            self.run_edition(preview=Path(dest), published_preview=True)
+            fresh, = (Path(dest) / "evidence").glob("*.json")
+            self.assertNotIn("metrics", json.loads(fresh.read_text()))
+            self.assertEqual(stored, json.loads(sidecar.read_text()))
+
     def test_published_preview_requires_the_exact_cached_revision(self):
         self.run_edition()
         (self.root / "config").mkdir()

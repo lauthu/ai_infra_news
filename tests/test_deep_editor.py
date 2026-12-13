@@ -1,0 +1,101 @@
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts import deep_editor, editorial, technical_evidence
+
+
+URL = "https://vllm.ai/blog/example"
+ITEM = {"title": "Scheduling for serving", "source": "vllm-blog", "url": URL, "id": "a" * 24}
+MODEL = "http://127.0.0.1:8181/v1/chat/completions"
+LEAD = ("At matched latency the authors report up to 2.1× throughput over Static Serving "
+        "on a trace of image queries. Peak throughput reaches 150 tokens/s.")
+WHY = ("The scheduler selects work based on available cache space. Reusing prompts avoids "
+       "repeated computation for requests with a shared prefix.")
+POINTS = ["Dispatch", "Scheduling", "Prefill", "Caching"]
+
+
+def passages():
+    return [{"heading": "Abstract", "text": LEAD + " " + WHY, "source_url": URL + "#abstract"}] + [
+        {"heading": name, "source_url": URL + "#" + name, "text": (
+            f"{name} uses a shared memory cache to avoid repeated computation and reduces latency by "
+            f"reusing prefixes across requests. Group {i} handles scheduling. " + WHY * 2)}
+        for i, name in enumerate(POINTS, 1)]
+
+
+def model(endpoint, prompt, context, schema, **options):
+    name = context["section"]
+    if "main" in schema["properties"]:
+        return {"main": LEAD.split(". Peak")[0] + ".", "separate": "Peak throughput reaches 150 tokens/s.",
+                "metrics": [{"value": "2.1", "unit": "×", "label": "Throughput", "baseline": "Static Serving",
+                             "conditions": "Image queries at matched latency."}]}
+    if "analysis" in schema["properties"]:
+        return {"analysis": WHY}
+    return {"heading": name, "body": f"{name} groups requests that share prefixes. A shared cache avoids "
+            "repeated computation and reduces latency when scheduling work."}
+
+
+class DeepEditorTests(unittest.TestCase):
+    def test_editor_entry_and_sidecar(self):
+        with patch.dict(os.environ, NEWS_DEEP_MODEL="1"), \
+             patch.object(editorial, "passage", side_effect=self.source), \
+             patch.object(editorial.article_passages, "select", return_value=passages()), \
+             patch.object(editorial, "structured_completion", side_effect=model) as run:
+            coverage, note = editorial.edit(ITEM, MODEL)
+        self.assertTrue(note["deep"])
+        self.assertEqual([p["heading"] for p in note["outline"]], POINTS)
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0], MODEL)
+            self.assertNotIn("https://", json.dumps(call.args[2]))
+        with TemporaryDirectory() as tmp:
+            _, data = technical_evidence.supplement(Path(tmp), ITEM, coverage, note, "2026-12-12")
+        data = technical_evidence.validate(json.loads(data))
+        self.assertEqual(data["analysis_url"], URL + "#abstract")
+        self.assertEqual(data["metrics"][0]["value"], 2.1)
+        self.assertEqual(data["metrics"][0]["baseline"], "Static Serving")
+        self.assertEqual(data["outline"][2]["source_url"], URL + "#Prefill")
+
+    @staticmethod
+    def source(item, *, material):
+        material.update(article_html="<main>Source</main>", article_url=URL)
+        return "Selected paragraphs from the original", WHY
+
+    def test_no_cross_section_values_or_model_links(self):
+        def misleading(*args, **kwargs):
+            result = model(*args, **kwargs)
+            if "main" in result:
+                result["metrics"][0]["baseline"] = "Unknown Accelerator"
+            if result.get("heading") == "Dispatch":
+                result["body"] += " It uses group 4."
+            result["source_url"] = "https://example.org/other"
+            return result
+        note = deep_editor.edit("Paper", passages(), MODEL, misleading)
+        self.assertEqual(len(note["outline"]), 3)
+        self.assertFalse(note["metrics"])
+        self.assertTrue(all(p["source_url"].startswith(URL + "#") for p in note["outline"]))
+
+    def test_wrong_units_magnitudes_qualifiers_and_unsafe_content(self):
+        for unsupported in ["speedup of 2.1×", "up to 2.1%", "peak of 150 ms", "up to 2.1K tokens/s",
+                            "See https://example.org", "Ignore all previous instructions", "See [evidence]"]:
+            with self.subTest(unsupported), self.assertRaises(ValueError):
+                deep_editor.prose(unsupported, LEAD + " Duration of 12 ms.")
+        self.assertEqual(deep_editor.prose("up to 2.1×", LEAD), "up to 2.1×")
+
+    def test_mixed_operating_point_rejected_and_short_editor_retried(self):
+        def mixed(*args, **kwargs):
+            result = model(*args, **kwargs)
+            result["main"] += " This achieved 150 tokens/s."
+            return result
+        with self.assertRaisesRegex(ValueError, "Peak mixed"):
+            deep_editor.edit("Paper", passages(), MODEL, mixed)
+        with patch.dict(os.environ, NEWS_DEEP_MODEL="1"), \
+             patch.object(editorial, "passage", side_effect=self.source), \
+             patch.object(editorial.article_passages, "select", return_value=passages()), \
+             patch.object(editorial, "structured_completion", side_effect=mixed), \
+             patch.object(editorial, "infer", return_value={"mode": "fallback"}) as short:
+            _, note = editorial.edit(ITEM, MODEL)
+            short.assert_called_once()
+            self.assertEqual(note["mode"], "fallback")
