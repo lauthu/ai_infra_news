@@ -18,6 +18,10 @@ id: "serving-scheduling"
 
 - **2026-12-12.** On Kimi K3.1 Pro, agent sessions compete for KV storage between turns. Mooncake pooled spare prefill and decode HBM with host DRAM, adding 2,752 GiB at 2,176 concurrent sessions. The authors measured a 95.5% prefix-cache hit rate over one hour on Vera Rubin NVL72. [Source note](../sources/2026-12/2026-12-12-32a12b50a36d68919ceada3e-fbb238f0.md) · [Measurement](https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin#hbm-kv-pool-idle-hbm-as-extra-kv-capacity)
 
+- **2026-12-13.** ServiceDebt, a request-shape-aware routing framework, reduces held-out scenario MAE from 175.0 to 27.3 ms and increases Spearman correlation from 0.562 to 0.981 relative to scalar pressure on a controlled Qwen3-8B dataset. [Source note](../sources/2026-12/2026-12-13-c4bad50e982d89811c2fa23b-fbcb081a.md) · [Original source](https://arxiv.org/abs/2612.15521v1)
+
+- **2026-12-13.** Refit, a cluster reconfiguration framework, improves serving cost-efficiency by 45% on average (up to 70%) over optimized model deployment on existing cross-vendor clusters of NVIDIA and AMD GPUs across two models and three workloads. [Source note](../sources/2026-12/2026-12-13-206515060f46f766ce09acdf-fbcb081a.md) · [Original source](https://arxiv.org/abs/2612.15982v1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

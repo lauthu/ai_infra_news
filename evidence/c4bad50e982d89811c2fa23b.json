@@ -1,0 +1,115 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.15521v1",
+  "formulas": [
+    {
+      "label": "Equation 7",
+      "expression": "\\mathcal{S}_{i}(t)=\\{\\mathbf{x}_{i1}(t),\\ldots,\\mathbf{x}_{iN_{i}}(t)\\},",
+      "context": "The authors give this equation in “3.2 Shape-Aware Routing”.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S3.E7"
+    },
+    {
+      "label": "Equation 8",
+      "expression": "\\mathbf{z}_{i}(t)=\\Phi\\!\\left(\\mathcal{S}_{i}(t)\\right),",
+      "context": "The authors give this equation in “3.2 Shape-Aware Routing”.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S3.E8"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S3.F2",
+      "description": "In “3.1 Design Overview”, the authors caption this figure “Overview of ServiceDebt. For each incoming request,…”."
+    },
+    {
+      "label": "Table 3",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A3.T3",
+      "description": "In “C.1 Controlled State Construction”, the authors caption this table “Dataset progression for the shape-aware estimator.”."
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 21: CPU candidate-count scaling at eight active requests per worker.",
+      "columns": [
+        "Workers",
+        "Feature build",
+        "Sequential pred.",
+        "Selection",
+        "Exact decision",
+        "Batch pred."
+      ],
+      "rows": [
+        [
+          "2",
+          "0.299",
+          "6.607",
+          "0.002",
+          "7.636",
+          "2.649"
+        ],
+        [
+          "4",
+          "0.417",
+          "11.562",
+          "0.002",
+          "11.044",
+          "3.226"
+        ],
+        [
+          "8",
+          "0.828",
+          "22.955",
+          "0.004",
+          "28.682",
+          "3.618"
+        ],
+        [
+          "16",
+          "2.102",
+          "55.245",
+          "0.005",
+          "40.982",
+          "2.198"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.15521v1#A7.T21"
+    }
+  ],
+  "outline": [
+    {
+      "heading": "ServiceDebt Routing Mechanism",
+      "body": "The global router combines cache-dependent base cost with shape-aware service debt derived from each worker's in-flight state to select a single target for every incoming request. When observed worker state exceeds the calibrated operating range, routing falls back to the analytic token-pressure policy. This separation allows the system to balance prefix reuse against interference without altering the underlying prefix-reuse mechanism.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S3.SS1"
+    },
+    {
+      "heading": "Shape-Aware Routing Mechanism",
+      "body": "The bottleneck is estimating predicted delay by aggregating variable-length request sets into a fixed-dimensional summary. ServiceDebt constructs this summary using four components: aggregate unfinished-token pressure, active-request cardinality, work-shape statistics, and execution age. This representation preserves distribution details that scalar pressure alone discards, allowing a lightweight predictor to map state to service debt without simulating the serving engine.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S3.SS2"
+    },
+    {
+      "heading": "ServiceDebt Robustness Mechanism",
+      "body": "Offline accuracy fails when prediction errors accumulate via closed-loop feedback or when concurrency exceeds calibration limits. The router enforces a fallback to an analytic token-pressure baseline whenever active request counts surpass the calibrated maximum, ensuring deterministic behavior outside the learned region. This approach maintains lightweight, router-local state tracking for active requests while guaranteeing that every dispatched request targets exactly one worker.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S3.SS3"
+    },
+    {
+      "heading": "ServiceDebt performance evaluation scope",
+      "body": "The evaluation addresses three specific questions regarding request-shape preservation, closed-loop latency reduction, and component contribution analysis. Detailed numeric results, model studies, and scheduler-overhead measurements are deferred to the appendix rather than presented in the main text. This approach isolates the mechanism's impact while identifying where the approach ceases to provide benefit.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S4"
+    },
+    {
+      "heading": "ServiceDebt performance under increasing load",
+      "body": "ServiceDebt outperforms Token Pressure primarily in the contention regime around 6 requests/s, where worker-state differences become consequential. At this load, ServiceDebt reduces mean time to first token by 3.8% and p95 end-to-end latency by 14.0% compared to Token Pressure. The benefit intentionally narrows at 8 requests/s because the whole-decision guard switches to Token Pressure to prevent extrapolation beyond the calibrated state range.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S4.SS2.SSS0.Px1"
+    },
+    {
+      "heading": "ServiceDebt complements prefix-aware schedulers",
+      "body": "ServiceDebt provides an instantaneous worker-state estimate that strengthens existing prefix-aware routing mechanisms rather than replacing them. At 8 requests per second, combining ServiceDebt with Preble-E2 reduces mean time to first token by 3.7% and p99 time to first token by 7.2% while maintaining throughput. This approach is effective when historical load accounting handles long-horizon backlog and immediate interference signals are needed simultaneously.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#S4.SS2.SSS0.Px3"
+    }
+  ],
+  "analysis": "ServiceDebt separates a request's cache cost from a worker's in-flight workload by tracking aggregate pressure, active-set cardinality, unfinished-work shape, and request age to prevent load-state aliasing. This request-shape-aware approach fits the workload because it maintains high predictive correlation (0.981) and reduces MAE (27.3 ms) while remaining composable with existing schedulers like Preble-E2.",
+  "analysis_url": "https://arxiv.org/html/2612.15521v1#abstract1",
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding"
+  ]
+}
