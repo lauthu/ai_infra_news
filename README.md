@@ -2,6 +2,33 @@
 
 An English AI infrastructure reading journal for people and agents. Start with the [daily digests](digests/), follow a question into the [topic notes](topics/), and use the [source cards](sources/) to check the original evidence. You can open a checkout in Obsidian or search it with `rg`. The [first edition](digests/2026-12-11.first.md) covers pipeline scheduling, KV cache placement, and speculative decoding.
 
+## Install the AI Infra News skill
+
+The [ai-infra-news skill](skills/ai-infra-news/SKILL.md) searches the published archive from a coding project. It needs Python 3.9+ with SQLite FTS5. There is no service to start or model API key to configure for retrieval.
+
+Run this [Skills CLI](https://github.com/vercel-labs/skills) command in the project that will use the skill. It installs the same skill for [Codex](https://developers.openai.com/codex/skills/) and [Claude Code](https://code.claude.com/docs/en/skills). For a single client, keep only its name after `--agent`.
+
+```sh
+npx --yes skills@1.11.0 add lauthu/ai_infra_news --project --skill ai-infra-news --agent codex claude-code --no-telemetry -y
+```
+
+Alternatively, copy the entire [skill folder](skills/ai-infra-news/) into `.agents/skills/ai-infra-news/` for Codex or `.claude/skills/ai-infra-news/` for Claude Code. Keep the scripts beside `SKILL.md` in their original subdirectory. Start a new session in that project.
+
+- In Codex, try `$ai-infra-news Investigate SGLang HiCache host hits with slow time to first token. Check the code and propose one controlled experiment.`
+- In Claude Code, try `/ai-infra-news Investigate SGLang HiCache host hits with slow time to first token. Check the code and propose one controlled experiment.`
+
+See the [SGLang trial](docs/skill-sglang-hicache.md) for the queries, paper evidence and experiment design. To test the client independently after a dual installation, run these commands from the project root.
+
+```sh
+NEWS=.agents/skills/ai-infra-news/scripts/news.py
+python3 -B "$NEWS" sync
+python3 -B "$NEWS" --offline search "SGLang KV cache offloading" --limit 3
+python3 -B "$NEWS" --offline study "HiCache" --coverage paper
+python3 -B "$NEWS" --offline get 134d9f87b16c04106b784b00
+```
+
+The client fetches the public [JSON index](https://lauthu.github.io/ai_infra_news/index.json) on first use. Queries run locally. After one hour the next read checks for changes using the ETag. A failed automatic refresh marks the previous snapshot `stale`. Explicit `sync` reports failure. Use `--offline` to prevent network access or `--index FILE` to pin a downloaded index. The default cache is `$XDG_CACHE_HOME/ai-infra-news` or `~/.cache/ai-infra-news`. Set `AI_INFRA_NEWS_CACHE` to a writable directory to override it. Index refreshes update data only.
+
 ## Read on the web
 
 [Daily Update](https://lauthu.github.io/ai_infra_news/) lists the daily digests by publication date, newest first. Expand **Summary** for a quick read, select a headline for the preferred reading, or open a date to see that digest in full. Previous and next links follow published days. **All dates** returns to the same day in the list. The first edition and retrospectives appear under **Special issues**. Use **Scope** in [Search](https://lauthu.github.io/ai_infra_news/search/) to search one issue or [browse all versions](https://lauthu.github.io/ai_infra_news/search/?edition=all).

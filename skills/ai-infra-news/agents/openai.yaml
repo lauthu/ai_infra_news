@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Infra News"
+  short_description: "Find AI systems evidence for optimization and review"
+  default_prompt: "Use $ai-infra-news to find relevant systems research, check it against the code, and propose a measurable optimization."
