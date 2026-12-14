@@ -36,6 +36,23 @@ python3 scripts/query.py --index /tmp/ai-infra-news-index.json search "OpenSWE P
 
 `formulas` pairs expressions with context and source links. `metrics` holds source-reported values, units, baseline descriptions, workload conditions and citations. An optional numeric `baseline_value` uses the reported value’s unit. `result_tables` keeps excerpts in source row and column order. `figures` points to figures and tables in the original. An empty list means the archive has no structured evidence in that field. Use dated permalinks to share findings and the field’s `source_url` to verify them.
 
+## Conference papers
+
+[Browse by venue and year](https://lauthu.github.io/ai_infra_news/info/#conferences) or [search titles](https://lauthu.github.io/ai_infra_news/search/?q=OSDI%20KV%20cache). The [catalog](config/proceedings.json) is a reading list. An entry identifies a paper, its venue and the topics matched by its title. Read the paper or an archived digest before relying on its conclusions.
+
+```sh
+python3 scripts/query.py papers "KV cache" --venue OSDI --year 2026
+python3 scripts/query.py papers "collective communication" --limit 5
+```
+
+The same records are available under `sources.conferences.papers` in [index.json](https://lauthu.github.io/ai_infra_news/index.json). Published conference notes live in `items` with `source_type` set to `conference`, plus `venue` and `venue_year`. Match the paper's `url` to `original_url` for a digest link. Where present, use the dated `review` before the original fields.
+
+The [weekly workflow](.github/workflows/proceedings.yml) runs on Sundays at 08:27 Asia/Shanghai. It streams [DBLP's public XML](https://dblp.org/xml/) on a hosted runner and supplements recent editions from [USENIX](https://www.usenix.org/conferences), [MLSys](https://proceedings.mlsys.org/), [ICLR](https://iclr.cc/), [SC](https://supercomputing.org/) and [PVLDB](https://www.vldb.org/pvldb/). Only the screened title catalog is committed. A refresh never sends a digest issue.
+
+- The [venue list](scripts/conferences.py) covers systems, networking, ML, architecture, databases and compilers. ISC means ISC High Performance. SC has a separate proceedings stream. [Selection rules](scripts/refresh_proceedings.py) use main proceedings identifiers, the PLDI issue of PACMPL, [SIGMOD issues of PACMMOD](https://2026.sigmod.org/sigmod_papers.shtml) and PVLDB volumes. They exclude workshop and companion proceedings. Volume years can differ from publication dates.
+- The scan covers the current and previous calendar years, including papers already listed for the next edition. `first_seen` dates discovery by this archive. Coverage depends on indexing lag, publisher access and [title filters](config/conference-topics.json) that extend the [daily keywords](config/interests.json). A title match alone can miss relevant work or include a false positive.
+- The daily selector uses up to one unfilled slot for a rotating proceedings paper. It checks URLs and normalized original titles against committed sources and the day's shortlist. A substantially renamed preprint may still need manual matching. The local editor reads the paper. The hosted fallback requires a title-matched publisher abstract and skips an unavailable source. A skipped paper remains in the catalog.
+
 ## When and where to read it
 
 At **12:30 Asia/Shanghai**, the [local Codex editor](docs/local-editor.md) collects the public shortlist, drafts in English and checks claims against the original sources in a separate pass. It publishes a complete edition before 13:50 when the Mac and Codex are available. After today's work it checks every outstanding fallback article since December 14, 2026, even after several missed days. Each correction appears above the original on Pages and in the agent index. Reviews never resend old editions.

@@ -17,11 +17,12 @@ from urllib.parse import quote, urlsplit
 if __package__:
     from .public_text import plain, search_fields
     from .formula_mathml import formula_html
-    from . import wechat
+    from . import conferences, wechat
     from .technical_evidence import evidence_id, load_evidence, outline_markdown
 else:
     from public_text import plain, search_fields
     from formula_mathml import formula_html
+    import conferences
     import wechat
     from technical_evidence import evidence_id, load_evidence, outline_markdown
 
@@ -33,11 +34,15 @@ CARD = r"\[Source note\]\(\.\./(?P<card>sources/\d{4}-\d{2}/[A-Za-z0-9_-]+\.md)\
 CARD_NAME = re.compile(r"sources/(?P<month>[0-9]{4}-[0-9]{2})/(?P<day>(?P=month)-[0-9]{2})-"
                        r"(?P<id>[a-f0-9]{24})-[a-f0-9]{8}\.md")
 SOURCE_REPOSITORY = "https://github.com/lauthu/ai_infra_news/blob/main/"
+VENUE_NAMES = "|".join(map(re.escape, conferences.VENUES))
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
-        r"FlashInfer releases|Reading inbox|WeChat); (?:verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
+        rf"FlashInfer releases|Reading inbox|WeChat|(?P<venue>{VENUE_NAMES}) (?P<year>20[0-9]{{2}})); "
+        r"(?P<coverage>verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
         r"publisher page description|feed excerpt|title and link only|reviewed original article|upstream commit comparison); "
         r"(?P<method>local model|source excerpt|metadata|editorial review)\.\*")
 FALLBACK_METHODS = frozenset(("local model", "source excerpt", "metadata"))
+CONFERENCE_METHODS = {("reviewed original article", "editorial review"),
+                      ("publisher abstract", "local model"), ("publisher abstract", "source excerpt")}
 ORIGINAL_LINK = r" · \[Original source\]\((?P<original>https://[^\s()<>]+)\)"
 TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + ORIGINAL_LINK)
 FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]"
@@ -57,6 +62,8 @@ class Item:
     card: str = ""
     outline_block: str = ""
     method: str = ""
+    venue: str = ""
+    venue_year: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,8 @@ class Edition:
 
 
 def original(raw):
+    if conferences.paper_url(raw):
+        return "Conference", raw
     if raw.startswith("https://mp.weixin.qq.com/"):
         cleaned = wechat.canonical_article(raw)
         if cleaned and (wechat.article_biz(cleaned) or re.fullmatch(r"/s/[A-Za-z0-9_-]{16,64}", urlsplit(cleaned).path)):
@@ -162,11 +171,21 @@ def parse_edition(text, day, first=False, report=None):
         if not match:
             continue
         source = original(match["original"])
+        venue = "" if first else match["venue"] or ""
+        year = int(match["year"]) if venue else None
+        if venue:
+            if ((match["coverage"], match["method"]) not in CONFERENCE_METHODS
+                    or not conferences.paper_url(match["original"], venue, year)):
+                continue
+            source = (f"{venue} {year}", match["original"])
+        elif source and source[0] == "Conference":
+            # A catalog URL cannot turn an inbox item or generic feed excerpt into a conference note.
+            continue
         body = body[:-1] + [match[1]]
         content = [plain(field) for field in [title] + body]
         if source and all(content):
             items.append(Item(content[0], tuple(content[1:]), *source, published, match["card"], outline_block,
-                              method=match["method"] if not first else ""))
+                              method=match["method"] if not first else "", venue=venue, venue_year=year))
     omitted = len(sections) - len(items)
     if omitted and report:
         report(f"{day}: omitted {omitted} unrecognized or unsafe item section(s)")
@@ -211,7 +230,8 @@ def parse_retrospective(text, day):
         published = date.fromisoformat(body[0][10:])
         tail = trailer.fullmatch(body[2])
         source = original(tail["original"]) if tail else None
-        if not (source and start <= published <= day) or (anchor and anchor[1] != evidence_id(source[1])):
+        if (not source or source[0] == "Conference" or not start <= published <= day
+                or (anchor and anchor[1] != evidence_id(source[1]))):
             raise ValueError(f"Invalid public source or date for {title}")
         fields = [plain(t) for t in (title, body[1], tail[1])]
         if not all(fields):
@@ -304,6 +324,9 @@ input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;bo
 .outline{padding-inline-start:1.35rem}.outline li{margin:.5rem 0}
 .info section{border-top:1px solid var(--rule);margin-top:1.5rem;padding-top:1.25rem;scroll-margin-top:1rem}
 .info li{margin:.3rem 0}.info time{font-variant-numeric:tabular-nums;color:var(--muted)}
+.catalog{border-top:1px solid var(--rule);padding:.65rem 0}.catalog summary{cursor:pointer;font-weight:600}
+.catalog summary span{font-size:.88rem;font-weight:400;color:var(--muted)}.catalog li{margin:.5rem 0}
+.catalog ol{padding-left:1.8rem}
 .count{margin:.5rem 0 1.15rem}[hidden]{display:none!important}
 @media(max-width:48rem){.wrap{width:calc(100% - 2rem)}.doc{display:flex;flex-direction:column-reverse;gap:1rem;margin-block:1.25rem}.side{border:0;border-top:1px solid var(--rule);padding:1rem 0}.mast .wrap{gap:.5rem}.mobile-nav{display:inline}.search{margin-block:1.25rem}}
 @media(max-width:32rem){.metric-table thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
@@ -316,8 +339,10 @@ input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;bo
 
 SEARCH_JS = r"""'use strict';
 const field = document.getElementById('query');
-const rows = Array.from(document.querySelectorAll('[data-terms]'));
+const rows = document.querySelectorAll('.results [data-terms]');
 const count = document.getElementById('matches');
+const catalog = document.getElementById('catalog');
+const papers = document.querySelectorAll('#catalog [data-terms]');
 function matcher(term) {
   // A query for v1 must not also match v10, or 32.6 within 132.6.
   if (/^[a-z]*\d+(?:\.\d+)+[a-z0-9]*$/.test(term)) {
@@ -326,14 +351,25 @@ function matcher(term) {
   }
   return text => text.includes(term);
 }
-function update() {
-  const checks = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean).map(matcher);
+function filterRows(entries, checks) {
   let hits = 0;
-  for (const row of rows) {
+  for (const row of entries) {
     row.hidden = !checks.every(matches => matches(row.dataset.terms));
     if (!row.hidden) hits += 1;
   }
-  count.textContent = hits + (hits === 1 ? ' matching item' : ' matching items');
+  return hits;
+}
+function update() {
+  const checks = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean).map(matcher);
+  const hits = filterRows(rows, checks);
+  count.textContent = hits + (hits === 1 ? ' matching digest entry' : ' matching digest entries');
+  if (catalog) {
+    const matches = filterRows(papers, checks);
+    document.getElementById('paper-count').textContent = matches;
+    catalog.hidden = matches === 0;
+    if (!checks.length || !matches) catalog.open = false;
+    else if (!hits) catalog.open = true;
+  }
 }
 field.value = new URLSearchParams(location.search).get('q') || '';
 field.addEventListener('input', update);
@@ -357,6 +393,9 @@ def related_citation(citation, source):
     base, _, anchor = citation.partition("#")
     if anchor and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}", anchor):
         return False
+    if conferences.paper_url(source):
+        # OpenReview papers share a path. Their query string identifies the work.
+        return base == source
     cited = urlsplit(source)
     dest = urlsplit(base)
     if original(base) and cited.netloc == dest.netloc:
@@ -432,6 +471,8 @@ def make_records(root, editions, accounts=()):
                 "metrics": evidence.get("metrics", []), "figures": evidence.get("figures", []),
                 "result_tables": evidence.get("result_tables", []),
             }
+            if item.venue:
+                record.update(source_type="conference", venue=item.venue, venue_year=item.venue_year)
             if item.publisher == "WeChat":
                 record["source_type"] = "wechat"
                 card_url = source_card_url(root, item.card, key)
@@ -495,6 +536,9 @@ def public_index(root, *, editions=None):
                                                  for text, key in e.highlights]}
                for e in editions if e.window_start]
     settings = source_settings(root)
+    catalog = conferences.load(root)
+    if catalog:
+        settings["conferences"] = catalog
     return {"schema_version": 1, "items": make_records(root, editions, settings["wechat_accounts"]),
             "retrospectives": reviews, "sources": settings}
 
@@ -646,7 +690,30 @@ def page(edition, editions, items, home):
     return document(edition.label, prefix, contents)
 
 
-def search_page(records):
+def conference_entries(records):
+    """Map catalog papers to the newest matching digest occurrence."""
+    return {r["original_url"]: r["permalink"] for r in reversed(records) if r.get("source_type") == "conference"}
+
+
+def catalog_search(papers, entries):
+    rows = []
+    for paper in sorted(papers, key=lambda p: (-p["year"], p["venue"].casefold(), p["title"].casefold())):
+        if paper["url"] in entries:
+            continue
+        meta = " · ".join([f'{paper["venue"]} {paper["year"]}', *paper["topics"]])
+        terms = html.escape((paper["title"] + " " + meta).lower(), quote=True)
+        rows.append(f'<li data-terms="{terms}">{link(paper["title"], paper["url"])}'
+                    f'<div class="meta">{html.escape(meta)}</div></li>')
+    if not rows:
+        return ""
+    return ('<details id="catalog" class="catalog"><summary>Conference titles · '
+            f'<span id="paper-count" aria-live="polite">{len(rows)}</span></summary>'
+            '<p class="meta">Catalog matches include titles and topic tags only. Links open the paper record. '
+            '<a href="../info/#conferences">Browse by venue and year</a></p>'
+            f'<ol>{"".join(rows)}</ol></details>')
+
+
+def search_page(records, papers=()):
     rows = []
     for r in records:
         terms = html.escape(" ".join(search_fields(r)).lower(), quote=True)
@@ -658,19 +725,49 @@ def search_page(records):
         meta = html.escape(" · ".join(labels + current.get("tags", r["tags"])))
         rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
                     f'</h2><div class="meta">{meta}</div><p>{html.escape(current["summary"])}</p></li>')
+    catalog = catalog_search(papers, conference_entries(records))
     content = ('<main id="content" class="wrap search"><h1>Search the archive</h1><label for="query">'
-               'Find items by topic, hardware, metric or formula</label><input id="query" type="search" '
+               'Search by topic, venue, hardware, metric or formula</label><input id="query" type="search" '
                'autocomplete="off"><p class="count" id="matches" aria-live="polite">'
-               f'{len(rows)} items</p><ul class="results">{"".join(rows)}</ul></main>')
+               f'{len(rows)} digest entries</p>{catalog}<ul class="results">{"".join(rows)}</ul></main>')
     return document("Search", "../", content, searching=True)
+
+
+def conference_section(catalog, entries):
+    by_venue = {}
+    for paper in catalog["papers"]:
+        by_venue.setdefault(paper["venue"], {}).setdefault(paper["year"], []).append(paper)
+    screened = sum(venue["scanned"] for venue in catalog["venues"])
+    out = ['<section id="conferences"><h2>Conference papers</h2>',
+           f'<p>The catalog lists {len(catalog["papers"]):,} title matches across {len(catalog["venues"])} venues. '
+           f'The latest scan on <time>{html.escape(catalog["as_of"])}</time> screened {screened:,} records. '
+           'Years refer to conference editions. Papers covered in a digest include a link to the entry. '
+           '<a href="../search/">Search the titles</a></p>']
+    for venue in catalog["venues"]:
+        years = by_venue.get(venue["name"], {})
+        matches = sum(map(len, years.values()))
+        out.append(f'<details class="catalog"><summary>{html.escape(venue["name"])} '
+                   f'<span>· {matches:,} matched · {venue["scanned"]:,} screened</span></summary>'
+                   f'<p>{link("DBLP venue index", venue["url"])}</p>')
+        for year in sorted(years, reverse=True):
+            out.append(f'<h3>{year} ({len(years[year])})</h3><ol>')
+            for paper in sorted(years[year], key=lambda p: p["title"].casefold()):
+                permalink = entries.get(paper["url"])
+                entry = f' · <a href="../{html.escape(permalink)}">Digest entry</a>' if permalink else ""
+                out.append(f'<li>{link(paper["title"], paper["url"])}{entry}</li>')
+            out.append('</ol>')
+        out.append('</details>')
+    return "".join(out) + "</section>"
 
 
 def info_page(index):
     esc = html.escape
     settings = index["sources"]
+    catalog = settings.get("conferences")
+    jump = ' · <a href="#conferences">Conference papers</a>' if catalog else ""
     categories = ", ".join(f'<code>{esc(c)}</code>' for c in settings["arxiv_categories"])
     content = ['<main id="content" class="wrap search info"><h1>Sources and selection</h1>',
-               '<p><a href="#arxiv">arXiv keywords</a> · <a href="#wechat">WeChat articles</a></p>',
+               f'<p><a href="#arxiv">arXiv keywords</a> · <a href="#wechat">WeChat articles</a>{jump}</p>',
                '<section id="arxiv"><h2>arXiv subscriptions and keywords</h2>']
     if categories:
         content.append(f'<p>Daily arXiv RSS subscriptions: {categories}.</p>')
@@ -712,7 +809,10 @@ def info_page(index):
             content.append(f'<li><time>{day}</time> · <a href="../{esc(r["permalink"])}">{esc(r["title"])}</a>'
                            f' · {link("WeChat original", r["original_url"])}{card}</li>')
         content.append('</ul>')
-    content.append('</section></main>')
+    content.append('</section>')
+    if catalog:
+        content.append(conference_section(catalog, conference_entries(index["items"])))
+    content.append('</main>')
     return document("Info", "../", "".join(content), edition_nav=False)
 
 
@@ -753,7 +853,8 @@ def build(root, output):
         "info/index.html": info_page(index),
         "index.html": page(editions[0], editions, by_edition[editions[0].slug], True),
         "index.json": json.dumps(index, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
-        "styles.css": CSS + "\n", "search.js": SEARCH_JS, "search/index.html": search_page(records),
+        "styles.css": CSS + "\n", "search.js": SEARCH_JS,
+        "search/index.html": search_page(records, index["sources"].get("conferences", {}).get("papers", [])),
     }
     files.update({f"{e.slug}/index.html": page(e, editions, by_edition[e.slug], False) for e in editions})
     output.mkdir(parents=True, exist_ok=True)

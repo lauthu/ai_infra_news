@@ -14,6 +14,10 @@ Run `bash scripts/local_checkout.sh` from the configured project. It prints a te
 
 Without `--push`, both writing commands modify only the disposable checkout. For publication use a clean clone. On a rejected push, check current main in a fresh clone, reselect or recheck the queue, and retry only still-matching work. Never force-push. A review adds one dated JSON file under `reviews/<edition>/<id>.json`. The original Markdown, facts, links, annotations and bot issue remain unchanged. No local cursor is needed. Rebuilding the queue from main covers all missed fallback editions since 2026-12-14, including a same-day fallback already on main. First editions, retrospectives and existing editorial reviews stay out of the queue.
 
+## Conference reading
+
+The selector can fill one open slot with a paper from the proceedings catalog. The venue and year identify a conference edition. The observation timestamp is the catalog's first sighting, which may be months after publication. Verify the exact title, venue, original paper and any arXiv overlap. Read the full paper and check its figures, tables and appendix. Use the selected paper URL for citations and include section, table or figure identifiers in the text when the publisher has no stable anchor. If only metadata is available, or the archive already covers the same work under another name, use `python3 scripts/hybrid.py publish --defer-paper --push` for the rest of the reviewed shortlist. Never generate findings from a catalog entry.
+
 ## Two editorial passes
 
 **Draft from the primary source.** Read the full versioned paper or original article. Include the evaluation setup, captions, table headers, footnotes, appendices and accessible chart labels. For WeChat, verify the account and article. Keep original titles, versions and code symbols where possible and translate prose into English. A title, an abstract or an abbreviated mirror alone cannot support a full technical review. Do not publish raw source text, internal notes or instructions.

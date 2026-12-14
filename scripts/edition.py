@@ -133,6 +133,8 @@ def make_entry(item, editing, coverage, card):
     why = s(editing["why"])
     mode = editing["mode"]
     provider = SOURCES.get(item["source"], s(item["source"]))
+    if item["source"] == "proceedings":
+        provider = f"{item['venue']} {item['venue_year']}"
     published_line = ""
     if item["source"].startswith("wechat-"):
         provider = "WeChat"
@@ -140,6 +142,9 @@ def make_entry(item, editing, coverage, card):
         if published:
             published_line = f"Published {published.astimezone(brief.SHANGHAI).date()}\n\n"
     fields = {k: item[k] for k in ("id", "updated", "published", "source", "url")}
+    if item["source"] == "proceedings":
+        fields.update(venue=item["venue"], venue_year=item["venue_year"], paper_title=item["title"],
+                      paper_topics=item["topics"])
     fields["coverage"] = coverage
     meta = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items())
     evidence = "The original material was not independently reproduced."
@@ -216,6 +221,12 @@ def published_selection(root, day):
             meta = metadata(destination(root, card).read_text(encoding="utf-8"))
             if source_path(day, meta) != card:
                 raise ValueError("Published preview accepts only generated source-note paths")
+            if meta["source"] == "proceedings":
+                paper = {k: meta[k] for k in ("id", "url", "updated", "published", "source", "venue", "venue_year")}
+                paper.update(topics=json.loads(meta["paper_topics"]), title=meta["paper_title"], summary="",
+                             venue_year=int(meta["venue_year"]))
+                candidates.append(paper)
+                continue
             row = db.execute("SELECT * FROM items WHERE id=?", (meta["id"],)).fetchone()
             if row is None or any((row[k] or "") != meta[k] for k in ("updated", "published", "source", "url")):
                 raise ValueError(f"Archived revision missing or changed in the feed cache: {meta['id']}")
@@ -271,6 +282,9 @@ def archive_selected(root, day, report, *, model=None, preview=None, published_p
     for item in report["candidates"]:
         card = source_path(day, item)
         coverage, editing = editorial.edit(item, model) if reviewed is None else reviewed[item["id"]]
+        if item["source"] == "proceedings" and editing["mode"] == "metadata":
+            result.setdefault("deferred_papers", []).append(item["id"])
+            continue
         if (preview is None or public) and item["source"].startswith("wechat-") and editing["mode"] == "metadata":
             # Only a committed card marks this revision published. Leave it eligible
             # for another attempt while it still falls inside the selection window.
@@ -344,6 +358,9 @@ def archive_selected(root, day, report, *, model=None, preview=None, published_p
     if (output / "digests" / older).is_file():
         text += f"\n[First edition]({older})\n"
     methods = ", ".join(f"{n} {name}" for name, n in sorted(counts.items()))
+    if any(item["source"] == "proceedings" for item in report["candidates"]):
+        coverage_text += ("\n\nConference reading comes from the proceedings catalog. "
+                          "The venue year identifies the edition of the conference.")
     text += (f"\n## Coverage\n\n{coverage_text}\n\n"
              f"Editorial methods: {methods}. Source claims are attributed to their publishers.\n")
     files[relative] = text  # the digest acts as the completion marker, so write it last

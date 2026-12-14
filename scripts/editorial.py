@@ -14,12 +14,13 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 if __package__:
-    from . import article_passages, chart_labels, deep_editor, reading_outline, wechat, wechat_outline
+    from . import article_passages, chart_labels, deep_editor, reading_outline, venue_abstract, wechat, wechat_outline
 else:
     import article_passages
     import chart_labels
     import deep_editor
     import reading_outline
+    import venue_abstract
     import wechat_outline
     import wechat
 
@@ -237,6 +238,13 @@ def passage(item, *, material=None):
     """Return bounded reading text; retain selected original sections for longer notes."""
     material = {} if material is None else material
     source, url = item["source"], item["url"]
+    if source == "proceedings":
+        # A conference program or index description cannot stand in for the paper.
+        try:
+            text = venue_abstract.fetch(url, item["title"])
+        except FAILING:
+            text = ""
+        return ("Publisher abstract", text) if text else ("Title and link only", "")
     if source in RELEASES:
         return release_passage(item, material)
     wechat_feed = WECHAT_ACCOUNTS.get(source)
@@ -584,7 +592,7 @@ def fallback(item, text, coverage):
             excerpt = sentence
     if excerpt:
         summary = "The publisher describes the work in this passage:"
-        if item["source"] == "arxiv":
+        if item["source"] in {"arxiv", "proceedings"}:
             why = "Read the method and evaluation together to identify the workload and comparison baseline."
         elif item["source"] in RELEASES:
             why = "Check the release notes for affected versions, compatibility, and the linked implementation."

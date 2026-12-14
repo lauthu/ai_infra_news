@@ -14,10 +14,11 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import collect
+    from . import collect, conferences
     from .source_card import metadata
 else:
     import collect
+    import conferences
     from source_card import metadata
 
 
@@ -57,7 +58,7 @@ def card_revision(content, path):
     return None
 
 
-def archived_revisions(root):
+def archived_revisions(root, titles=None):
     """Use committed cards so an interrupted local draft cannot hide an item."""
     git = ["git", "-C", str(root)]
     head = subprocess.run(git + ["rev-parse", "--verify", "--quiet", "HEAD"],
@@ -80,7 +81,13 @@ def archived_revisions(root):
             object_id, kind, size = blobs.readline().split()
             if kind != b"blob" or oid != object_id:
                 raise ValueError("Unexpected source note object from git")
-            card = card_revision(blobs.read(int(size)).decode("utf-8"), path)
+            content = blobs.read(int(size)).decode("utf-8")
+            card = card_revision(content, path)
+            if titles is not None:
+                original = re.search(r"^Original title: (.+)$", content, re.M) or re.search(r"^# (.+)$", content, re.M)
+                if original:
+                    key = conferences.title_key(original[1])
+                    titles.setdefault(key, set()).add(metadata(content).get("source"))
             blobs.read(1)  # git terminates each blob with a newline
             if card:
                 item_id, revision = card
@@ -205,7 +212,8 @@ def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False, 
         if not wechat_preview:
             enabled.add("inbox")
     # A translation preview can replay an already-published revision.
-    revisions = {} if wechat_preview else archived_revisions(root)
+    titles = {}
+    revisions = {} if wechat_preview else archived_revisions(root, titles)
     db_uri = (root / ".state" / "news.sqlite3").resolve().as_uri() + "?mode=ro"
     ranked = []
     with sqlite3.connect(db_uri, uri=True) as db:
@@ -229,7 +237,9 @@ def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False, 
         source = item["source"]
         if key in seen_urls or counts.get(source, 0) >= MAX_PER_SOURCE:
             continue
-        if accept_url and not accept_url(item["url"]):
+        if source == "arxiv" and "proceedings" in titles.get(conferences.title_key(item["title"]), set()):
+            continue
+        if accept_url and (conferences.paper_url(item["url"]) or not accept_url(item["url"])):
             result.setdefault("deferred_public", []).append(item["id"])
             continue
         result["candidates"].append(item)
@@ -237,6 +247,12 @@ def select(root, day, now=None, *, ignore_existing=False, wechat_preview=False, 
         counts[source] = counts.get(source, 0) + 1
         if len(result["candidates"]) == MAX_ITEMS:
             break
+    if not wechat_preview and len(result["candidates"]) < MAX_ITEMS:
+        # A conference reading uses a free slot, never replaces current news.
+        excluded = set(titles) | {conferences.title_key(i["title"]) for i in result["candidates"]}
+        paper = conferences.pick(conferences.load(root), day, revisions, excluded)
+        if paper and (not accept_url or accept_url(paper["url"])):
+            result["candidates"].append(paper)
     if result["candidates"]:
         result["status"] = "ready"
     return result

@@ -8,14 +8,13 @@ from pathlib import Path
 import re
 
 
-# Match the exact main proceedings or journal issue downstream.
-STREAMS = {
-    "conf/osdi", "conf/nsdi", "conf/asplos", "conf/iclr", "conf/mlsys", "conf/isca",
-    "conf/cgo", "conf/supercomputer", "conf/sc", "conf/sigmod", "conf/vldb",
-    "conf/pldi", "journals/pacmpl", "journals/pacmmod", "journals/pvldb",
-    "conf/sosp", "conf/eurosys", "conf/usenix", "conf/fast", "conf/hpca", "conf/micro",
-    "conf/ppopp", "conf/sigcomm", "conf/nips", "conf/icml",
-}
+if __package__:
+    from .conferences import STREAMS as CONFERENCES
+else:
+    from conferences import STREAMS as CONFERENCES
+
+
+STREAMS = {"conf/" + key for key in CONFERENCES} | {"journals/pacmpl", "journals/pacmmod", "journals/pvldb"}
 START = re.compile(rb'<(inproceedings|article)\s[^>]*?\bkey="((?:conf|journals)/[^"/]+)/([^"]+)"')
 FIELDS = re.compile(r"<(title|booktitle|year|ee|crossref|volume|number|journal|url)(?: [^>]*)?>(.*?)</\1>", re.S)
 MAX_RECORD = 512 * 1024

@@ -95,6 +95,9 @@ def projection_errors(root, edition, text):
         elif (not edition.first and not edition.window_start and build_pages.CARD_NAME.fullmatch(item.card)
               and ("updated" not in fields or source_path(edition.day, fields) != item.card)):
             yield f"{edition.slug}: wrong edition or update timestamp for {item.card}"
+        if item.venue and (fields.get("source") != "proceedings" or fields.get("venue") != item.venue
+                           or fields.get("venue_year") != str(item.venue_year)):
+            yield f"{edition.slug}: conference metadata differs from {item.card}"
         if item.outline_block and item.outline_block.split("\n\n", 1)[1] not in body:
             yield f"{edition.slug}: {item.card} differs from the published outline"
 

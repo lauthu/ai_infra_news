@@ -1,4 +1,4 @@
-"""Search English digest records or retrieve one source with its evidence."""
+"""Search English digest records, retrieve evidence, or browse conference titles."""
 
 import argparse
 import json
@@ -49,6 +49,8 @@ def search(items, query, limit):
         for row, in rows:
             item = items[row - 1]
             hit = {k: item[k] for k in fields if k in item}
+            if item.get("source_type") == "conference":
+                hit.update(source_type="conference", venue=item["venue"], venue_year=item["venue_year"])
             if "review" in item:
                 review = item["review"]
                 hit.update(reviewed_on=review["reviewed_on"], summary=review["summary"],
@@ -69,6 +71,27 @@ def get(items, source_id, edition):
     return {"review": item["review"], **item} if "review" in item else item
 
 
+def papers(index, keywords="", *, venue=None, year=None, limit=10):
+    """Filter discovery records separately from the evidence index."""
+    if limit < 1:
+        raise ValueError("The result limit must be positive.")
+    catalog = index.get("sources", {}).get("conferences", {})
+    if venue and venue.casefold() == "isc":
+        venue = "ISC High Performance"
+    terms = keywords.casefold().split()
+    matches = []
+    for paper in catalog.get("papers", []):
+        if venue and venue.casefold() != paper["venue"].casefold():
+            continue
+        if year is not None and year != paper["year"]:
+            continue
+        text = " ".join((paper["title"], paper["venue"], str(paper["year"]), *paper["topics"])).casefold()
+        if all(term in text for term in terms):
+            matches.append(paper)
+    matches.sort(key=lambda p: (-p["year"], p["venue"].casefold(), p["title"].casefold()))
+    return matches[:limit]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", type=Path, help="Read a downloaded Pages index.json.")
@@ -79,6 +102,11 @@ def main():
     show = commands.add_parser("get", help="Read the latest or a specific archived occurrence.")
     show.add_argument("id")
     show.add_argument("--edition", help="Edition slug from a search result.")
+    lookup = commands.add_parser("papers", help="List conference titles and links, newest conference year first.")
+    lookup.add_argument("keywords", nargs="*", help="Terms in the title, venue, year or topics.")
+    lookup.add_argument("--venue", help="Exact venue name, case insensitive.")
+    lookup.add_argument("--year", type=int, help="Conference year.")
+    lookup.add_argument("--limit", type=int, default=10)
     args = parser.parse_args()
     try:
         if args.index:
@@ -93,6 +121,8 @@ def main():
             raise ValueError("Expected a version 1 Pages index.")
         if args.command == "search":
             result = search(index["items"], " ".join(args.terms), args.limit)
+        elif args.command == "papers":
+            result = papers(index, " ".join(args.keywords), venue=args.venue, year=args.year, limit=args.limit)
         else:
             result = get(index["items"], args.id, args.edition)
     except (OSError, ValueError, KeyError, sqlite3.Error) as exc:

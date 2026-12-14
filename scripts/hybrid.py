@@ -91,13 +91,17 @@ def prepare(root, day):
     return plan
 
 
-def publish(root, day):
+def publish(root, day, *, defer_paper=False):
     before_handoff(day)
     plan = json.loads((root / ".state/selection.json").read_text(encoding="utf-8"))
     stamp = datetime.fromisoformat(plan.pop("selected_at"))
     if (plan.get("status") != "ready" or stamp.astimezone(brief.SHANGHAI).date() != day or
             plan != brief.select(root, day, stamp, accept_url=build_pages.original)):
         raise ValueError("No matching shortlist for today")
+    if defer_paper:
+        plan["candidates"] = [item for item in plan["candidates"] if item["source"] != "proceedings"]
+        if not plan["candidates"]:
+            return {"status": "deferred", "files": []}
     drafts = {item["id"]: json.loads((root / ".state/drafts" / (item["id"] + ".json")).read_text(encoding="utf-8"))
               for item in plan["candidates"]}
     return local_edition.publish(root, day, plan["candidates"], drafts)
@@ -141,7 +145,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("queue", "prepare", "publish", "review"))
     parser.add_argument("--push", action="store_true", help="Commit checked outputs in a fresh clone and push to main.")
+    parser.add_argument("--defer-paper", action="store_true",
+                        help="Keep an unreadable proceedings suggestion out of the otherwise complete edition.")
     args = parser.parse_args()
+    if args.defer_paper and args.command != "publish":
+        parser.error("--defer-paper only applies to publish")
     root = Path(__file__).resolve().parents[1]
     day = now().date()
     if args.command in ("prepare", "queue"):
@@ -152,7 +160,7 @@ def main():
         if args.push:
             check_checkout(root)
         fresh = args.command == "publish"
-        result = publish(root, day) if fresh else apply_reviews(root, day)
+        result = publish(root, day, defer_paper=args.defer_paper) if fresh else apply_reviews(root, day)
         if result["files"]:
             errors = list(check.check(root)) + check.public_archive_errors(root)
             if errors:
