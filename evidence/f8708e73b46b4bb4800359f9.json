@@ -1,0 +1,83 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.17465v1",
+  "formulas": [
+    {
+      "label": "Equation 1",
+      "expression": "\\widehat{J}(\\kappa)=\\frac{\\widehat{T}_{\\mathrm{main}}(B)+\\widehat{T}_{\\mathrm{draft}}(N,d)}{\\widehat{U}(\\kappa)},",
+      "context": "The authors give this equation in “3.2.1 Problem formulation”.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S3.E1"
+    },
+    {
+      "label": "Equation 2",
+      "expression": "U_{t}=N_{t}+\\sum_{i=1}^{N_{t}}X_{i,t},\\qquad\\widetilde{\\rho}_{t}=\\frac{U_{t}}{B_{t}},",
+      "context": "The authors give this equation in “3.2.2 Training-free batch-level value estimation”.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S3.E2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 6",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S2.F6",
+      "description": "In “2.3 From Dynamic Speculation to Tangible Serving Benefit”, the authors caption this figure “LightSpec Workflow Overview.”."
+    },
+    {
+      "label": "Table 1",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.T1",
+      "description": "In “4.4 Acceptance Efficiency and Throughput”, the authors caption this table “End-to-end results at concurrency 64. MAT is…”."
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 2: Core-component ablation.",
+      "columns": [
+        "Component removed",
+        "Ablated design",
+        "Norm.",
+        "Drop"
+      ],
+      "rows": [
+        [
+          "Two-stage budget",
+          "Coupled depth",
+          "0.898",
+          "-10.2%"
+        ],
+        [
+          "Confidence-guided fill",
+          "Uniform allocation",
+          "0.761",
+          "-23.9%"
+        ],
+        [
+          "Batch-level estimation",
+          "No EMA",
+          "0.893",
+          "-10.7%"
+        ],
+        [
+          "Preparation overlap",
+          "Serial preparation",
+          "0.923",
+          "-7.7%"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.T2"
+    }
+  ],
+  "outline": [
+    {
+      "heading": "2.2 Speculative Waste under Static Budgets",
+      "body": "The publisher writes, “Runtime conditions shift the throughput-optimal budget.”",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S2.SS2"
+    },
+    {
+      "heading": "6 Conclusion",
+      "body": "The publisher writes, “Its one-step-ahead execution converts dynamic scheduling decisions into practical end-to-end GPU-time savings.”",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S6"
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding"
+  ]
+}

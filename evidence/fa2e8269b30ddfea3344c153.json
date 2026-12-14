@@ -1,0 +1,45 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.17590v1",
+  "formulas": [
+    {
+      "label": "Equation 5",
+      "expression": "\\gamma_{sr}=w_{sr}\\frac{b_{\\mathrm{cell}}}{\\mathrm{BW}_{sr}}+s^{\\mathrm{fill}},",
+      "context": "The authors give this equation in “2.5 Separable Communication and Repair Cost”.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E5"
+    },
+    {
+      "label": "Equation 6",
+      "expression": "c_{rj}(x)=\\begin{cases}n_{j}L\\gamma_{sr}+s^{\\mathrm{row}}K_{j}(x),&x\\neq\\textsc{Text},\\\\ n_{j}Ls^{\\mathrm{row}},&x=\\textsc{Text}.\\end{cases}",
+      "context": "The authors give this equation in “2.5 Separable Communication and Repair Cost”.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E6"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.F3",
+      "description": "In “2 System Design”, the authors caption this figure “Overview of BRACE.”."
+    },
+    {
+      "label": "Table 29",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A13.T29",
+      "description": "In “M.1 Microbenchmark Protocol”, the authors caption this table “Runtime microbenchmark at three rounds. Values are…”."
+    }
+  ],
+  "outline": [
+    {
+      "heading": "2.1 Overview and Operating Model",
+      "body": "The publisher writes, “Content without a sender cache, including external tool results, uses Text path.”",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.SS1"
+    },
+    {
+      "heading": "The link determines whether the saving pays for transport.",
+      "body": "The publisher writes, “The design compares complete-cache transport and repair with Text.”",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S3.SS6.SSS0.Px2"
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding"
+  ]
+}
