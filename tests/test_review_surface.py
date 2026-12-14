@@ -77,7 +77,9 @@ class ReviewSurfaceTests(unittest.TestCase):
         self.assertIn("Reviewed " + REVIEWED, search)
         self.assertIn("<p>" + draft()["summary"] + "</p>", search)
         self.assertNotIn("<p>" + ORIGINAL + "</p>", search)
-        for term in ("deduplication 11.75", "warm-cache", "batching", REVIEWED):
+        self.assertEqual(query.search(items, "batching", 5), [])
+        self.assertEqual(query.search(items, "batching", 5, history=True)[0]["id"], KEY)
+        for term in ("deduplication 11.75", "warm-cache", REVIEWED):
             hit, = query.search(items, term, 5)
             self.assertEqual(hit["reviewed_on"], REVIEWED)
             self.assertEqual(hit["summary"], draft()["summary"])
@@ -87,8 +89,18 @@ class ReviewSurfaceTests(unittest.TestCase):
         old = {**self.original, "review": {**draft(), "reviewed_on": REVIEWED}}
         current = {**old, "id": "second", "summary": "Reuse cuts prefill time.",
                    "review": {**old["review"], "summary": ORIGINAL}}
-        hits = query.search([old, current], "batching", 2)
+        self.assertEqual([h["id"] for h in query.search([old, current], "batching", 2)], ["second"])
+        hits = query.search([old, current], "batching", 2, history=True)
         self.assertEqual([hit["id"] for hit in hits], ["second", KEY])
+
+    def test_missing_review_metrics_never_reuse_draft_measurements(self):
+        item = {**self.original, "review": {"reviewed_on": REVIEWED, "summary": "Corrected."},
+                "metrics": [{"value": 99.77}], "metric_provenance": "source-reported"}
+        hit = query.get([item], KEY)
+        self.assertNotIn("metrics", hit)
+        self.assertNotIn("metric_provenance", hit)
+        self.assertEqual(query.search([item], "99.77", 1), [])
+        self.assertEqual(query.get([item], KEY, DAY)["metrics"], item["metrics"])
 
     def test_public_projection_protects_editorial_entries(self):
         self.assertNotIn("method", self.original)
@@ -103,9 +115,26 @@ class ReviewSurfaceTests(unittest.TestCase):
         next_day = "2026-12-13"
         newer = self.digest.with_name(f"{next_day}.md")
         newer.write_text(self.digest.read_text().replace(DAY, next_day).replace("v1", "v2"))
-        items = pages.public_index(self.root)["items"]
-        self.assertEqual(query.get(items, KEY, None)["original_url"], URL.replace("v1", "v2"))
-        self.assertNotIn("review", query.get(items, KEY, None))
+        index = pages.public_index(self.root)
+        items = index["items"]
+        pointer = index["current"][KEY]
+        self.assertEqual(pointer["edition"], DAY)
+        self.assertTrue(pointer["reviewed"])
+        self.assertEqual(pointer["reading"], "review")
+        current = query.get(items, KEY)
+        self.assertEqual(current["original_url"], URL)
+        self.assertEqual(current["summary"], draft()["summary"])
+        self.assertNotIn("editorial_context", current)
+        self.assertNotIn("review", current)
+        self.assertEqual(query.get(items, KEY, next_day)["original_url"], URL.replace("v1", "v2"))
+        pages.build(self.root, self.output)
+        home = (self.output / "index.html").read_text()
+        self.assertIn(draft()["summary"], home)
+        self.assertIn("Version history", home)
+        self.assertIn("Current reading", (self.output / next_day / "index.html").read_text())
+        search = (self.output / "search/index.html").read_text()
+        self.assertIn('data-edition="2026-12-13" data-archived hidden', search)
+        self.assertIn('data-archive=', search)
         hit, = query.search(items, "deduplication", 5)
         self.assertEqual(hit["edition"], DAY)
         self.assertEqual(query.get(items, KEY, DAY)["review"]["analysis_url"], SOURCE)

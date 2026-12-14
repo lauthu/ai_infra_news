@@ -17,11 +17,13 @@ from urllib.parse import quote, urlsplit
 
 if __package__:
     from .public_text import plain, search_fields
+    from .revisions import current_records, reviewed
     from .formula_mathml import formula_html
     from . import conference_study, conferences, wechat
     from .technical_evidence import evidence_id, load_evidence, outline_markdown
 else:
     from public_text import plain, search_fields
+    from revisions import current_records, reviewed
     from formula_mathml import formula_html
     import conference_study
     import conferences
@@ -301,8 +303,9 @@ a{color:var(--link);text-underline-offset:.16em;overflow-wrap:anywhere}a:hover{t
 .brand{font-size:1.05rem;font-weight:700;color:var(--fg);margin-right:auto;text-decoration:none}
 .mast nav{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.9rem}.mobile-nav{display:none}.doc{display:grid;grid-template-columns:minmax(12rem,16rem) minmax(0,50rem);gap:clamp(1.7rem,4vw,4rem);margin-block:2rem}
 .side{border-right:1px solid var(--rule);padding-right:1.25rem;font-size:.89rem}.side h2{font-size:.9rem;margin:0 0 .4rem}
-.side ul,.results{list-style:none;padding:0;margin:0}.side li{margin:.3rem 0}.side nav+nav{margin-top:1.6rem}
-.side [aria-current=page]{color:var(--fg);font-weight:650}main{min-width:0}h1,h2,h3,h4{line-height:1.3;color:var(--fg);overflow-wrap:anywhere}
+.side ul,.results{list-style:none;padding:0;margin:0}.side li{margin:.3rem 0}
+.past-item:not(:target){display:none}
+main{min-width:0}h1,h2,h3,h4{line-height:1.3;color:var(--fg);overflow-wrap:anywhere}
 h1{font-size:clamp(1.6rem,4vw,2.05rem);margin:0 0 1.25rem}h2{font-size:1.25rem;margin:0 0 .6rem}
 h3{font-size:1rem;margin:1.3rem 0 .4rem}p{margin:.55rem 0}article{border-top:1px solid var(--rule);padding:1.15rem 0 1.5rem;scroll-margin-top:.8rem}
 article h2 a{color:inherit;text-decoration:none}article h2 a:hover{text-decoration:underline}.source,.meta,figcaption,.count{font-size:.88rem;color:var(--muted)}
@@ -323,6 +326,9 @@ input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;bo
 .equation{max-width:100%;overflow-x:auto;margin:.45rem 0;padding:.45rem .2rem;font-size:1.12rem}
 .equation math{width:max-content;margin-inline:0}.equation-source{font-size:.85rem;color:var(--muted)}
 .search{max-width:56rem;margin-block:2rem}.search label{display:block;font-weight:600;margin-bottom:.3rem}
+.search select{font:inherit;max-width:100%;padding:.4rem;border:1px solid #79848d;border-radius:.2rem;background:var(--bg);color:inherit}
+.search .scope{display:flex;gap:.5rem 1rem;align-items:center;flex-wrap:wrap;margin:.75rem 0}
+.search .scope label{margin:0;font-size:.9rem}
 .results li{border-top:1px solid var(--rule);padding:.9rem 0}.results h2{font-size:1.05rem;margin-bottom:.25rem}
 .outline{padding-inline-start:1.35rem}.outline li{margin:.5rem 0}
 .info section{border-top:1px solid var(--rule);margin-top:1.5rem;padding-top:1.25rem;scroll-margin-top:1rem}
@@ -338,54 +344,6 @@ input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;bo
 .metric-table td,.metric-table th{border:0}.metric-table td{display:grid;grid-template-columns:4.5rem 1fr;gap:.45rem}
 .metric-table td::before{content:attr(data-label);font-weight:600}}
 @media print{.mast nav,.side,.skip,.tags,.pair{display:none}.doc{display:block}.wrap{width:auto}a{color:inherit}}"""
-
-
-SEARCH_JS = r"""'use strict';
-const field = document.getElementById('query');
-const rows = document.querySelectorAll('.results [data-terms]');
-const count = document.getElementById('matches');
-const catalog = document.getElementById('catalog');
-const study = document.getElementById('study');
-const notes = document.querySelectorAll('#study [data-terms]');
-const papers = document.querySelectorAll('#catalog [data-terms]');
-function matcher(term) {
-  // A query for v1 must not also match v10, or 32.6 within 132.6.
-  if (/^[a-z]*\d+(?:\.\d+)+[a-z0-9]*$/.test(term)) {
-    const literal = new RegExp('(?:^|[^0-9])' + term.replaceAll('.', '\\.') + '(?![0-9])');
-    return text => literal.test(text);
-  }
-  return text => text.includes(term);
-}
-function filterRows(entries, checks) {
-  let hits = 0;
-  for (const row of entries) {
-    row.hidden = !checks.every(matches => matches(row.dataset.terms));
-    if (!row.hidden) hits += 1;
-  }
-  return hits;
-}
-function update() {
-  const checks = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean).map(matcher);
-  const hits = filterRows(rows, checks);
-  count.textContent = hits + (hits === 1 ? ' matching digest entry' : ' matching digest entries');
-  const found = filterRows(notes, checks);
-  if (study) {
-    document.getElementById('study-count').textContent = found;
-    study.hidden = found === 0;
-    study.open = checks.length > 0 && found > 0 && !hits;
-  }
-  if (catalog) {
-    const matches = filterRows(papers, checks);
-    document.getElementById('paper-count').textContent = matches;
-    catalog.hidden = matches === 0;
-    if (!checks.length || !matches) catalog.open = false;
-    else catalog.open = !hits && !found;
-  }
-}
-field.value = new URLSearchParams(location.search).get('q') || '';
-field.addEventListener('input', update);
-update();
-"""
 
 
 TAG_PATTERNS = {
@@ -482,6 +440,8 @@ def make_records(root, editions, accounts=()):
                 "metrics": evidence.get("metrics", []), "figures": evidence.get("figures", []),
                 "result_tables": evidence.get("result_tables", []),
             }
+            if item.method == "editorial review":
+                record["editorial_review"] = True
             if item.venue:
                 record.update(source_type="conference", venue=item.venue, venue_year=item.venue_year)
             if item.publisher == "WeChat":
@@ -555,6 +515,11 @@ def public_index(root, *, editions=None):
     study = conference_study.load(root)
     if study:
         index["study"] = study
+    index["current"] = {
+        key: {"edition": row["edition"], "permalink": row["permalink"], "reviewed": reviewed(row),
+              "reading": "review" if "review" in row else "record"}
+        for key, row in current_records(index["items"] + index.get("study", {}).get("papers", [])).items()
+    }
     return index
 
 
@@ -628,16 +593,16 @@ def technical_html(record):
     return "".join(out)
 
 
-def document(title, prefix, content, searching=False, edition_nav=True, study=False):
+def document(title, prefix, content, *, script=None, edition_nav=True, study=False):
     study_nav = f'<a href="{prefix}study/">Study</a> ' if study else ""
-    search_script = '<script defer src="../search.js"></script>' if searching else ""
-    jump = '' if searching or not edition_nav else '<a class="mobile-nav" href="#edition-nav">Editions</a>'
+    script_tag = f'<script defer src="{prefix}{script}"></script>' if script else ""
+    jump = '' if not edition_nav else '<a class="mobile-nav" href="#edition-nav">Contents</a>'
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>{html.escape(title)} · AI Infra News</title><link rel="stylesheet" href="{prefix}styles.css">
-<link rel="alternate" type="application/json" title="Agent search index" href="{prefix}index.json">{search_script}</head>
+<link rel="alternate" type="application/json" title="Agent search index" href="{prefix}index.json">{script_tag}</head>
 <body><a class="skip" href="#content">Skip to content</a><header class="mast"><div class="wrap">
 <a class="brand" href="{prefix}./">AI Infra News</a><nav aria-label="Site">{jump}<a href="{prefix}search/">Search</a>
 {study_nav}<a href="{prefix}info/">Info</a> <a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
@@ -667,25 +632,40 @@ def article_body(r, prefix):
     return "".join(part)
 
 
-def page(edition, editions, items, home, study=False):
+def page(edition, items, home, current, study=False):
     prefix = "" if home else "../"
     esc = html.escape
-    archive = []
-    for e in editions:
-        current = ' aria-current="page"' if e.slug == edition.slug else ""
-        archive.append(f'<li><a{current} href="{prefix}{e.slug}/">{esc(e.label)}</a></li>')
     articles, toc = [], []
-    for r in items:
+    for entry in items:
+        best = current[entry["id"]]
+        r = best if home else entry
         anchor = "item-" + r["id"]
         title = esc(r["title"])
         toc.append(f'<li><a href="#{anchor}">{title}</a></li>')
         published = f' · Published {esc(r["published_date"])}' if "published_date" in r else ""
+        publisher = r.get("publisher") or r["venue"]
         part = [f'<article id="{anchor}"><h2><a href="{prefix}{r["permalink"]}">{title}</a></h2>',
-                f'<p class="source">{link(r["publisher"], r["original_url"])}{published}</p>']
+                f'<p class="source">{link(publisher, r["original_url"])}{published}</p>']
+        if best is not entry:
+            if home:
+                part.append(f'<p class="meta">Showing {esc(best["edition"])} · '
+                            f'<a href="{entry["permalink"]}">Read the entry from this issue</a></p>')
+            else:
+                part.append(f'<p class="meta">Archived entry · <a href="../{best["permalink"]}">'
+                            f'Current reading ({esc(best["edition"])})</a></p>')
+        if not reviewed(r):
+            part.append('<p class="meta">No technical review recorded</p>')
+        if len(entry["appearances"]) > 1 or best.get("source_type") == "study":
+            part.append(f'<p class="meta"><a href="{prefix}search/?q={r["id"]}&amp;edition=all">'
+                        'Version history</a></p>')
+        if r.get("source_type") == "study":
+            part.append(f'<p>{esc(r["problem"])} <a href="{r["permalink"]}">Read the research note</a></p>')
+            articles.append("".join(part) + "</article>")
+            continue
         review = r.get("review")
         if review:
-            reviewed = esc(review["reviewed_on"])
-            part.append(f'<p class="meta">Technical review · <time datetime="{reviewed}">{reviewed}</time></p>')
+            reviewed_date = esc(review["reviewed_on"])
+            part.append(f'<p class="meta">Technical review · <time datetime="{reviewed_date}">{reviewed_date}</time></p>')
             if review.get("changes"):
                 part.append(f'<p>{esc(review["changes"])}</p>')
             part.append(article_body({"tags": r["tags"], **review}, prefix))
@@ -695,20 +675,27 @@ def page(edition, editions, items, home, study=False):
             part.append("</details>")
         articles.append("".join(part) + "</article>")
     intro = ""
+    if home:
+        # Keep bookmarks to home fragments usable after a new digest arrives.
+        here = {r["id"] for r in items}
+        intro = "".join(f'<p class="past-item" id="item-{key}">This article appeared in a previous issue. '
+                        f'<a href="{r["permalink"]}">Open article</a></p>'
+                        for key, r in current.items() if key not in here and r.get("source_type") != "study")
     if edition.window_start:
         bullets = "".join(f'<li><a href="#item-{key}">{esc(label)}</a></li>' for label, key in edition.highlights)
         scope = "".join(f"<p>{esc(note)}</p>" for note in edition.scope)
-        intro = (f'<h2>Findings</h2><ul>{bullets}</ul>' if bullets else "") + f'<h2>Coverage</h2>{scope}'
-    contents = (f'<div class="wrap doc"><aside class="side" id="edition-nav"><nav aria-label="Edition archive"><h2>Editions</h2>'
-                f'<ul>{"".join(archive)}</ul></nav><nav aria-label="On this page"><h2>On this page</h2>'
+        intro += (f'<h2>Findings</h2><ul>{bullets}</ul>' if bullets else "") + f'<h2>Coverage</h2>{scope}'
+    contents = (f'<div class="wrap doc"><aside class="side" id="edition-nav">'
+                f'<nav aria-label="On this page"><h2>On this page</h2>'
                 f'<ul>{"".join(toc)}</ul></nav></aside><main id="content"><h1>{esc(edition.label)}</h1>'
                 f'{intro}{"".join(articles)}</main></div>')
     return document(edition.label, prefix, contents, study=study)
 
 
 def conference_entries(records):
-    """Map catalog papers to the newest matching digest occurrence."""
-    return {r["original_url"]: r["permalink"] for r in reversed(records) if r.get("source_type") == "conference"}
+    """Map catalog papers to the preferred digest occurrence."""
+    return {r["original_url"]: r["permalink"] for r in current_records(records).values()
+            if r.get("source_type") == "conference"}
 
 
 def catalog_search(papers, entries):
@@ -729,28 +716,50 @@ def catalog_search(papers, entries):
             f'<ol>{"".join(rows)}</ol></details>')
 
 
-def search_page(records, papers=(), study=None):
+def search_page(records, papers=(), study=None, *, current=None, editions=()):
+    if current is None:
+        current = current_records(records + (study["papers"] if study else []))
     rows = []
+    visible = 0
     for r in records:
-        terms = html.escape(" ".join(search_fields(r)).lower(), quote=True)
-        display_date = ("Published " + r["published_date"]) if "published_date" in r else r["date"]
-        current = r.get("review", r)
-        labels = [display_date, r["publisher"]]
+        *terms, archive = search_fields(r, history=True)
+        terms = html.escape(" ".join(terms).lower(), quote=True)
+        extra = f' data-archive="{html.escape(archive.lower(), quote=True)}"' if archive else ""
+        hint = ('<div class="meta history-match" hidden>Match in the original text or change log. '
+                'Open the article to compare versions.</div>' if archive else "")
+        archived = current[r["id"]] is not r
+        if archived:
+            extra += ' data-archived hidden'
+        else:
+            visible += 1
+        reading = r.get("review", r)
+        labels = [r["edition"], r["publisher"]]
+        if r.get("published_date"):
+            labels.append("Published " + r["published_date"])
+        if archived:
+            labels.append("Archived")
         if "review" in r:
-            labels.append("Reviewed " + current["reviewed_on"])
-        meta = html.escape(" · ".join(labels + current.get("tags", r["tags"])))
-        rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
-                    f'</h2><div class="meta">{meta}</div><p>{html.escape(current["summary"])}</p></li>')
+            labels.append("Reviewed " + reading["reviewed_on"])
+        elif not reviewed(r):
+            labels.append("No technical review recorded")
+        meta = html.escape(" · ".join(labels + reading.get("tags", r["tags"])))
+        rows.append(f'<li data-terms="{terms}" data-edition="{r["edition"]}"{extra}>'
+                    f'<h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
+                    f'</h2><div class="meta">{meta}</div>{hint}<p>{html.escape(reading["summary"])}</p></li>')
     covered = conference_entries(records)
-    notes = conference_study.search_results(study, search_fields)
+    notes = conference_study.search_results(study, search_fields, current)
     if study:
         covered.update({p["original_url"]: p["permalink"] for p in study["papers"]})
     catalog = catalog_search(papers, covered)
+    options = "".join(f'<option value="{e.slug}">{html.escape(e.label)}</option>' for e in editions)
     content = ('<main id="content" class="wrap search"><h1>Search the archive</h1><label for="query">'
                'Search by topic, venue, hardware, metric or formula</label><input id="query" type="search" '
-               'autocomplete="off"><p class="count" id="matches" aria-live="polite">'
-               f'{len(rows)} digest entries</p>{notes}{catalog}<ul class="results">{"".join(rows)}</ul></main>')
-    return document("Search", "../", content, searching=True, study=study)
+               'autocomplete="off"><div class="scope" hidden><label for="edition">Scope</label>'
+               '<select id="edition"><option value="">Latest per source · reviewed first</option>'
+               f'<option value="all">All versions</option><optgroup label="Dated issues">{options}</optgroup>'
+               '</select><a id="issue" hidden>Open digest</a></div><p class="count" id="matches" aria-live="polite">'
+               f'{visible} digest entries</p>{notes}{catalog}<ul class="results">{"".join(rows)}</ul></main>')
+    return document("Search", "../", content, script="search.js", edition_nav=False, study=study)
 
 
 def conference_section(catalog, entries, notes=None):
@@ -809,7 +818,7 @@ def info_page(index):
     content.append('</section><section id="wechat"><h2>WeChat articles</h2>'
                    '<p>Selected articles, newest first within each account. Dates are publication dates in Shanghai. '
                    'Source cards provide English notes and links to publicly readable copies when available.</p>')
-    articles = [r for r in index["items"] if r.get("source_type") == "wechat"]
+    articles = [r for r in current_records(index["items"]).values() if r.get("source_type") == "wechat"]
     accounts = list(settings["wechat_accounts"])
     if any(not r.get("source_id") for r in articles):
         accounts.append({"id": None, "name": "Other WeChat articles", "account": ""})
@@ -821,12 +830,8 @@ def info_page(index):
         if not group:
             content.append('<p>No archived articles yet.</p>')
             continue
-        seen = set()
         content.append('<ul>')
         for r in group:
-            if r["id"] in seen:
-                continue
-            seen.add(r["id"])
             day = esc(r.get("published_date") or ("Edition " + r["date"]))
             card = ' · ' + link("Source card", r["source_card_url"]) if "source_card_url" in r else ""
             content.append(f'<li><time>{day}</time> · <a href="../{esc(r["permalink"])}">{esc(r["title"])}</a>'
@@ -873,17 +878,23 @@ def build(root, output):
     by_edition = {e.slug: [] for e in editions}
     for record in records:
         by_edition[record["edition"]].append(record)
+    latest = next((e for e in editions if not e.first and not e.window_start), editions[0])
+    current = current_records(records + index.get("study", {}).get("papers", []))
     files = {
         "info/index.html": info_page(index),
-        "index.html": page(editions[0], editions, by_edition[editions[0].slug], True, "study" in index),
+        "index.html": page(latest, by_edition[latest.slug], True, current, "study" in index),
         "index.json": json.dumps(index, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
-        "styles.css": CSS + "\n", "search.js": SEARCH_JS,
+        "styles.css": CSS + "\n",
+        "search.js": Path(__file__).with_name("search.js").read_text(encoding="utf-8"),
         "search/index.html": search_page(records, index["sources"].get("conferences", {}).get("papers", []),
-                                         index.get("study")),
+                                         index.get("study"), current=current, editions=editions),
     }
-    files.update({f"{e.slug}/index.html": page(e, editions, by_edition[e.slug], False, "study" in index)
+    files.update({f"{e.slug}/index.html": page(e, by_edition[e.slug], False, current, "study" in index)
                   for e in editions})
-    files.update(conference_study.render(index.get("study"), partial(document, study=True)))
+    if index.get("study"):
+        files["styles.css"] += conference_study.STUDY_CSS
+        files["study.js"] = Path(__file__).with_name("study.js").read_text(encoding="utf-8")
+        files.update(conference_study.render(index["study"], partial(document, study=True), current))
     output.mkdir(parents=True, exist_ok=True)
     for name, contents in files.items():
         path = output / name

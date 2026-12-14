@@ -80,7 +80,7 @@ jobs:
           expected = set(assets)
           study = json.loads((site / 'index.json').read_text()).get('study')
           if study:
-              expected.add('study/index.html')
+              expected.update({'study/index.html', 'study.js'})
               for row in [*study['guides'].values(), *study['papers']]:
                   if not re.fullmatch(r'study/(?:[a-f0-9]{24}|[a-z]+(?:-[a-z]+)+)/', row['permalink']):
                       raise SystemExit('Unexpected study path')

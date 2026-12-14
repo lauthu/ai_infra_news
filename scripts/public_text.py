@@ -34,8 +34,8 @@ def plain(raw):
     return None
 
 
-def search_fields(item):
-    """Share search text between Pages and FTS, keeping superseded claims at lower weight."""
+def search_fields(item, *, history=False):
+    """Keep superseded claims and change logs out of default Pages and FTS matches."""
     if item.get("source_type") == "study":
         prose = " ".join((item["id"], item["venue"], str(item["venue_year"]), item["version"],
                           item["coverage"], item["problem"], item["mechanism"], item["limits"], item["check"]))
@@ -51,8 +51,8 @@ def search_fields(item):
         prose.append(paper[1])
     current = item.get("review", item)
     archive = ""
-    if "review" in item:
-        archive = " ".join([*item["tags"], reading_text(item), evidence_text(item)])
+    if history and "review" in item:
+        archive = " ".join([*item["tags"], reading_text(item), evidence_text(item), current.get("changes", "")])
     prose.append(reading_text(current))
     tags = " ".join(current.get("tags", item["tags"]))
     return item["title"], tags, " ".join(prose), evidence_text(current), archive
@@ -60,7 +60,7 @@ def search_fields(item):
 
 def reading_text(item):
     return " ".join(item.get(k) or "" for k in (
-        "summary", "analysis", "editorial_context", "metric_provenance", "reviewed_on", "changes",
+        "summary", "analysis", "editorial_context", "metric_provenance", "reviewed_on",
     ))
 
 

@@ -9,11 +9,16 @@ import sys
 
 if __package__:
     from .public_text import search_fields
+    from .revisions import current_records, reading, reviewed
 else:
     from public_text import search_fields
+    from revisions import current_records, reading, reviewed
 
 
-def search(items, query, limit):
+def search(items, query, limit, *, history=False):
+    selected = current_records(items)
+    if not history:
+        items = list(selected.values())
     words = re.findall(r"[^\W_]+", query, re.UNICODE)
     if not words:
         raise ValueError("Enter at least one search term.")
@@ -31,7 +36,7 @@ def search(items, query, limit):
             "title, tags, prose, evidence, archive, tokenize='porter unicode61')"
         )
         for i, item in enumerate(items, start=1):
-            fields = search_fields(item)
+            fields = search_fields(item, history=history)
             if literals:
                 text = " ".join(fields)
                 if not all(pattern.search(text) for pattern in literals):
@@ -49,6 +54,11 @@ def search(items, query, limit):
         for row, in rows:
             item = items[row - 1]
             hit = {k: item[k] for k in fields if k in item}
+            hit["reviewed"] = reviewed(item)
+            if history:
+                hit["current"] = selected[item["id"]] is item
+            if item.get("summary"):
+                hit["summary"] = item["summary"]
             if item.get("source_type") == "conference":
                 hit.update(source_type="conference", venue=item["venue"], venue_year=item["venue_year"])
             if item.get("source_type") == "study":
@@ -64,12 +74,14 @@ def search(items, query, limit):
         connection.close()
 
 
-def get(items, source_id, edition):
+def get(items, source_id, edition=None):
     matches = [item for item in items if item["id"] == source_id
                and (edition is None or item["edition"] == edition)]
     if not matches:
         raise ValueError("No matching source in this index.")
-    item = max(matches, key=lambda item: (item["date"], item["edition"] == item["date"]))
+    if edition is None:
+        return reading(current_records(matches)[source_id])
+    item = matches[0]
     # Present the reviewed reading first without overwriting any original fields.
     return {"review": item["review"], **item} if "review" in item else item
 
@@ -101,8 +113,9 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     find = commands.add_parser("search", help="Rank records containing all search terms.")
     find.add_argument("terms", nargs="+")
+    find.add_argument("--history", action="store_true", help="Include older editions and superseded draft text.")
     find.add_argument("--limit", type=int, default=10)
-    show = commands.add_parser("get", help="Read the latest or a specific archived occurrence.")
+    show = commands.add_parser("get", help="Read the preferred review or a specific archived occurrence.")
     show.add_argument("id")
     show.add_argument("--edition", help="Edition slug from a search result.")
     lookup = commands.add_parser("papers", help="List conference titles and links, newest conference year first.")
@@ -131,7 +144,7 @@ def main():
             raise ValueError("Expected a version 1 Pages index.")
         notes = index.get("study", {}).get("papers", [])
         if args.command == "search":
-            result = search(index["items"] + notes, " ".join(args.terms), args.limit)
+            result = search(index["items"] + notes, " ".join(args.terms), args.limit, history=args.history)
         elif args.command == "study":
             if args.limit < 1:
                 raise ValueError("The result limit must be positive.")

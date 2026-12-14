@@ -82,6 +82,49 @@ class StudyTests(unittest.TestCase):
         self.assertNotIn("#page", files[self.rows[3]["permalink"] + "index.html"])
         self.assertEqual(study.reference("deck.pptx", "slides", 2), ("Slide 2", "deck.pptx"))
 
+    def test_overview_lists_each_paper_once_with_all_tag_filters(self):
+        snapshot = study.load(self.root)
+        snapshot["papers"][0].update(title="Transfer & scheduling", venue="USENIX ATC", venue_year=2025)
+        page = study.overview(snapshot)
+        self.assertIn('<option value="kv-cache">KV Cache</option>', page)
+        self.assertEqual(page.count('<option value="OSDI">'), 1)
+        self.assertIn('<option value="USENIX ATC">USENIX ATC</option>', page)
+        self.assertLess(page.index('<option value="2026">'), page.index('<option value="2025">'))
+        self.assertEqual(page.count('data-topics="kv-cache llm-serving"'), 4)
+        self.assertIn('data-conference="USENIX ATC" data-year="2025"', page)
+        self.assertEqual(page.count('data-coverage="paper"'), 2)
+        self.assertEqual(page.count('data-coverage="slides"'), 1)
+        self.assertEqual(page.count('data-coverage="abstract"'), 1)
+        self.assertIn('Transfer &amp; scheduling', page)
+        for item in [*snapshot["papers"], *snapshot["guides"].values()]:
+            self.assertEqual(page.count(f'href="../{item["permalink"]}"'), 1)
+
+    def test_filter_script_is_scoped_to_overview(self):
+        pages = study.render(study.load(self.root), build_pages.document)
+        self.assertEqual([path for path, html in pages.items() if 'src="../study.js"' in html],
+                         ["study/index.html"])
+        self.assertIn('href="../?topic=kv-cache"', pages["study/kv-cache/index.html"])
+        overview = pages["study/index.html"]
+        for key in ("topic", "conference", "year", "coverage", "q"):
+            self.assertIn(f'<label for="{key}">', overview)
+            self.assertIn(f'id="{key}"', overview)
+        self.assertIn('id="study-count" role="status"', overview)
+        self.assertIn('id="study-empty" hidden', overview)
+        self.assertIn('id="clear-filters"', overview)
+
+    def test_archived_study_link_and_default_search_visibility(self):
+        snapshot = study.load(self.root)
+        current = {p["id"]: p for p in snapshot["papers"]}
+        old, kept = snapshot["papers"][:2]
+        current[old["id"]] = dict(old, permalink="2026-12-15/#item-" + old["id"])
+        pages = study.render(snapshot, build_pages.document, current)
+        self.assertIn(f'href="../../2026-12-15/#item-{old["id"]}"', pages[old["permalink"] + "index.html"])
+        self.assertNotIn("Archived study note", pages[kept["permalink"] + "index.html"])
+        results = study.search_results(snapshot, lambda p: [p["title"]], current)
+        self.assertEqual(results.count(' data-archived hidden'), 1)
+        self.assertIn(f'data-archived hidden><a href="../{old["permalink"]}"', results)
+        self.assertIn('aria-live="polite">3</span>', results)
+
     def test_search_filter_and_exact_get(self):
         snap = self.root / "index.json"
         snap.write_text(json.dumps(build_pages.public_index(self.root, editions=[])))

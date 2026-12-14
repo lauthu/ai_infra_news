@@ -267,7 +267,14 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(record["published_date"], "2026-11-18")
         self.assertEqual(archive["highlights"][0]["permalink"], record["permalink"])
         self.assertIn("Published 2026-11-18", (self.output / archive["edition"] / "index.html").read_text())
-        self.assertNotIn("A technical summary.", (self.output / "index.html").read_text())
+        home = (self.output / "index.html").read_text()
+        self.assertIn("<h1>December 11, 2026</h1>", home)
+        self.assertIn("A technical summary.", home)
+        self.assertIn(f'href="{DAY}/#item-{key}">Read the entry from this issue', home)
+        self.assertNotIn("A technical summary.", (self.output / DAY / "index.html").read_text())
+        self.assertIn("On this page", home)
+        self.assertNotIn("Editions", home)
+        self.assertIn('id="edition"', (self.output / "search/index.html").read_text())
         for invalid in (review.replace("2026-11-18", "2026-11-11"), review.replace(key, "a" * 24)):
             with self.assertRaises(ValueError):
                 pages.parse_retrospective(invalid, pages.date.fromisoformat(DAY))

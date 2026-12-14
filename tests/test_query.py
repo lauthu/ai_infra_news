@@ -33,10 +33,26 @@ class QueryTests(unittest.TestCase):
             items.append(item)
         for item in items:
             item["appearances"] = [{"original_url": r["original_url"]} for r in items]
-        self.assertEqual(len(search(items, "abcdef123", 5)), 2)
-        self.assertEqual(len(search(items, "2612.16993", 5)), 2)
-        hit, = search(items, "2612.16993v1", 5)
+        for term in ("abcdef123", "2612.16993"):
+            hit, = search(items, term, 5)
+            self.assertEqual(hit["edition"], "2026-12-12")
+            self.assertFalse(hit["reviewed"])
+            self.assertEqual(len(search(items, term, 5, history=True)), 2)
+        self.assertEqual(search(items, "2612.16993v1", 5), [])
+        hit, = search(items, "2612.16993v1", 5, history=True)
+        self.assertFalse(hit["current"])
         self.assertEqual(get(items, hit["id"], hit["edition"]), items[0])
+
+    def test_delayed_correction_cannot_roll_back_reviewed_revision(self):
+        earlier = record("2026-12-14", "a", "Backfill", "Earlier hardware")
+        earlier.update(original_url="https://arxiv.org/html/2612.16993v2#S2",
+                       review={"summary": "Older revision", "reviewed_on": "2026-12-20"})
+        current = record("2026-12-12", "a", "Newer paper", "H100")
+        current.update(original_url="https://arxiv.org/abs/2612.16993v10", editorial_review=True)
+        for items in ([current, earlier], [earlier, current]):
+            self.assertEqual(get(items, "a")["edition"], current["edition"])
+            self.assertEqual(search(items, "backfill", 1), [])
+            self.assertEqual(search(items, "H100", 1)[0]["edition"], current["edition"])
 
     def test_query_matches_reference_table_cells(self):
         article = record("2026-12-11", "a", "Compiler", "")
@@ -48,8 +64,8 @@ class QueryTests(unittest.TestCase):
         old = record("2026-12-11-first", "a", "First", "")
         day = record("2026-12-11", "a", "Regular", "")
         updated = record("2026-12-12", "a", "New", "")
-        self.assertEqual(get([old, day], "a", None), day)
-        self.assertEqual(get([updated, old, day], "a", None), updated)
+        self.assertEqual(get([old, day], "a", None), dict(day, reviewed=False))
+        self.assertEqual(get([updated, old, day], "a", None), dict(updated, reviewed=False))
         self.assertEqual(get([old, day], "a", old["edition"]), old)
         with self.assertRaises(ValueError):
             get([day], "a", "2026-12-10")

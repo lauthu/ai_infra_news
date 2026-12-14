@@ -27,8 +27,8 @@ def daily_item(url, headline, published, source="wechat-tencent-tech"):
     item = {"id": pages.evidence_id(url), "published": published, "updated": published, "url": url,
             "source": source, "title": "原始文章标题"}
     draft = {"headline": headline, "summary": "The article describes the training setup.",
-             "why": "Examine the communication schedule.", "quote": "", "mode": "local model"}
-    _, block = edition.make_entry(item, draft, "Attributed WeChat feed excerpt", CARD)
+             "why": "Examine the communication schedule.", "quote": "", "mode": "editorial review"}
+    _, block = edition.make_entry(item, draft, "Verified WeChat article text", CARD)
     return block
 
 
@@ -156,6 +156,15 @@ class InfoTests(unittest.TestCase):
             self.assertIn(f'href="{destination}" rel="external noreferrer">Source card</a>', info)
         self.assertNotIn("This sentence exists only in the card body.", info + str(records))
         self.assertNotIn(CARD, info + str(records))
+
+    def test_unreviewed_daily_occurrence_keeps_previous_review_on_home_and_info(self):
+        daily = self.digests / f"{DAY}.md"
+        daily.write_text(daily.read_text().replace("editorial review", "local model"))
+        info = self.build()
+        for html in (info, (self.site / "index.html").read_text()):
+            self.assertIn("Training link study revisited", html)
+            self.assertNotIn("Training over slower links", html)
+        self.assertIn("Training over slower links", (self.site / DAY / "index.html").read_text())
 
     def test_deduplication_keeps_the_card_bound_to_its_own_appearance(self):
         # The daily entry supersedes a retrospective entry with an older card.

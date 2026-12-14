@@ -4,7 +4,7 @@ An English AI infrastructure reading journal for people and agents. Start with t
 
 ## Read on the web
 
-The [public reading site](https://lauthu.github.io/ai_infra_news/) groups English articles by edition. A technical entry links its mechanism, equations, figures and measurements to the primary paper, blog or implementation. Benchmark rows give the metric, unit, baseline and test conditions. The [search page](https://lauthu.github.io/ai_infra_news/search/) searches those conditions and table cells as well as titles and topics.
+The [public reading site](https://lauthu.github.io/ai_infra_news/) opens on the latest daily digest. Its sidebar lists only the articles in that issue. Use **Scope** in [Search](https://lauthu.github.io/ai_infra_news/search/) to open a dated issue or [browse all versions](https://lauthu.github.io/ai_infra_news/search/?edition=all). A technical entry links its mechanism, equations, figures and measurements to the primary paper, blog or implementation. Benchmark rows give the metric, unit, baseline and test conditions. The [search page](https://lauthu.github.io/ai_infra_news/search/) searches those conditions and table cells as well as titles and topics.
 
 For example, the [CoRE entry](https://lauthu.github.io/ai_infra_news/2026-12-11/#item-12f50028d9622156ddfda7d0) shows how a contiguous prefix determines cache reuse. The same intervention lowered mean time to first token on the Codex trace and raised it on SWE-agent. Both comparisons link to the authors’ table.
 
@@ -16,14 +16,20 @@ The [Info page](https://lauthu.github.io/ai_infra_news/info/) lists the daily ar
 
 ## Search and retrieve as an agent
 
-The [versioned JSON index](https://lauthu.github.io/ai_infra_news/index.json) is the same dataset rendered by Pages. Each entry has a source ID shared with the collector and a dated permalink relative to the site root. The pair of `id` and `edition` identifies the exact appearance. Separate editions can cover different revisions of the same paper. The ordered `outline` field contains a heading, a technical explanation and its source URL for each reviewed point. Both search interfaces index these explanations, the source ID and the original URL. Search for an arXiv number such as `2612.16993` to find archived revisions or include the version (`2612.16993v1`) to narrow the results. Read `sources` for the configured categories, keywords and accounts, or filter `items` by `source_type == "wechat"` and `source_id` to enumerate a specific account. On matching records, `account_name` preserves the publisher’s native name and `published_date` is the Shanghai publication date.
+The [versioned JSON index](https://lauthu.github.io/ai_infra_news/index.json) is the same dataset rendered by Pages. Each entry has a source ID shared with the collector and a dated permalink relative to the site root. The pair of `id` and `edition` identifies the exact appearance. Separate editions can cover different revisions of the same paper. The ordered `outline` field contains a heading, a technical explanation and its source URL for each reviewed point. Both search interfaces index these explanations, the source ID and the original URL. Search for an arXiv number such as `2612.16993` to find the current reading. Use **All versions** or `--history` to search earlier revisions. Include the version (`2612.16993v1`) to narrow the results. Read `sources` for the configured categories, keywords and accounts, or filter `items` by `source_type == "wechat"` and `source_id` to enumerate a specific account. On matching records, `account_name` preserves the publisher’s native name and `published_date` is the Shanghai publication date.
 
-If an item has a `review`, use that object's summary and evidence first. It includes `reviewed_on` and `changes`. The top-level article fields retain the original published version. Search prefers reviewed evidence and can still find terms in the original. A review keeps the same ID, edition and permalink.
+Pages and the CLI select **one reading per source ID before matching keywords**. An editorial review, a dated follow-up review, a retrospective or a conference study takes priority over an unreviewed draft. Among equally reviewed entries, the highest pinned arXiv revision wins, then the latest edition date. A regular digest breaks a same-day tie. A late correction to an older paper cannot displace a newer reviewed revision. If no review exists, the latest draft remains available with `reviewed: false`. Distinct source IDs stay separate, even when titles are similar.
+
+For a JSON client, look up `current[id]` and find the matching `id` and `edition` in `items` or `study.papers`. When `reading` is `review`, take the summary and evidence from the nested `review` object, including `reviewed_on` and `changes`. Otherwise read the record itself. The CLI's default `get` returns that reading at the top level. Never fill gaps in a review with figures or measurements from the earlier draft.
+
+Use `search --history` to include past editions, original text and change logs. The `current` flag identifies the preferred occurrence. Use `get ID --edition SLUG` for an exact archive record. Its top-level text retains the original and a supplementary `review` stays attached to its own edition. Dated links stay valid. On Pages, expand **Original edition** to compare the draft with its review.
 
 In a checkout, search the English editions and conference study with SQLite FTS5 and retrieve the complete matching record. Both commands write JSON to stdout and run offline.
 
 ```sh
 python3 scripts/query.py search "KV cache TTFT" --limit 3
+python3 scripts/query.py get 12f50028d9622156ddfda7d0
+python3 scripts/query.py search "2612.16993" --history
 python3 scripts/query.py get 12f50028d9622156ddfda7d0 --edition 2026-12-11
 ```
 
@@ -38,9 +44,10 @@ python3 scripts/query.py --index /tmp/ai-infra-news-index.json search "OpenSWE P
 
 ## Conference study
 
-The [technical reading guides](https://lauthu.github.io/ai_infra_news/study/) follow 766 records from the [December 14 catalog](https://github.com/lauthu/ai_infra_news/blob/5bb51d4444e7b9ccbdad063ead46c3bc5772f6fa/config/proceedings.json). Start with the [topic comparisons](topics/conference-study.md), then open a paper to inspect the mechanism, evidence, limits and a proposed test. Each paper counts once under its primary topic. Related tags help with retrieval across topics.
+The [technical reading guides](https://lauthu.github.io/ai_infra_news/study/) follow 766 records from the [December 14 catalog](https://github.com/lauthu/ai_infra_news/blob/5bb51d4444e7b9ccbdad063ead46c3bc5772f6fa/config/proceedings.json). Start with the [topic comparisons](topics/conference-study.md), then open a paper to inspect the mechanism, evidence, limits and a proposed test. Each paper counts once under its primary topic. [Filter KV Cache papers at OSDI](https://lauthu.github.io/ai_infra_news/study/?topic=kv-cache&conference=OSDI) or combine any topic and conference with a year, evidence type and title keywords. Topic filters include related tags. Copy the URL to share a selection. All paper links and guides remain accessible with JavaScript disabled.
 
 ```sh
+python3 scripts/query.py study --topic "KV Cache" --venue OSDI
 python3 scripts/query.py study "prefetch" --topic "KV Cache" --coverage paper --limit 4
 python3 scripts/query.py study "AllGather" --venue NSDI --year 2026
 ```

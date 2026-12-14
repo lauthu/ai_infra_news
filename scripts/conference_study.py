@@ -150,28 +150,72 @@ def counts(rows):
     return Counter(p["coverage"] for p in rows)
 
 
+STUDY_CSS = """
+.study-index{max-width:66rem;margin-block:1.5rem}
+.study-index h1{font-size:1.65rem;margin-bottom:.4rem}
+.study-index summary{cursor:pointer;color:var(--link)}
+.study-index nav{display:flex;flex-wrap:wrap;gap:.15rem .9rem;margin:.4rem 0}
+#study-filters{display:grid;grid-template-columns:1.65fr 1.4fr .7fr 1.15fr 1.4fr;gap:.65rem;margin-top:1rem}
+#study-filters label{min-width:0;font-size:.9rem;font-weight:600}
+#study-filters select,#study-filters input{display:block;width:100%;height:2.55rem;margin-top:.2rem;
+font:400 1rem system-ui,sans-serif;padding:.35rem;border:1px solid #79848d;border-radius:.2rem;background:var(--bg);color:var(--fg)}
+.study-status{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.5rem 0}
+#clear-filters{font:inherit;color:var(--link);text-decoration:underline;text-underline-offset:.16em;
+border:0;background:none;padding:.35rem 0;cursor:pointer}
+#clear-filters:disabled{color:var(--muted);text-decoration:none;cursor:default}
+#study-papers li{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:0 1rem;padding:.7rem 0}
+#study-papers strong{font-size:.9rem;font-weight:600}
+#study-papers .meta{grid-column:2}
+@media(max-width:58rem){#study-filters{grid-template-columns:1.6fr 1.4fr .7fr 1.2fr}
+#study-filters label:last-child{grid-column:1/-1}#study-filters input{max-width:none}}
+@media(max-width:44rem){#study-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+#study-papers li{display:block}#study-papers strong,#study-papers .meta{display:block}}
+@media(max-width:32rem){#study-filters label:nth-child(-n+2){grid-column:1/-1}}
+"""
+
+
+def selector(key, label, default, options):
+    values = ''.join(f'<option value="{esc(value)}">{esc(name)}</option>' for value, name in options)
+    return (f'<label for="{key}">{label}<select id="{key}">'
+            f'<option value="">{default}</option>{values}</select></label>')
+
+
 def overview(study):
     rows = study["papers"]
     totals = counts(rows)
-    parts = ['<main class="wrap search info" id="content"><h1>AI infrastructure conference study</h1>',
-             f'<p class="meta">{study["reviewed_on"]} · {len(rows)} papers · {study["model"]}</p>',
-             f'<p>For {totals["paper"]} records the review uses proceedings papers or public manuscripts. '
-             f'For the remaining records, {totals["slides"]} notes rely on conference presentations and '
-             f'{totals["abstract"]} on abstracts alone. The comparisons below use paper texts only. '
-             'Measurements come from the authors and have not been independently reproduced. '
-             'Some proceedings include workshops, tutorials, posters and artifact reports.</p>',
-             '<p><a href="../search/">Search the notes</a> · <a href="../info/#conferences">Weekly catalog</a></p>',
-             '<div class="table-wrap"><table><caption>Primary topics, one per paper</caption>'
-             '<thead><tr><th>Topic</th><th>Paper</th><th>Slides</th><th>Abstract</th></tr></thead><tbody>']
-    for topic, guide in study["guides"].items():
-        tally = counts(p for p in rows if p["tags"][0] == topic)
-        parts.append(f'<tr><th><a href="../{guide["permalink"]}">{topic}</a></th>'
-                     + ''.join(f'<td>{tally[k]}</td>' for k in LABELS) + '</tr>')
-    parts.append('</tbody></table></div>')
-    for topic, g in study["guides"].items():
-        parts.append(f'<section><h2><a href="../{g["permalink"]}">{topic}</a></h2>'
-                     f'<p><strong>{esc(g["question"])}</strong></p><p>{esc(g["summary"])}</p></section>')
-    return ''.join(parts) + '</main>'
+    venues = sorted({p["venue"] for p in rows}, key=str.casefold)
+    years = sorted({p["venue_year"] for p in rows}, reverse=True)
+    guides = ''.join(f'<a href="../{guide["permalink"]}">{topic}</a>'
+                     for topic, guide in study["guides"].items())
+    parts = ['<main class="wrap study-index" id="content"><h1>Conference study</h1>',
+             f'<nav class="meta" aria-label="Topic guides"><strong>Guides</strong>{guides}</nav>',
+             '<details class="meta"><summary>Review scope and evidence</summary>',
+             f'<p>Reviewed {study["reviewed_on"]} with {study["model"]}. '
+             f'{totals["paper"]} notes use proceedings papers or public manuscripts, '
+             f'{totals["slides"]} use conference presentations and {totals["abstract"]} use abstracts alone. '
+             'Guide comparisons use paper texts only. Measurements come from the authors and have not '
+             'been independently reproduced. Some proceedings include workshops, tutorials, posters '
+             'and artifact reports.</p><p>Filters match both primary and related topics. '
+             '<a href="../search/">Search the notes</a> · <a href="../info/#conferences">Weekly catalog</a></p></details>',
+             '<div id="study-filters" role="search" aria-label="Conference papers" hidden>',
+             selector("topic", "Topic", "All topics", ((slug(t), t) for t in TOPICS)),
+             selector("conference", "Conference", "All conferences", ((v, v) for v in venues)),
+             selector("year", "Year", "All", ((str(y), str(y)) for y in years)),
+             selector("coverage", "Evidence", "All evidence", LABELS.items()),
+             '<label for="q">Title<input id="q" type="search" placeholder="Title keywords"></label></div>',
+             f'<div class="study-status meta"><span id="study-count" role="status">{len(rows)} papers</span>',
+             '<button id="clear-filters" type="button" hidden>Clear filters</button></div>',
+             '<p id="study-empty" hidden>No papers match these filters. Try another topic or conference.</p>',
+             '<ul id="study-papers" class="results">']
+    for p in sorted(rows, key=lambda p: (-p["venue_year"], p["venue"].casefold(), p["title"].casefold())):
+        tags = " ".join(map(slug, p["tags"]))
+        venue = esc(p["venue"])
+        parts.append(f'<li data-topics="{tags}" data-conference="{venue}" '
+                     f'data-year="{p["venue_year"]}" data-coverage="{p["coverage"]}">'
+                     f'<strong>{venue} {p["venue_year"]}</strong>'
+                     f'<a href="../{p["permalink"]}">{esc(p["title"])}</a>'
+                     f'<span class="meta">{LABELS[p["coverage"]]} · {" · ".join(p["tags"])}</span></li>')
+    return ''.join(parts) + '</ul></main>'
 
 
 def note_link(p):
@@ -191,7 +235,8 @@ def guide_page(topic, guide, papers):
     out.append(f'<section><h2>What to measure</h2><p>{esc(guide["test"])}</p></section>')
     selected = sorted((p for p in papers.values() if p["tags"][0] == topic),
                       key=lambda p: (-p["venue_year"], p["venue"].casefold(), p["title"].casefold()))
-    out.append(f'<section><h2>Reading list · {len(selected)}</h2>')
+    out.append(f'<section><h2>Primary reading list · {len(selected)}</h2>'
+               f'<p><a href="../?topic={slug(topic)}">Browse all papers tagged {topic}</a></p>')
     for kind, label in LABELS.items():
         group = [p for p in selected if p["coverage"] == kind]
         if group:
@@ -201,7 +246,7 @@ def guide_page(topic, guide, papers):
     return ''.join(out) + '</section></main>'
 
 
-def reading(p):
+def reading(p, current=None):
     kind, source = p["coverage"], p["evidence_url"]
     tags = ' · '.join(f'<a href="../{slug(t)}/">{t}</a>' for t in p["tags"])
     out = ['<main id="content" class="wrap search note"><p><a href="../">Conference study</a> · ' + tags + '</p>',
@@ -210,6 +255,9 @@ def reading(p):
            f'<p class="meta">{LABELS[kind]} · Reviewed {p["date"]} with {MODEL} · '
            f'<a href="{esc(p["source_card_url"])}">Markdown</a></p>',
            '<p class="meta">Results are reported by the authors. No independent reproduction.</p>']
+    if current is not None and current[p["id"]] is not p:
+        url = esc(current[p["id"]]["permalink"])
+        out.append(f'<p>Archived study note · <a href="../../{url}">Read the current version</a></p>')
     if kind != "paper":
         out.append('<p><strong>Limited evidence.</strong> This note does not verify the full paper.</p>')
     for field, title in SECTIONS.items():
@@ -221,31 +269,33 @@ def reading(p):
     return ''.join(out) + '</main>'
 
 
-def render(study, document):
+def render(study, document, current=None):
     if not study:
         return {}
     papers = {p["id"]: p for p in study["papers"]}
-    pages = {"study/index.html": document("Conference study", "../", overview(study), edition_nav=False)}
+    pages = {"study/index.html": document("Conference study", "../", overview(study), script="study.js", edition_nav=False)}
     for topic, guide in study["guides"].items():
         pages[guide["permalink"] + "index.html"] = document(
             topic, "../../", guide_page(topic, guide, papers), edition_nav=False)
     for paper in papers.values():
         pages[paper["permalink"] + "index.html"] = document(
-            paper["title"], "../../", reading(paper), edition_nav=False)
+            paper["title"], "../../", reading(paper, current), edition_nav=False)
     return pages
 
 
-def search_results(study, search_fields):
+def search_results(study, search_fields, current=None):
     if not study:
         return ""
     papers = sorted(study["papers"], key=lambda p: (list(LABELS).index(p["coverage"]),
                                                     -p["venue_year"], p["title"].casefold()))
+    visible = sum(current is None or current[p["id"]] is p for p in papers)
     rows = ['<details id="study" class="catalog"><summary>Research notes · '
-            f'<span id="study-count" aria-live="polite">{len(papers)}</span></summary>'
+            f'<span id="study-count" aria-live="polite">{visible}</span></summary>'
             '<p><a href="../study/">Compare by topic</a></p><ol>']
     for p in papers:
         terms = esc(" ".join(search_fields(p)).lower())
-        rows.append(f'<li data-terms="{terms}"><a href="../{p["permalink"]}">{esc(p["title"])}</a>'
+        archived = ' data-archived hidden' if current is not None and current[p["id"]] is not p else ''
+        rows.append(f'<li data-terms="{terms}"{archived}><a href="../{p["permalink"]}">{esc(p["title"])}</a>'
                     f'<div class="meta">{p["venue"]} {p["venue_year"]} · {p["tags"][0]} · '
                     f'{LABELS[p["coverage"]]}</div></li>')
     return ''.join(rows) + '</ol></details>'
