@@ -70,6 +70,7 @@ jobs:
           "$py" scripts/check.py --public-archive
           "$py" scripts/build_pages.py --output "$site"
           python3 - "$site" <<'PY'
+          import json
           from datetime import date
           from pathlib import Path
           import re, sys
@@ -77,6 +78,13 @@ jobs:
           site = Path(sys.argv[1])
           assets = {'index.html', 'styles.css', 'index.json', 'info/index.html', 'search.js', 'search/index.html'}
           expected = set(assets)
+          study = json.loads((site / 'index.json').read_text()).get('study')
+          if study:
+              expected.add('study/index.html')
+              for row in [*study['guides'].values(), *study['papers']]:
+                  if not re.fullmatch(r'study/(?:[a-f0-9]{24}|[a-z]+(?:-[a-z]+)+)/', row['permalink']):
+                      raise SystemExit('Unexpected study path')
+                  expected.add(row['permalink'] + 'index.html')
           for note in Path('digests').glob('*.md'):
               if re.fullmatch(r'\d{4}-\d{2}-\d{2}', note.stem):
                   expected.add(f'{date.fromisoformat(note.stem)}/index.html')

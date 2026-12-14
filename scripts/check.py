@@ -120,6 +120,7 @@ def public_archive_errors(root):
     errors = []
     eligible = set()
     try:
+        build_pages.conference_study.load(root)
         for edition in build_pages.read_editions(root, report=errors.append):
             name = edition.slug.replace("-retrospective", ".retrospective").replace("-first", ".first")
             text = (root / "digests" / f"{name}.md").read_text(encoding="utf-8")

@@ -36,6 +36,10 @@ def plain(raw):
 
 def search_fields(item):
     """Share search text between Pages and FTS, keeping superseded claims at lower weight."""
+    if item.get("source_type") == "study":
+        prose = " ".join((item["id"], item["venue"], str(item["venue_year"]), item["version"],
+                          item["coverage"], item["problem"], item["mechanism"], item["limits"], item["check"]))
+        return item["title"], " ".join(item["tags"]), prose, item["result"], ""
     prose = [item.get(k) or "" for k in (
         "id", "publisher", "account_name", "source_id", "source_type",
         "published_date", "date", "edition", "original_url",

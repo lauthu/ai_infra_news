@@ -51,6 +51,9 @@ def search(items, query, limit):
             hit = {k: item[k] for k in fields if k in item}
             if item.get("source_type") == "conference":
                 hit.update(source_type="conference", venue=item["venue"], venue_year=item["venue_year"])
+            if item.get("source_type") == "study":
+                hit.update(source_type="study", venue=item["venue"], venue_year=item["venue_year"],
+                           coverage=item["coverage"], summary=item["problem"])
             if "review" in item:
                 review = item["review"]
                 hit.update(reviewed_on=review["reviewed_on"], summary=review["summary"],
@@ -107,6 +110,13 @@ def main():
     lookup.add_argument("--venue", help="Exact venue name, case insensitive.")
     lookup.add_argument("--year", type=int, help="Conference year.")
     lookup.add_argument("--limit", type=int, default=10)
+    study = commands.add_parser("study", help="Search reviewed conference notes, optionally by topic and evidence.")
+    study.add_argument("keywords", nargs="*")
+    study.add_argument("--topic", help="Primary or related topic, e.g. KV Cache.")
+    study.add_argument("--coverage", choices=["paper", "slides", "abstract"])
+    study.add_argument("--venue")
+    study.add_argument("--year", type=int)
+    study.add_argument("--limit", type=int, default=10)
     args = parser.parse_args()
     try:
         if args.index:
@@ -119,12 +129,22 @@ def main():
             index = public_index(Path(__file__).resolve().parents[1])
         if index.get("schema_version") != 1:
             raise ValueError("Expected a version 1 Pages index.")
+        notes = index.get("study", {}).get("papers", [])
         if args.command == "search":
-            result = search(index["items"], " ".join(args.terms), args.limit)
+            result = search(index["items"] + notes, " ".join(args.terms), args.limit)
+        elif args.command == "study":
+            if args.limit < 1:
+                raise ValueError("The result limit must be positive.")
+            rows = [p for p in notes
+                    if (not args.coverage or args.coverage == p["coverage"])
+                    and (not args.venue or args.venue.casefold() == p["venue"].casefold())
+                    and (not args.year or args.year == p["venue_year"])
+                    and (not args.topic or args.topic.casefold() in [t.casefold() for t in p["tags"]])]
+            result = search(rows, " ".join(args.keywords), args.limit) if args.keywords else rows[:args.limit]
         elif args.command == "papers":
             result = papers(index, " ".join(args.keywords), venue=args.venue, year=args.year, limit=args.limit)
         else:
-            result = get(index["items"], args.id, args.edition)
+            result = get(index["items"] + notes, args.id, args.edition)
     except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)

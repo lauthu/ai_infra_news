@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 import html
 import json
 import os
@@ -17,11 +18,12 @@ from urllib.parse import quote, urlsplit
 if __package__:
     from .public_text import plain, search_fields
     from .formula_mathml import formula_html
-    from . import conferences, wechat
+    from . import conference_study, conferences, wechat
     from .technical_evidence import evidence_id, load_evidence, outline_markdown
 else:
     from public_text import plain, search_fields
     from formula_mathml import formula_html
+    import conference_study
     import conferences
     import wechat
     from technical_evidence import evidence_id, load_evidence, outline_markdown
@@ -297,7 +299,7 @@ a{color:var(--link);text-underline-offset:.16em;overflow-wrap:anywhere}a:hover{t
 .wrap{width:min(76rem,100% - 2.5rem);margin:auto}.mast{border-bottom:1px solid var(--rule)}
 .mast .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.25rem;padding-block:.68rem}
 .brand{font-size:1.05rem;font-weight:700;color:var(--fg);margin-right:auto;text-decoration:none}
-.mast nav{display:flex;gap:1rem;font-size:.9rem}.mobile-nav{display:none}.doc{display:grid;grid-template-columns:minmax(12rem,16rem) minmax(0,50rem);gap:clamp(1.7rem,4vw,4rem);margin-block:2rem}
+.mast nav{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.9rem}.mobile-nav{display:none}.doc{display:grid;grid-template-columns:minmax(12rem,16rem) minmax(0,50rem);gap:clamp(1.7rem,4vw,4rem);margin-block:2rem}
 .side{border-right:1px solid var(--rule);padding-right:1.25rem;font-size:.89rem}.side h2{font-size:.9rem;margin:0 0 .4rem}
 .side ul,.results{list-style:none;padding:0;margin:0}.side li{margin:.3rem 0}.side nav+nav{margin-top:1.6rem}
 .side [aria-current=page]{color:var(--fg);font-weight:650}main{min-width:0}h1,h2,h3,h4{line-height:1.3;color:var(--fg);overflow-wrap:anywhere}
@@ -305,6 +307,7 @@ h1{font-size:clamp(1.6rem,4vw,2.05rem);margin:0 0 1.25rem}h2{font-size:1.25rem;m
 h3{font-size:1rem;margin:1.3rem 0 .4rem}p{margin:.55rem 0}article{border-top:1px solid var(--rule);padding:1.15rem 0 1.5rem;scroll-margin-top:.8rem}
 article h2 a{color:inherit;text-decoration:none}article h2 a:hover{text-decoration:underline}.source,.meta,figcaption,.count{font-size:.88rem;color:var(--muted)}
 .tags{display:flex;flex-wrap:wrap;gap:.25rem .75rem;list-style:none;padding:0;margin:.4rem 0;font-size:.85rem}
+.note h2{font-size:1.05rem;margin:1.35rem 0 .35rem}.note p{overflow-wrap:anywhere}
 .original{margin-top:1rem}.original summary{cursor:pointer;font-size:.9rem;color:var(--muted)}
 .table-wrap{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;margin:.4rem 0 .9rem;text-align:left;font-size:.89rem}
 th,td{border:1px solid var(--rule);padding:.45rem .55rem;vertical-align:top}th{background:var(--soft);font-weight:600}
@@ -342,6 +345,8 @@ const field = document.getElementById('query');
 const rows = document.querySelectorAll('.results [data-terms]');
 const count = document.getElementById('matches');
 const catalog = document.getElementById('catalog');
+const study = document.getElementById('study');
+const notes = document.querySelectorAll('#study [data-terms]');
 const papers = document.querySelectorAll('#catalog [data-terms]');
 function matcher(term) {
   // A query for v1 must not also match v10, or 32.6 within 132.6.
@@ -363,12 +368,18 @@ function update() {
   const checks = field.value.toLowerCase().trim().split(/\s+/u).filter(Boolean).map(matcher);
   const hits = filterRows(rows, checks);
   count.textContent = hits + (hits === 1 ? ' matching digest entry' : ' matching digest entries');
+  const found = filterRows(notes, checks);
+  if (study) {
+    document.getElementById('study-count').textContent = found;
+    study.hidden = found === 0;
+    study.open = checks.length > 0 && found > 0 && !hits;
+  }
   if (catalog) {
     const matches = filterRows(papers, checks);
     document.getElementById('paper-count').textContent = matches;
     catalog.hidden = matches === 0;
     if (!checks.length || !matches) catalog.open = false;
-    else if (!hits) catalog.open = true;
+    else catalog.open = !hits && !found;
   }
 }
 field.value = new URLSearchParams(location.search).get('q') || '';
@@ -539,8 +550,12 @@ def public_index(root, *, editions=None):
     catalog = conferences.load(root)
     if catalog:
         settings["conferences"] = catalog
-    return {"schema_version": 1, "items": make_records(root, editions, settings["wechat_accounts"]),
-            "retrospectives": reviews, "sources": settings}
+    index = {"schema_version": 1, "items": make_records(root, editions, settings["wechat_accounts"]),
+             "retrospectives": reviews, "sources": settings}
+    study = conference_study.load(root)
+    if study:
+        index["study"] = study
+    return index
 
 
 def link(label, url):
@@ -613,7 +628,8 @@ def technical_html(record):
     return "".join(out)
 
 
-def document(title, prefix, content, searching=False, edition_nav=True):
+def document(title, prefix, content, searching=False, edition_nav=True, study=False):
+    study_nav = f'<a href="{prefix}study/">Study</a> ' if study else ""
     search_script = '<script defer src="../search.js"></script>' if searching else ""
     jump = '' if searching or not edition_nav else '<a class="mobile-nav" href="#edition-nav">Editions</a>'
     return f'''<!doctype html>
@@ -624,7 +640,7 @@ def document(title, prefix, content, searching=False, edition_nav=True):
 <link rel="alternate" type="application/json" title="Agent search index" href="{prefix}index.json">{search_script}</head>
 <body><a class="skip" href="#content">Skip to content</a><header class="mast"><div class="wrap">
 <a class="brand" href="{prefix}./">AI Infra News</a><nav aria-label="Site">{jump}<a href="{prefix}search/">Search</a>
-<a href="{prefix}info/">Info</a> <a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
+{study_nav}<a href="{prefix}info/">Info</a> <a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
 '''
 
 
@@ -651,7 +667,7 @@ def article_body(r, prefix):
     return "".join(part)
 
 
-def page(edition, editions, items, home):
+def page(edition, editions, items, home, study=False):
     prefix = "" if home else "../"
     esc = html.escape
     archive = []
@@ -687,7 +703,7 @@ def page(edition, editions, items, home):
                 f'<ul>{"".join(archive)}</ul></nav><nav aria-label="On this page"><h2>On this page</h2>'
                 f'<ul>{"".join(toc)}</ul></nav></aside><main id="content"><h1>{esc(edition.label)}</h1>'
                 f'{intro}{"".join(articles)}</main></div>')
-    return document(edition.label, prefix, contents)
+    return document(edition.label, prefix, contents, study=study)
 
 
 def conference_entries(records):
@@ -713,7 +729,7 @@ def catalog_search(papers, entries):
             f'<ol>{"".join(rows)}</ol></details>')
 
 
-def search_page(records, papers=()):
+def search_page(records, papers=(), study=None):
     rows = []
     for r in records:
         terms = html.escape(" ".join(search_fields(r)).lower(), quote=True)
@@ -725,15 +741,19 @@ def search_page(records, papers=()):
         meta = html.escape(" · ".join(labels + current.get("tags", r["tags"])))
         rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
                     f'</h2><div class="meta">{meta}</div><p>{html.escape(current["summary"])}</p></li>')
-    catalog = catalog_search(papers, conference_entries(records))
+    covered = conference_entries(records)
+    notes = conference_study.search_results(study, search_fields)
+    if study:
+        covered.update({p["original_url"]: p["permalink"] for p in study["papers"]})
+    catalog = catalog_search(papers, covered)
     content = ('<main id="content" class="wrap search"><h1>Search the archive</h1><label for="query">'
                'Search by topic, venue, hardware, metric or formula</label><input id="query" type="search" '
                'autocomplete="off"><p class="count" id="matches" aria-live="polite">'
-               f'{len(rows)} digest entries</p>{catalog}<ul class="results">{"".join(rows)}</ul></main>')
-    return document("Search", "../", content, searching=True)
+               f'{len(rows)} digest entries</p>{notes}{catalog}<ul class="results">{"".join(rows)}</ul></main>')
+    return document("Search", "../", content, searching=True, study=study)
 
 
-def conference_section(catalog, entries):
+def conference_section(catalog, entries, notes=None):
     by_venue = {}
     for paper in catalog["papers"]:
         by_venue.setdefault(paper["venue"], {}).setdefault(paper["year"], []).append(paper)
@@ -754,6 +774,9 @@ def conference_section(catalog, entries):
             for paper in sorted(years[year], key=lambda p: p["title"].casefold()):
                 permalink = entries.get(paper["url"])
                 entry = f' · <a href="../{html.escape(permalink)}">Digest entry</a>' if permalink else ""
+                if notes and paper["url"] in notes:
+                    study = notes[paper["url"]]
+                    entry += f' · <a href="../{study["permalink"]}">{conference_study.LABELS[study["coverage"]]} note</a>'
                 out.append(f'<li>{link(paper["title"], paper["url"])}{entry}</li>')
             out.append('</ol>')
         out.append('</details>')
@@ -811,9 +834,10 @@ def info_page(index):
         content.append('</ul>')
     content.append('</section>')
     if catalog:
-        content.append(conference_section(catalog, conference_entries(index["items"])))
+        notes = {p["original_url"]: p for p in index.get("study", {}).get("papers", [])}
+        content.append(conference_section(catalog, conference_entries(index["items"]), notes))
     content.append('</main>')
-    return document("Info", "../", "".join(content), edition_nav=False)
+    return document("Info", "../", "".join(content), edition_nav=False, study="study" in index)
 
 
 def inside(path, parent):
@@ -851,17 +875,20 @@ def build(root, output):
         by_edition[record["edition"]].append(record)
     files = {
         "info/index.html": info_page(index),
-        "index.html": page(editions[0], editions, by_edition[editions[0].slug], True),
+        "index.html": page(editions[0], editions, by_edition[editions[0].slug], True, "study" in index),
         "index.json": json.dumps(index, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
         "styles.css": CSS + "\n", "search.js": SEARCH_JS,
-        "search/index.html": search_page(records, index["sources"].get("conferences", {}).get("papers", [])),
+        "search/index.html": search_page(records, index["sources"].get("conferences", {}).get("papers", []),
+                                         index.get("study")),
     }
-    files.update({f"{e.slug}/index.html": page(e, editions, by_edition[e.slug], False) for e in editions})
+    files.update({f"{e.slug}/index.html": page(e, editions, by_edition[e.slug], False, "study" in index)
+                  for e in editions})
+    files.update(conference_study.render(index.get("study"), partial(document, study=True)))
     output.mkdir(parents=True, exist_ok=True)
     for name, contents in files.items():
         path = output / name
         if "/" in name:
-            path.parent.mkdir(exist_ok=False)
+            path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("x", encoding="utf-8") as handle:
             handle.write(contents)
     return len(editions), sum(len(e.items) for e in editions)

@@ -20,7 +20,7 @@ The [versioned JSON index](https://lauthu.github.io/ai_infra_news/index.json) is
 
 If an item has a `review`, use that object's summary and evidence first. It includes `reviewed_on` and `changes`. The top-level article fields retain the original published version. Search prefers reviewed evidence and can still find terms in the original. A review keeps the same ID, edition and permalink.
 
-In a checkout, search the current English editions with SQLite FTS5 and retrieve the complete matching record. Both commands write JSON to stdout and run offline.
+In a checkout, search the English editions and conference study with SQLite FTS5 and retrieve the complete matching record. Both commands write JSON to stdout and run offline.
 
 ```sh
 python3 scripts/query.py search "KV cache TTFT" --limit 3
@@ -36,6 +36,19 @@ python3 scripts/query.py --index /tmp/ai-infra-news-index.json search "OpenSWE P
 
 `formulas` pairs expressions with context and source links. `metrics` holds source-reported values, units, baseline descriptions, workload conditions and citations. An optional numeric `baseline_value` uses the reported value’s unit. `result_tables` keeps excerpts in source row and column order. `figures` points to figures and tables in the original. An empty list means the archive has no structured evidence in that field. Use dated permalinks to share findings and the field’s `source_url` to verify them.
 
+## Conference study
+
+The [technical reading guides](https://lauthu.github.io/ai_infra_news/study/) follow 766 records from the [December 14 catalog](https://github.com/lauthu/ai_infra_news/blob/5bb51d4444e7b9ccbdad063ead46c3bc5772f6fa/config/proceedings.json). Start with the [topic comparisons](topics/conference-study.md), then open a paper to inspect the mechanism, evidence, limits and a proposed test. Each paper counts once under its primary topic. Related tags help with retrieval across topics.
+
+```sh
+python3 scripts/query.py study "prefetch" --topic "KV Cache" --coverage paper --limit 4
+python3 scripts/query.py study "AllGather" --venue NSDI --year 2026
+```
+
+Use `study.papers` and `study.guides` in [index.json](https://lauthu.github.io/ai_infra_news/index.json). Match a comparison's `papers` to note IDs. Read `tags[0]` for the primary topic and check `coverage` before using a claim. The values `paper`, `slides` and `abstract` identify the source available to the reviewer. Only papers support cross-paper comparisons. For statistics, keep `result` together with `limits`, `version`, `evidence_url` and `result_page`. Page numbers start at one in the reviewed file, including cover sheets. Abstracts have no page locator. The venue record and the public manuscript may differ. The version label and SHA-256 identify the material used, including the text of an abstract when only that was available.
+
+GPT-6.3 Astra Ultra reviewed the retrieved texts and separately checked the drafts against passages from the cited pages. Page anchors were checked against extracted text. The eight longest manuscripts received an additional check of their remaining pages. Text extraction can miss details embedded in plots. Results are author-reported. The review did not reproduce the experiments. The [study manifest](config/conference-study.json) pins membership separately from the changing weekly catalog. The English Markdown notes are the source for the review pages. Daily selection recognizes committed cards and moves on to new candidates.
+
 ## Conference papers
 
 [Browse by venue and year](https://lauthu.github.io/ai_infra_news/info/#conferences) or [search titles](https://lauthu.github.io/ai_infra_news/search/?q=OSDI%20KV%20cache). The [catalog](config/proceedings.json) is a reading list. An entry identifies a paper, its venue and the topics matched by its title. Read the paper or an archived digest before relying on its conclusions.
@@ -45,11 +58,11 @@ python3 scripts/query.py papers "KV cache" --venue OSDI --year 2026
 python3 scripts/query.py papers "collective communication" --limit 5
 ```
 
-The same records are available under `sources.conferences.papers` in [index.json](https://lauthu.github.io/ai_infra_news/index.json). Published conference notes live in `items` with `source_type` set to `conference`, plus `venue` and `venue_year`. Match the paper's `url` to `original_url` for a digest link. Where present, use the dated `review` before the original fields.
+The same records are available under `sources.conferences.papers` in [index.json](https://lauthu.github.io/ai_infra_news/index.json). Daily conference entries live in `items` with `source_type` set to `conference`, plus `venue` and `venue_year`. Match the paper's `url` to `original_url` for a digest link. Where present, use the dated `review` before the original fields.
 
 The [weekly workflow](.github/workflows/proceedings.yml) runs on Sundays at 08:27 Asia/Shanghai. It streams [DBLP's public XML](https://dblp.org/xml/) on a hosted runner and supplements recent editions from [USENIX](https://www.usenix.org/conferences), [MLSys](https://proceedings.mlsys.org/), [ICLR](https://iclr.cc/), [SC](https://supercomputing.org/) and [PVLDB](https://www.vldb.org/pvldb/). Only the screened title catalog is committed. A refresh never sends a digest issue.
 
-- The [venue list](scripts/conferences.py) covers systems, networking, ML, architecture, databases and compilers. ISC means ISC High Performance. SC has a separate proceedings stream. [Selection rules](scripts/refresh_proceedings.py) use main proceedings identifiers, the PLDI issue of PACMPL, [SIGMOD issues of PACMMOD](https://2026.sigmod.org/sigmod_papers.shtml) and PVLDB volumes. They exclude workshop and companion proceedings. Volume years can differ from publication dates.
+- The [venue list](scripts/conferences.py) covers systems, networking, ML, architecture, databases and compilers. ISC means ISC High Performance. SC has a separate proceedings stream. [Selection rules](scripts/refresh_proceedings.py) use main proceedings identifiers, the PLDI issue of PACMPL, [SIGMOD issues of PACMMOD](https://2026.sigmod.org/sigmod_papers.shtml) and PVLDB volumes. Separate workshop and companion volumes are excluded. A selected volume can still contain posters, workshops, tutorials and artifact evaluations. For example, SIGCOMM 2026 includes [NAIC](https://conferences.sigcomm.org/sigcomm/2026/naic/), [HotOptics](https://conferences.sigcomm.org/sigcomm/2026/hotoptics/), [MOSAIC](https://conferences.sigcomm.org/sigcomm/2026/mosaic/) and [MemNetAI](https://conferences.sigcomm.org/sigcomm/2026/memnetai/). Volume years can differ from publication dates.
 - The scan covers the current and previous calendar years, including papers already listed for the next edition. `first_seen` dates discovery by this archive. Coverage depends on indexing lag, publisher access and [title filters](config/conference-topics.json) that extend the [daily keywords](config/interests.json). A title match alone can miss relevant work or include a false positive.
 - The daily selector uses up to one unfilled slot for a rotating proceedings paper. It checks URLs and normalized original titles against committed sources and the day's shortlist. A substantially renamed preprint may still need manual matching. The local editor reads the paper. The hosted fallback requires a title-matched publisher abstract and skips an unavailable source. A skipped paper remains in the catalog.
 
