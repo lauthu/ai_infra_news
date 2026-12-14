@@ -35,7 +35,9 @@ CARD_NAME = re.compile(r"sources/(?P<month>[0-9]{4}-[0-9]{2})/(?P<day>(?P=month)
 SOURCE_REPOSITORY = "https://github.com/lauthu/ai_infra_news/blob/main/"
 META = (r"\*(?:arXiv|vLLM Blog|NVIDIA Developer Blog|Meituan Tech|SGLang releases|vLLM releases|"
         r"FlashInfer releases|Reading inbox|WeChat); (?:verified wechat article text|attributed wechat feed excerpt|publisher abstract|selected paragraphs from the original|"
-        r"publisher page description|feed excerpt|title and link only|reviewed original article|upstream commit comparison); (?:local model|source excerpt|metadata|editorial review)\.\*")
+        r"publisher page description|feed excerpt|title and link only|reviewed original article|upstream commit comparison); "
+        r"(?P<method>local model|source excerpt|metadata|editorial review)\.\*")
+FALLBACK_METHODS = frozenset(("local model", "source excerpt", "metadata"))
 ORIGINAL_LINK = r" · \[Original source\]\((?P<original>https://[^\s()<>]+)\)"
 TRAILER = re.compile(r"(.+?) " + META + r" " + CARD + ORIGINAL_LINK)
 FIRST_TRAILER = re.compile(r"(.+?) " + CARD + r" · \[(?:Paper, section \d+(?:\.\d+)*|Figure \d+)\]"
@@ -54,6 +56,7 @@ class Item:
     published_date: str = ""
     card: str = ""
     outline_block: str = ""
+    method: str = ""
 
 
 @dataclass(frozen=True)
@@ -162,7 +165,8 @@ def parse_edition(text, day, first=False, report=None):
         body = body[:-1] + [match[1]]
         content = [plain(field) for field in [title] + body]
         if source and all(content):
-            items.append(Item(content[0], tuple(content[1:]), *source, published, match["card"], outline_block))
+            items.append(Item(content[0], tuple(content[1:]), *source, published, match["card"], outline_block,
+                              method=match["method"] if not first else ""))
     omitted = len(sections) - len(items)
     if omitted and report:
         report(f"{day}: omitted {omitted} unrecognized or unsafe item section(s)")
@@ -281,6 +285,7 @@ h1{font-size:clamp(1.6rem,4vw,2.05rem);margin:0 0 1.25rem}h2{font-size:1.25rem;m
 h3{font-size:1rem;margin:1.3rem 0 .4rem}p{margin:.55rem 0}article{border-top:1px solid var(--rule);padding:1.15rem 0 1.5rem;scroll-margin-top:.8rem}
 article h2 a{color:inherit;text-decoration:none}article h2 a:hover{text-decoration:underline}.source,.meta,figcaption,.count{font-size:.88rem;color:var(--muted)}
 .tags{display:flex;flex-wrap:wrap;gap:.25rem .75rem;list-style:none;padding:0;margin:.4rem 0;font-size:.85rem}
+.original{margin-top:1rem}.original summary{cursor:pointer;font-size:.9rem;color:var(--muted)}
 .table-wrap{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;margin:.4rem 0 .9rem;text-align:left;font-size:.89rem}
 th,td{border:1px solid var(--rule);padding:.45rem .55rem;vertical-align:top}th{background:var(--soft);font-weight:600}
 caption{font-weight:600;text-align:left;margin:.4rem 0}figure{margin:.8rem 0}figure p{margin:.25rem 0}pre{background:var(--soft);border-left:3px solid var(--rule);margin:.35rem 0;padding:.65rem .8rem;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -387,6 +392,16 @@ def source_card_url(root, relative, key):
 
 def make_records(root, editions, accounts=()):
     """Each appearance has its own record so revisions retain their evidence and reading context."""
+    reviews = root / "reviews"
+    has_reviews = reviews.is_dir()
+    if reviews.is_symlink() or (reviews.exists() and not has_reviews):
+        raise ValueError("Expected a regular reviews directory")
+    if has_reviews:
+        if __package__:
+            from .news_reviews import review_for
+        else:
+            from news_reviews import review_for
+
     records, appearances = [], {}
     by_biz = {a["biz"]: a for a in accounts}
     for edition in editions:
@@ -431,6 +446,16 @@ def make_records(root, editions, accounts=()):
                 record["editorial_context"] = context
             if record["metrics"]:
                 record["metric_provenance"] = "source-reported"
+            if has_reviews and edition.slug == record["date"]:
+                review = review_for(root, edition.slug, key, item.url)
+                if review and item.method not in FALLBACK_METHODS:
+                    raise ValueError(f"Only fallback entries can receive a review ({edition.slug}, {key})")
+                if review and review["headline"] != item.title:
+                    raise ValueError(f"Review does not match the archived title ({edition.slug}, {key})")
+                if review:
+                    record["review"] = {k: v for k, v in review.items() if k != "headline"}
+                    if review.get("metrics"):
+                        record["review"]["metric_provenance"] = "source-reported"
             appearances.setdefault(key, []).append({k: record[k] for k in ("edition", "original_url", "permalink")})
             records.append(record)
     for r in records:
@@ -522,13 +547,13 @@ def metric_table(metrics):
 
 def technical_html(record):
     out = []
-    if record["formulas"]:
+    if record.get("formulas"):
         out.append("<h3>Formulas</h3>")
         for f in record["formulas"]:
             out.append(f'<figure><figcaption>{link(f["label"], f["source_url"])}</figcaption>'
                        f'{formula_html(f)}<p>{html.escape(f["context"])}</p></figure>')
-    out.append(metric_table(record["metrics"]))
-    for table in record["result_tables"]:
+    out.append(metric_table(record.get("metrics", [])))
+    for table in record.get("result_tables", []):
         heads = "".join(f'<th scope="col">{html.escape(c)}</th>' for c in table["columns"])
         rows = []
         for cells in table["rows"]:
@@ -536,7 +561,7 @@ def technical_html(record):
         caption = link(table["label"] + " (excerpt)", table["source_url"])
         out.append(f'<div class="table-wrap"><table><caption>{caption}</caption><thead><tr>{heads}'
                    f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
-    if record["figures"]:
+    if record.get("figures"):
         out.append("<h3>Figures in the source</h3><ul>")
         for fig in record["figures"]:
             out.append(f'<li>{link(fig["label"], fig["source_url"])} — {html.escape(fig["description"])}</li>')
@@ -559,6 +584,29 @@ def document(title, prefix, content, searching=False, edition_nav=True):
 '''
 
 
+def article_body(r, prefix):
+    esc = html.escape
+    part = [f'<p>{esc(r["summary"])}</p>']
+    if r.get("editorial_context"):
+        part.append(f'<p>{esc(r["editorial_context"])}</p>')
+    if r["analysis"]:
+        if r["analysis_url"]:
+            part.append(f'<h3>Technical analysis</h3><p>{esc(r["analysis"])} '
+                        f'{link("Evidence", r["analysis_url"])}</p>')
+        else:
+            part.append(f'<p>{esc(r["analysis"])}</p>')
+    if r.get("outline"):
+        points = (f'<li><strong>{esc(p["heading"])}</strong> — {esc(p["body"])} '
+                  f'{link("Source", p["source_url"])}</li>' for p in r["outline"])
+        part.append('<h3>Technical outline</h3><ul class="outline">' + "".join(points) + '</ul>')
+    part.append(bar_comparisons(r.get("metrics", [])))
+    part.append(technical_html(r))
+    if r.get("tags"):
+        tags = "".join(f'<li><a href="{prefix}search/?q={quote(t, safe="")}">{esc(t)}</a></li>' for t in r["tags"])
+        part.append(f'<ul class="tags" aria-label="Topics">{tags}</ul>')
+    return "".join(part)
+
+
 def page(edition, editions, items, home):
     prefix = "" if home else "../"
     esc = html.escape
@@ -573,25 +621,18 @@ def page(edition, editions, items, home):
         toc.append(f'<li><a href="#{anchor}">{title}</a></li>')
         published = f' · Published {esc(r["published_date"])}' if "published_date" in r else ""
         part = [f'<article id="{anchor}"><h2><a href="{prefix}{r["permalink"]}">{title}</a></h2>',
-                f'<p class="source">{link(r["publisher"], r["original_url"])}{published}</p>',
-                f'<p>{esc(r["summary"])}</p>']
-        if r.get("editorial_context"):
-            part.append(f'<p>{esc(r["editorial_context"])}</p>')
-        if r["analysis"]:
-            if r["analysis_url"]:
-                part.append(f'<h3>Technical analysis</h3><p>{esc(r["analysis"])} '
-                            f'{link("Evidence", r["analysis_url"])}</p>')
-            else:
-                part.append(f'<p>{esc(r["analysis"])}</p>')
-        if r["outline"]:
-            points = (f'<li><strong>{esc(p["heading"])}</strong> — {esc(p["body"])} '
-                      f'{link("Source", p["source_url"])}</li>' for p in r["outline"])
-            part.append('<h3>Technical outline</h3><ul class="outline">' + "".join(points) + '</ul>')
-        part.append(bar_comparisons(r["metrics"]))
-        part.append(technical_html(r))
-        if r["tags"]:
-            tags = "".join(f'<li><a href="{prefix}search/?q={quote(t, safe="")}">{esc(t)}</a></li>' for t in r["tags"])
-            part.append(f'<ul class="tags" aria-label="Topics">{tags}</ul>')
+                f'<p class="source">{link(r["publisher"], r["original_url"])}{published}</p>']
+        review = r.get("review")
+        if review:
+            reviewed = esc(review["reviewed_on"])
+            part.append(f'<p class="meta">Technical review · <time datetime="{reviewed}">{reviewed}</time></p>')
+            if review.get("changes"):
+                part.append(f'<p>{esc(review["changes"])}</p>')
+            part.append(article_body({"tags": r["tags"], **review}, prefix))
+            part.append(f'<details class="original"><summary>Original edition · {esc(r["date"])}</summary>')
+        part.append(article_body(r, prefix))
+        if review:
+            part.append("</details>")
         articles.append("".join(part) + "</article>")
     intro = ""
     if edition.window_start:
@@ -610,9 +651,13 @@ def search_page(records):
     for r in records:
         terms = html.escape(" ".join(search_fields(r)).lower(), quote=True)
         display_date = ("Published " + r["published_date"]) if "published_date" in r else r["date"]
-        meta = html.escape(" · ".join([display_date, r["publisher"]] + r["tags"]))
+        current = r.get("review", r)
+        labels = [display_date, r["publisher"]]
+        if "review" in r:
+            labels.append("Reviewed " + current["reviewed_on"])
+        meta = html.escape(" · ".join(labels + current.get("tags", r["tags"])))
         rows.append(f'<li data-terms="{terms}"><h2><a href="../{r["permalink"]}">{html.escape(r["title"])}</a>'
-                    f'</h2><div class="meta">{meta}</div><p>{html.escape(r["summary"])}</p></li>')
+                    f'</h2><div class="meta">{meta}</div><p>{html.escape(current["summary"])}</p></li>')
     content = ('<main id="content" class="wrap search"><h1>Search the archive</h1><label for="query">'
                'Find items by topic, hardware, metric or formula</label><input id="query" type="search" '
                'autocomplete="off"><p class="count" id="matches" aria-live="polite">'

@@ -335,6 +335,12 @@ def supplement(root, item, coverage, editing, edition_slug=None):
     except ValueError:
         # Unusable publisher material should not prevent the rest of the edition from being archived.
         return None
+    return serialize(root, data, edition_slug)
+
+
+def serialize(root, data, edition_slug):
+    """Name and encode one validated sidecar using the archive's revision rules."""
+    url = data["source_url"]
     key = evidence_id(url)
     revision = collect.urls(url)[2]
     if revision:

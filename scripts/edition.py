@@ -143,7 +143,9 @@ def make_entry(item, editing, coverage, card):
     fields["coverage"] = coverage
     meta = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items())
     evidence = "The original material was not independently reproduced."
-    if quote_text and mode == "local model":
+    if editing.get("reviewed_evidence"):
+        evidence = "Technical review by Codex. " + evidence
+    elif quote_text and mode == "local model":
         evidence = f"Supporting source text: “{quote_text}”. {evidence}"
     elif mode == "metadata":
         evidence = "The available metadata supports discovery only."
@@ -250,6 +252,14 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         if len(selected) != 1:
             raise ValueError("The source ID must identify one item in the published shortlist")
         report = dict(report, candidates=selected)
+    return archive_selected(root, day, report, model=model, preview=preview, published_preview=published_preview,
+                            wechat_preview=wechat_preview, public=public)
+
+
+def archive_selected(root, day, report, *, model=None, preview=None, published_preview=False,
+                     wechat_preview=False, public=False, reviewed=None):
+    """Use the same writer and public projection checks for generated and reviewed editions."""
+    output = preview.resolve() if preview is not None else root
     relative = report["digest"]
     result = {"status": report["status"], "digest": relative, "candidates": 0, "methods": {}, "deep": [],
               "deferred_wechat": 0, "deferred_public": report.get("deferred_public", [])}
@@ -260,7 +270,7 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
     heading = f"# AI infrastructure reading brief · {day}\n\n"
     for item in report["candidates"]:
         card = source_path(day, item)
-        coverage, editing = editorial.edit(item, model)
+        coverage, editing = editorial.edit(item, model) if reviewed is None else reviewed[item["id"]]
         if (preview is None or public) and item["source"].startswith("wechat-") and editing["mode"] == "metadata":
             # Only a committed card marks this revision published. Leave it eligible
             # for another attempt while it still falls inside the selection window.
@@ -271,11 +281,16 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         evidence = {} if published_preview else technical_evidence.load_evidence(root, item["url"], edition_slug)
         supplement = None
         if evidence and preview is None:
+            if reviewed is not None:
+                raise ValueError(f"Existing evidence for {item['id']} requires a separate review")
             # Source cards, digest and Pages must use the same curated revision.
             editing = dict(editing, outline=evidence.get("outline", []), metrics=evidence.get("metrics", []),
                            figures=evidence.get("figures", []))
         else:
-            supplement = technical_evidence.supplement(output, item, coverage, editing, edition_slug)
+            if reviewed is not None:
+                supplement = technical_evidence.serialize(output, editing["reviewed_evidence"], edition_slug)
+            else:
+                supplement = technical_evidence.supplement(output, item, coverage, editing, edition_slug)
             if supplement:
                 evidence_path, evidence_json = supplement
                 if preview is not None and evidence:
@@ -304,7 +319,8 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
         if editing.get("deep"):
             result["deep"].append({"id": item["id"], "points": len(editing["outline"]),
                                    "metrics": len(editing.get("metrics", []))})
-        if editing["mode"] == "local model" and (editing["quote"] or editing.get("outline")) and coverage != "Title and link only":
+        if (editing["mode"] in {"local model", "editorial review"} and (editing["quote"] or editing.get("outline"))
+                and coverage != "Title and link only"):
             for topic in item.get("topics", []):
                 if topic in TOPICS:
                     path_key = add_evidence(output, files, originals, topic, item, editing, card, day)
@@ -313,6 +329,8 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
                     break
     if published_preview and public and len(blocks) != len(report["candidates"]):
         raise ValueError("Published preview could not reproduce the complete shortlist")
+    if reviewed is not None and len(blocks) != len(report["candidates"]):
+        raise ValueError(f"Cannot publish an incomplete review: {result['deferred_public']}")
     if not blocks:
         result["status"] = "deferred"
         return result
@@ -331,6 +349,8 @@ def generate(root, day, model=None, preview=None, published_preview=False, *, we
     files[relative] = text  # the digest acts as the completion marker, so write it last
     write_edition(output, files, originals, day, public)
     result.update(status="written", candidates=len(blocks), methods=dict(counts))
+    if reviewed is not None:
+        result["files"] = list(files)
     return result
 
 

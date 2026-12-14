@@ -28,7 +28,7 @@ def search(items, query, limit):
     try:
         connection.execute(
             "CREATE VIRTUAL TABLE docs USING fts5("
-            "title, tags, prose, evidence, tokenize='porter unicode61')"
+            "title, tags, prose, evidence, archive, tokenize='porter unicode61')"
         )
         for i, item in enumerate(items, start=1):
             fields = search_fields(item)
@@ -37,15 +37,24 @@ def search(items, query, limit):
                 if not all(pattern.search(text) for pattern in literals):
                     continue
             connection.execute(
-                "INSERT INTO docs(rowid, title, tags, prose, evidence) VALUES(?, ?, ?, ?, ?)",
+                "INSERT INTO docs(rowid, title, tags, prose, evidence, archive) VALUES(?, ?, ?, ?, ?, ?)",
                 (i, *fields),
             )
         rows = connection.execute(
             "SELECT rowid FROM docs WHERE docs MATCH ? "
-            "ORDER BY bm25(docs, 6, 4, 1, 2), rowid LIMIT ?", (match, limit),
+            "ORDER BY bm25(docs, 6, 4, 1, 2, 0.2), rowid LIMIT ?", (match, limit),
         )
         fields = ("id", "edition", "published_date", "title", "tags", "permalink")
-        return [{k: items[row - 1][k] for k in fields if k in items[row - 1]} for row, in rows]
+        results = []
+        for row, in rows:
+            item = items[row - 1]
+            hit = {k: item[k] for k in fields if k in item}
+            if "review" in item:
+                review = item["review"]
+                hit.update(reviewed_on=review["reviewed_on"], summary=review["summary"],
+                           tags=review.get("tags", item["tags"]))
+            results.append(hit)
+        return results
     finally:
         connection.close()
 
@@ -55,7 +64,9 @@ def get(items, source_id, edition):
                and (edition is None or item["edition"] == edition)]
     if not matches:
         raise ValueError("No matching source in this index.")
-    return max(matches, key=lambda item: (item["date"], item["edition"] == item["date"]))
+    item = max(matches, key=lambda item: (item["date"], item["edition"] == item["date"]))
+    # Present the reviewed reading first without overwriting any original fields.
+    return {"review": item["review"], **item} if "review" in item else item
 
 
 def main():

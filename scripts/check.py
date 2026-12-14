@@ -115,11 +115,18 @@ def public_edition_errors(root, day):
 
 def public_archive_errors(root):
     errors = []
+    eligible = set()
     try:
         for edition in build_pages.read_editions(root, report=errors.append):
             name = edition.slug.replace("-retrospective", ".retrospective").replace("-first", ".first")
             text = (root / "digests" / f"{name}.md").read_text(encoding="utf-8")
             errors.extend(projection_errors(root, edition, text))
+            if edition.slug == edition.day.isoformat():
+                for item in edition.items:
+                    eligible.add(root / "reviews" / edition.slug / f"{technical_evidence.evidence_id(item.url)}.json")
+        for path in sorted((root / "reviews").rglob("*.json")):
+            if path not in eligible:
+                errors.append(f"{path.relative_to(root)}: no matching daily edition and source")
     except (OSError, ValueError) as exc:
         errors.append(str(exc))
     return errors

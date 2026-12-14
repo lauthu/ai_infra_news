@@ -35,16 +35,32 @@ def plain(raw):
 
 
 def search_fields(item):
-    """Return the four ranked FTS columns and the same searchable text for Pages."""
+    """Share search text between Pages and FTS, keeping superseded claims at lower weight."""
     prose = [item.get(k) or "" for k in (
-        "id", "publisher", "account_name", "source_id", "source_type", "summary", "analysis",
-        "editorial_context", "metric_provenance", "published_date", "date", "edition", "original_url",
+        "id", "publisher", "account_name", "source_id", "source_type",
+        "published_date", "date", "edition", "original_url",
     )]
     # FTS treats the revision suffix as part of the paper number. Keep its bare ID
     # searchable without indexing other editions' URLs from the appearances list.
     paper = re.match(r"https://arxiv\.org/(?:html|abs)/(\d{4}\.\d{4,5})v\d+\b", item.get("original_url", ""))
     if paper:
         prose.append(paper[1])
+    current = item.get("review", item)
+    archive = ""
+    if "review" in item:
+        archive = " ".join([*item["tags"], reading_text(item), evidence_text(item)])
+    prose.append(reading_text(current))
+    tags = " ".join(current.get("tags", item["tags"]))
+    return item["title"], tags, " ".join(prose), evidence_text(current), archive
+
+
+def reading_text(item):
+    return " ".join(item.get(k) or "" for k in (
+        "summary", "analysis", "editorial_context", "metric_provenance", "reviewed_on", "changes",
+    ))
+
+
+def evidence_text(item):
     evidence = []
     for name in ("outline", "formulas", "metrics", "figures"):
         for entry in item.get(name, []):
@@ -53,4 +69,4 @@ def search_fields(item):
         evidence.extend([table["label"], *table["columns"]])
         for row in table["rows"]:
             evidence.extend(row)
-    return item["title"], " ".join(item["tags"]), " ".join(prose), " ".join(evidence)
+    return " ".join(evidence)
