@@ -1,0 +1,174 @@
+{
+  "edition": "2026-12-11",
+  "source_id": "ee442ef6274333add01f5cad",
+  "original_url": "https://arxiv.org/abs/2612.16243v1",
+  "reviewed_on": "2026-12-14",
+  "changes": "The compiler emits engine-independent programs for each stage, while the runtime provides the entry points that vLLM and SGLang plugins call to run those programs.",
+  "headline": "KVCC compiles cache optimizations into serving-engine plugins",
+  "summary": "Serving engines split KV cache management across modules, making research algorithms difficult to port. KVCC compiles PyTorch-like functions into engine-independent stage programs whose operations developers implement through reusable plugins. On NVIDIA H200 GPUs, all 14 methods ran on unmodified vLLM and SGLang. KVCC matched or exceeded six handwritten integrations on normalized throughput. With repeated LongBench prompts on Qwen3-8B, eviction reached 3.28× full BF16 cache throughput on vLLM and 3.05× on SGLang. On MuSiQue, CacheBlend on Mistral-7B reached 3.6× the throughput of full chunk recomputation on vLLM.",
+  "analysis": "At fixed decode batch sizes on vLLM, four of eight eviction methods had higher mean inter-token latency than full caching before KVCC applied its execution optimizations. With all four optimizations enabled, all eight decoded faster. The tested 4-bit methods remained slower per token than BF16. The authors attribute this slowdown to dequantization and their end-to-end throughput gains to memory savings.",
+  "analysis_url": "https://arxiv.org/html/2612.16243v1#S5.SS5",
+  "outline": [
+    {
+      "heading": "A logical tensor interface for cache algorithms",
+      "body": "KVView presents one request’s cache as a contiguous tensor. QWindow declares recent query vectors, Evidence represents reduction results and Selection describes token or channel positions. The Python DSL exposes eight computation operations covering maps, reductions, indexing, attention scoring and selective model recomputation.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.SS1"
+    },
+    {
+      "heading": "State inference and operation placement",
+      "body": "The compiler infers which of seven state operations a method needs to access cache contents, per-layer and per-head token layouts, query vectors and earlier requests’ caches. It pins operations to stages where their data exists, schedules dependent computations once inputs are available and generally places unconstrained operations alongside their earliest consumers.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.SS2"
+    },
+    {
+      "heading": "Runtime execution and state ownership",
+      "body": "Each engine integration implements the computation and state operations once and calls runtime entry points before prefill, during cache writes and attention, and after forward passes. The executor maps logical tokens to engine indices. The runtime manages auxiliary buffers across stages and realigns accumulated scores after eviction.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.SS3"
+    },
+    {
+      "heading": "Engine integration and shared implementation costs",
+      "body": "The vLLM integration uses an attention backend and KV connector in about 2,700 lines. SGLang uses an attention backend, KV pool, worker hooks and a prefix cache extension in about 2,200 lines. Both use about 3,800 shared lines. The frontend, compiler and executor add roughly 10,400 lines. KVCC also includes approximately 4,600 lines of custom Triton kernels.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S4"
+    },
+    {
+      "heading": "Throughput baselines and exclusions",
+      "body": "For six handwritten comparisons, the authors normalized each implementation’s throughput to full caching on its own engine version. CacheBlend’s offline, single-request prototype counted only toward code size. Quest limits attention reads without changing stored KV and was compared separately with Vortex’s SGLang fork. For Qwen3-8B, each eviction method used the smallest tested budget retaining at least 97% of the full-cache score.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS1"
+    },
+    {
+      "heading": "Handwritten alternatives and sparse attention failures",
+      "body": "KVCC matched tuned SAW-INT4 and exceeded the other five handwritten integrations on normalized throughput. On MATH-500 at 1.25–2 requests per second, Quest reached 1.49–1.59× full-cache throughput with KVCC and 1.10–1.17× with Vortex, each against its own baseline. On Vortex, 12–17% of answers repeated until the 31,000-token limit.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS3"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Peak LongBench token eviction output throughput",
+      "value": 3.28,
+      "unit": "×",
+      "baseline": "vLLM with full BF16 KV cache and GPU prefix caching enabled",
+      "conditions": "Measured peak ratio of aggregate output tokens per second across eviction methods and arrival rates on NVIDIA H200 GPUs with Qwen3-8B and vLLM. LongBench used 128 sampled prompts, each sent four times, with reasoning disabled and Poisson arrivals from 0.5 to 8 requests per second. The 2.1 million prompt tokens exceeded the BF16 pool capacity of 0.8 million tokens.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS4"
+    },
+    {
+      "label": "Peak CacheBlend output throughput ratio for non-prefix reuse",
+      "value": 3.6,
+      "unit": "×",
+      "baseline": "vLLM recomputing every retrieved chunk",
+      "conditions": "Measured peak ratio of aggregate output tokens per second on NVIDIA H200 GPUs with Mistral-7B-Instruct-v0.2 and vLLM. MuSiQue used 150 questions with six retrieved 512-token chunks each. CacheBlend reused precomputed KV caches and achieved an F1 score within 3% of full recomputation.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS4"
+    },
+    {
+      "label": "Expected Attention mean inter-token latency",
+      "value": 32.8,
+      "unit": "ms",
+      "baseline": "vLLM with full BF16 KV cache at one request per second",
+      "baseline_value": 61.4,
+      "conditions": "Measured mean interval between consecutive output tokens on NVIDIA H200 GPUs with Qwen3-8B and vLLM. MATH-500 ran at one request per second with reasoning enabled and a 4,096-token eviction budget. The authors report 11,490 preemptions with full caching and zero with Expected Attention.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS4"
+    },
+    {
+      "label": "R-KV mean inter-token latency before execution optimizations",
+      "value": 80.0,
+      "unit": "ms",
+      "baseline": "vLLM with full KV cache at the same decode batch size",
+      "baseline_value": 28.9,
+      "conditions": "Measured mean interval between consecutive output tokens on NVIDIA H200 GPUs with Qwen3-8B and vLLM in the closed-loop MATH-500 ablation. All 256 concurrent requests were decoding. R-KV used a 4,096-token budget without KVCC’s execution optimizations.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS5"
+    },
+    {
+      "label": "QuaRot median time to first token (TTFT)",
+      "value": 0.36,
+      "unit": "s",
+      "baseline": "vLLM with full KV cache at four requests per second",
+      "baseline_value": 18.9,
+      "conditions": "Measured request-level median on MiniMax-M2.7 served by vLLM on four NVIDIA H200 GPUs. The 4-bit QuaRot configuration ran at four requests per second on LongBench with repeated prompts.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.SS6"
+    },
+    {
+      "label": "SnapKV LongBench score at a 1,024-token budget",
+      "value": 49.19,
+      "unit": "LongBench points",
+      "baseline": "Qwen3-8B with full KV cache",
+      "baseline_value": 50.51,
+      "conditions": "Measured on NVIDIA H200 GPUs with Qwen3-8B. The mean score across NarrativeQA, HotpotQA, TriviaQA and QMSum fell by a reported 2.6% relative to full caching at a 1,024-token retention budget.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#A2.T5"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3. SnapKV compilation",
+      "description": "Declaring a query window causes the compiler to insert query recording during attention. A second program reads the recorded queries after the forward pass, computes token scores and selects positions to retain.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.F3"
+    },
+    {
+      "label": "Figure 4. Reclaiming physical cache blocks",
+      "description": "KVCC packs each head’s retained tokens into a common trailing window sized by the head retaining the most tokens. The allocator can reclaim whole blocks preceding that window even when heads select different tokens.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.F4"
+    },
+    {
+      "label": "Table 2. Method code and engine integration",
+      "description": "The seven handwritten integrations used 22–631 times as many lines as their corresponding KVCC functions. The authors report 282 lines for all 14 functions and zero engine source files changed. This count excludes the reusable library, compiler, runtime, engine adapters and kernels.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S5.T2"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Quantized key dot-product rewrite",
+      "expression": "q · (s c + z) = s(q · c) + z ∑ᵢ qᵢ",
+      "context": "For a d-channel query vector q and integer key codes c, i runs from 1 to d. The per-token scale s and offset z are scalars, with z broadcast across channels. Applying them after the dot product avoids materializing the full-precision key.",
+      "source_url": "https://arxiv.org/html/2612.16243v1#S3.SS5",
+      "latex": "q\\cdot(s c+z)=s(q\\cdot c)+z\\sum_{i=1}^{d}q_i"
+    }
+  ],
+  "tags": [
+    "KVCC",
+    "KV cache optimization",
+    "Compiler design",
+    "vLLM",
+    "SGLang",
+    "LLM inference"
+  ],
+  "result_tables": [
+    {
+      "label": "Table 5 · Qwen3-8B token eviction budgets and LongBench scores",
+      "columns": [
+        "Method",
+        "Dataset",
+        "Budget (tok)",
+        "Score",
+        "Drop (%)"
+      ],
+      "rows": [
+        [
+          "Full KV",
+          "LongBench",
+          "–",
+          "50.51",
+          "–"
+        ],
+        [
+          "SnapKV",
+          "LongBench",
+          "1,024",
+          "49.19",
+          "2.6"
+        ],
+        [
+          "TOVA",
+          "LongBench",
+          "1,536",
+          "49.42",
+          "2.2"
+        ],
+        [
+          "Scissorhands",
+          "LongBench",
+          "1,536",
+          "49.35",
+          "2.3"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.16243v1#A2.T5"
+    }
+  ]
+}

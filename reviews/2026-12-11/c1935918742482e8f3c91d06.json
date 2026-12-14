@@ -1,0 +1,101 @@
+{
+  "edition": "2026-12-11",
+  "source_id": "c1935918742482e8f3c91d06",
+  "original_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.7",
+  "reviewed_on": "2026-12-14",
+  "changes": "The 1.62–1.90× replay speedup compares gather with the optimized box path in the same PR. At batch 64, gather still trailed regular FA2.",
+  "headline": "FlashInfer expands batch-invariant inference support",
+  "summary": "FlashInfer v0.7.7 expands support for keeping a request’s output bitwise consistent as batch composition changes. On Blackwell (SM100, SM103) and Rubin (SM107), batch-invariant mode now covers FP8 and NVFP4 KV caches, paged CUDA graph serving, sparse MLA and block-scaled MoE. For scattered KV pages, gather overlaps two load paths without changing attention arithmetic. On B300 with one-key pages, head dimension 128, batches of 16–256 and 768–30K keys, gather reached 1.62–1.90× the speed of PR 9796’s optimized box path during CUDA graph replay without replanning.",
+  "analysis": "Against regular FA2 tensor-core decode, B300 graph replay without replanning reached 1.18–1.47× at batch 16, 0.94–0.97× at batch 64 and 0.95–1.05× at batch 256 using gather with one-key pages, head dimension 128 and 768–30K keys. Including host replanning brought relative speed to 0.70–0.80× at 768 keys and batches of 16–64. The PR specifies neither the benchmark cache precision nor Rubin timings.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796",
+  "outline": [
+    {
+      "heading": "Attention wrappers and cache compatibility",
+      "body": "On SM100, SM103 and SM107, batch_invariant=True enables FP8 and NVFP4 KV caches, non-causal attention and attention sinks for paged decode and paged or ragged prefill. The release specifies BF16 caches for custom masks and speculative verification key ranges. Both paged wrappers support use_cuda_graph=True for vLLM and SGLang call shapes.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.7"
+    },
+    {
+      "heading": "Sparse attention by architecture",
+      "body": "Sparse MLA prefill and decode support batch_invariant=True for GLM-5.3 and GLM-5.3-Flash geometries on SM100, SM103 and SM107. Separately, Rubin’s experimental qsa_topk_indexer deterministically selects compressed key blocks for each query token and supports CUDA graph capture.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.7"
+    },
+    {
+      "heading": "Block-scaled MoE precision combinations",
+      "body": "In MoELayer, BatchInvariantFp4Config pairs NVFP4 weights with NVFP4 activations and MXFP4 weights with either MXFP4 or MXFP8 activations. BatchInvariantFp8BlockConfig pairs MXFP8 weights with MXFP8 activations. All four batch-invariant combinations run on SM100, SM103 and SM107.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.7"
+    },
+    {
+      "heading": "Parallel loads for scattered KV pages",
+      "body": "With one-key pages, one warp originally issued 256 single-row TMA boxes per 128-key slot. PR 9796’s optimized box path preloads page indices and distributes issuance across three warps. Gather retains TMA for the first 96 keys and uses eight additional warps to copy the remaining 32 keys and all values through 16-byte asynchronous copies.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "heading": "Gather selection at planning time",
+      "body": "The planner selects gather for paged decode with at most eight live rows per attention unit. The maximum page size is two keys at head dimension 64 and four keys at dimensions 128 and 256. CUDA graph wrappers freeze the choice at the first plan. Ragged pools and wider units retain their existing paths.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "heading": "Bitwise consistency across attention paths",
+      "body": "PR 9796 compares gather bit for bit with forced Swaps decode and ragged prefill. Tests cover log-sum-exp outputs, attention sinks, windows, null requests, both mask modes and graph replanning. The authors report no failures among tests run on B300 and GB300, with some tests skipped. GB200 results predate the merge of the main branch.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Peak gather speedup over optimized boxes at head dimension 128",
+      "value": 1.9,
+      "unit": "×",
+      "baseline": "Optimized small-page box path introduced in PR 9796",
+      "conditions": "One B300 GPU, scattered one-key pages, head dimension 128, 16 query heads and 8 KV heads, batches 16–256, 768–30K keys. Reported range 1.62–1.90×. Median of three alternating rounds of CUDA graph replay with 28 decode calls, excluding replanning.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "label": "Peak gather speedup over optimized boxes at head dimension 64",
+      "value": 3.25,
+      "unit": "×",
+      "baseline": "Optimized small-page box path introduced in PR 9796",
+      "conditions": "One B300 GPU, scattered pages of one or two keys, head dimension 64, 16 query heads and 8 KV heads, batches 1–256. Reported range 1.50–3.25×. Median of three alternating rounds of CUDA graph replay with 28 decode calls, excluding replanning. The PR gives no key-count range for this sweep.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "label": "Peak gather speed relative to FA2 at batch 16",
+      "value": 1.47,
+      "unit": "×",
+      "baseline": "Regular FA2 tensor-core decode wrapper",
+      "conditions": "One B300 GPU, scattered one-key pages, head dimension 128, 16 query heads and 8 KV heads, batch 16, 768–30K keys. Reported range 1.18–1.47×. Median of three alternating rounds of CUDA graph replay with 28 decode calls, excluding replanning.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "label": "Peak gather speed relative to FA2 at batch 64",
+      "value": 0.97,
+      "unit": "×",
+      "baseline": "Regular FA2 tensor-core decode wrapper",
+      "conditions": "One B300 GPU, scattered one-key pages, head dimension 128, 16 query heads and 8 KV heads, batch 64, 768–30K keys. Reported range 0.94–0.97×. Median of three alternating rounds of CUDA graph replay with 28 decode calls, excluding replanning.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    },
+    {
+      "label": "Peak gather speed relative to FA2 at batch 256",
+      "value": 1.05,
+      "unit": "×",
+      "baseline": "Regular FA2 tensor-core decode wrapper",
+      "conditions": "One B300 GPU, scattered one-key pages, head dimension 128, 16 query heads and 8 KV heads, batch 256, 768–30K keys. Reported range 0.95–1.05×. Median of three alternating rounds of CUDA graph replay with 28 decode calls, excluding replanning.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    }
+  ],
+  "figures": [
+    {
+      "label": "PR 9796 performance table comparing three decode implementations with FA2",
+      "description": "At batch 64 on B300 with scattered one-key pages, head dimension 128 and 768–30K keys, pre-PR decode reached 0.14–0.17× regular FA2 speed, optimized boxes reached 0.49–0.58× and gather reached 0.94–0.97×. CUDA graph replay excluded replanning.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9796"
+    }
+  ],
+  "formulas": [],
+  "tags": [
+    "FlashInfer",
+    "Batch invariance",
+    "Paged KV cache",
+    "CUDA graphs",
+    "Quantized inference",
+    "Attention kernels"
+  ]
+}

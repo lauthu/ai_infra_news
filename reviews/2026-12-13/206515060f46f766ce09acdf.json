@@ -1,0 +1,136 @@
+{
+  "edition": "2026-12-13",
+  "source_id": "206515060f46f766ce09acdf",
+  "original_url": "https://arxiv.org/abs/2612.15982v1",
+  "reviewed_on": "2026-12-14",
+  "changes": "The earlier note generalized one MI250 machine’s utilization to all of Cluster 2 and overlooked the GPU and deployment changes that accompanied the RDMA upgrade.",
+  "headline": "Refit: Model- and Workload-Driven Reconfiguration of Cross-Vendor Clusters for Cost-Efficient LLM Serving",
+  "summary": "Optimizing deployment on a fixed cluster can leave GPUs and network capacity poorly matched to a model’s serving demands. Refit combines workload simulation, lifetime cost modeling and a two-level search to select hardware changes and model deployments under investment, chip availability and latency constraints. Across 12 settings covering two models, three workloads and two mixed NVIDIA and AMD clusters, the authors report simulated gains of 25% to 70% in tokens per dollar of lifetime cost over Opt-Deploy on unchanged hardware, averaging 45%.",
+  "analysis": "On OpenSWE with Llama-3.3-70B, replacing TCP with RDMA raised measured throughput from 38.66 to 137.64 tokens/s for disaggregated serving. Colocated serving avoided intermachine KV transfers and held steady at 125.31 tokens/s. With modeled lifetime costs, the best TCP layout was colocated at 178.6 thousand tokens per dollar. The best RDMA layout was disaggregated at 183.2. The disaggregated TCP baseline alone, at 55.1, overstates the upgrade’s value when placement can change.",
+  "analysis_url": "https://arxiv.org/html/2612.15982v1#S3.T6",
+  "outline": [
+    {
+      "heading": "Two-level search for hardware and deployment",
+      "body": "The upper level uses simulated utilization to prioritize GPU additions, removals and link changes within both budgets. The lower level precomputes memory-feasible parallelism strategies, enumerates combinations of prefill, decode and colocated instances, and replays promising deployments to check latency including KV-cache transfers. Backtracking reduces the risk of stopping at a local optimum.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S4.SS4"
+    },
+    {
+      "heading": "Cross-vendor KV-cache transport",
+      "body": "Refit runs vLLM 0.33.0 with CUDA on NVIDIA GPUs and ROCm on AMD GPUs. Through NIXL, UCCL transfers KV-cache data between registered memory regions over TCP or RoCE. RDMA enables one-sided writes from prefill to decode while preserving vLLM scheduling and batching.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S5"
+    },
+    {
+      "heading": "Prefix reuse reduces simulated transfer volume",
+      "body": "For multi-turn requests, the simulator processes only new prompt tokens during prefill. Attention still covers cached tokens, and memory accounting includes both cached and new tokens. KV-cache transfers carry only the new tokens’ data when the decode instance already holds the shared prefix.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#A1"
+    },
+    {
+      "heading": "Joint investment on OpenSWE",
+      "body": "For Qwen3.5-122B-A10B on OpenSWE with Cluster 1 (eight A100 and eight MI250 GPUs), simulated serving cost-efficiency rose 70% over Opt-Deploy with Refit, compared with 33% for Refit-Links and 23% for Refit-Chips. The joint plan used added A100 GPUs for prefill and transferred the KV cache over RDMA to a decode instance on another machine.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.F14"
+    },
+    {
+      "heading": "Search quality on a cluster with four GPU types",
+      "body": "In simulated OpenSWE searches for Llama-3.3-70B and Qwen3.5-122B-A10B, Refit converged after 18 to 43 iterations across the two clusters. On Cluster 2, which contained four GPU types, the single-level variant found no configuration that improved on the existing cluster. Random hardware adjustments recovered only 46% to 47% of Refit’s improvement there.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.F15"
+    },
+    {
+      "heading": "Simulator validation against single-instance measurements",
+      "body": "Across 847 hardware profiles of Llama-3.3-70B and Qwen3.5-122B-A10B on OpenSWE or WritingPrompts, median simulation errors were 5.1% for throughput, 4.4% for time per output token and 8.0% for time to first token. Each configuration ran one prefill, decode or colocated instance at a specified request rate. These checks leave cluster-wide error and accuracy on GitHub Copilot Coding Agent unresolved.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.SS4"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Mean simulated serving cost-efficiency gain over fixed hardware",
+      "value": 45,
+      "unit": "%",
+      "baseline": "Opt-Deploy on the unchanged cluster",
+      "conditions": "Cluster-level average across 12 settings with Llama-3.3-70B and Qwen3.5-122B-A10B. Cluster 1 started with eight A100 and eight MI250 GPUs. Cluster 2 also had eight H200 and eight MI300X GPUs. Refit had a $300,000 investment limit and a cap of 16 GPUs per available type. P90 TTFT and TPOT limits were 30 s and 0.2 s for GitHub Copilot Coding Agent and OpenSWE, and 2 s and 0.15 s for WritingPrompts.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.F11"
+    },
+    {
+      "label": "Mean simulated serving cost-efficiency gain over GPU changes alone",
+      "value": 12,
+      "unit": "%",
+      "baseline": "Refit-Chips with fixed interconnects",
+      "conditions": "Cluster-level average across 12 settings with Llama-3.3-70B and Qwen3.5-122B-A10B. Cluster 1 started with eight A100 and eight MI250 GPUs. Cluster 2 also had eight H200 and eight MI300X GPUs. The experiment used a $300,000 investment limit and a cap of 16 GPUs per available type. P90 TTFT and TPOT limits were 30 s and 0.2 s for GitHub Copilot Coding Agent and OpenSWE, and 2 s and 0.15 s for WritingPrompts.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S8"
+    },
+    {
+      "label": "Mean simulated serving cost-efficiency gain over link changes alone",
+      "value": 34,
+      "unit": "%",
+      "baseline": "Refit-Links with fixed GPU inventory",
+      "conditions": "Cluster-level average across 12 settings with Llama-3.3-70B and Qwen3.5-122B-A10B. Cluster 1 started with eight A100 and eight MI250 GPUs. Cluster 2 also had eight H200 and eight MI300X GPUs. The experiment used a $300,000 investment limit and a cap of 16 GPUs per available type. P90 TTFT and TPOT limits were 30 s and 0.2 s for GitHub Copilot Coding Agent and OpenSWE, and 2 s and 0.15 s for WritingPrompts.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S8"
+    },
+    {
+      "label": "Largest simulated serving cost-efficiency gain over Opt-Deploy",
+      "value": 70,
+      "unit": "%",
+      "baseline": "Opt-Deploy on unchanged Cluster 1",
+      "conditions": "Cluster-level result for Qwen3.5-122B-A10B on OpenSWE, starting with eight A100 and eight MI250 GPUs connected by 10 Gbps TCP Ethernet. The investment limit was $300,000 with up to 16 GPUs per type. P90 TTFT and TPOT limits were 30 s and 0.2 s. The strongest single-path alternative, Refit-Links, gained 33% over the same baseline.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.F14"
+    },
+    {
+      "label": "Disaggregated serving cost-efficiency with RDMA",
+      "value": 183.2,
+      "unit": "K tok/$",
+      "baseline": "Same disaggregated deployment with TCP",
+      "baseline_value": 55.1,
+      "conditions": "Cluster-level hardware characterization with modeled three-year costs for Llama-3.3-70B on OpenSWE. One prefill instance used two A100 GPUs and one decode instance used two MI250 GPUs, each with tensor parallelism of two. Reported throughput rose from 38.66 to 137.64 tokens/s. Table 6 gives no latency threshold or percentile for this characterization.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S3.T6"
+    },
+    {
+      "label": "Colocated serving cost-efficiency with RDMA",
+      "value": 166.8,
+      "unit": "K tok/$",
+      "baseline": "Same colocated deployment with TCP",
+      "baseline_value": 178.6,
+      "conditions": "Cluster-level hardware characterization with modeled three-year costs for Llama-3.3-70B on OpenSWE. One colocated instance used two A100 GPUs and another used two MI250 GPUs, each with tensor parallelism of two. Reported throughput remained 125.31 tokens/s. Table 6 gives no latency threshold or percentile for this characterization.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S3.T6"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 14",
+      "description": "Across 12 simulated settings, mean serving cost-efficiency gains relative to Opt-Deploy were 31% for Refit-Chips, 9% for Refit-Links and 45% for Refit. GPU changes alone outperformed link changes alone in nine settings. Joint reconfiguration exceeded both variants in seven. Refit-Links gained 0% on WritingPrompts for both models on both clusters because the preferred colocated deployments kept KV transfers off the network.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.F14"
+    },
+    {
+      "label": "Table 8",
+      "description": "For Qwen3.5-122B-A10B on GitHub Copilot Coding Agent on Cluster 2, simulated TCP utilization reached 100% on MI250 and 98% on MI300X. Only the MI250 machine had 80% compute and 46% memory utilization, with prefill at 60% of maximum throughput. Refit removed A100s and MI250s, changed H200 and MI300X counts, reassigned instances and adopted RDMA. The resulting machines reached at least 98% compute utilization and at most 36% link utilization. The authors attribute a 56% improvement over Opt-Deploy to this combined reconfiguration.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.T8"
+    },
+    {
+      "label": "Figure 16",
+      "description": "Against measured decode-step times, Refit’s median simulation error across batch sizes ranged from 2.8% to 16.1% for eight Llama-3.3-70B and Qwen3.5-122B-A10B instances spanning A100, H200, MI250 and MI300X GPUs. The OpenTela roofline comparison covered only the four Llama instances, with median errors of 55.4% to 74.2%.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S6.F16"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Constrained serving cost-efficiency objective",
+      "expression": "(C′∗, d∗) = arg max_{C′ ∈ ℛ(C), d ∈ 𝒟(C′)} T(C′, d) / K(C′), subject to τ(C′, d) \\lt τ_W, I(C′) ≤ B, ∑_{g ∈ 𝒢ⱼ} n′_g ≤ bⱼ ∀ j",
+      "context": "C′ is a candidate reconfiguration of cluster C and d is a memory-feasible deployment. Simulated throughput T is divided by total lifetime cost K. Latency τ must stay below workload limits τ_W, and investment I must fit budget B. The chip counts n′_g across machines g of type j sum to at most bⱼ. Multiplying T by the common three-year lifetime converts the rate into tokens for the reported tokens-per-dollar metric.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S4.E1",
+      "latex": "\\begin{matrix}(C^{\\prime *},d^*)=\\underset{C^\\prime\\in\\mathcal{R}(C),\\,d\\in\\mathcal{D}(C^\\prime)}{\\mathrm{arg\\,max}}\\frac{T(C^\\prime,d)}{K(C^\\prime)}\\cr\\mathrm{s.t.}\\quad\\tau(C^\\prime,d)\\lt\\tau_W,\\quad I(C^\\prime)\\leq B,\\quad\\sum_{g\\in\\mathcal{G}_j}n^\\prime_g\\leq b_j\\quad\\forall j\\end{matrix}"
+    },
+    {
+      "label": "Lifetime cost of a hardware item",
+      "expression": "κₓ = cₓ + eHwₓ",
+      "context": "Each machine, accelerator or link x incurs acquisition cost cₓ and electricity expense for power draw wₓ in kilowatts over H hours at e dollars per kilowatt-hour. Refit assumes three years of continuous use and $0.15 per kWh.",
+      "source_url": "https://arxiv.org/html/2612.15982v1#S4.E2",
+      "latex": "\\kappa_x=c_x+e\\,H\\,w_x"
+    }
+  ],
+  "tags": [
+    "LLM inference serving",
+    "Cross-vendor GPU clusters",
+    "Prefill-decode disaggregation",
+    "KV-cache transfer",
+    "RDMA",
+    "Cluster cost optimization"
+  ]
+}

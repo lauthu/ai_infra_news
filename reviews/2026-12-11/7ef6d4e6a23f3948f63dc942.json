@@ -1,0 +1,81 @@
+{
+  "edition": "2026-12-11",
+  "source_id": "7ef6d4e6a23f3948f63dc942",
+  "original_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/",
+  "reviewed_on": "2026-12-14",
+  "changes": "The walkthrough checks shipped in NCCL 2.31. Version 2.32 adds a separate bandwidth test using ib_write_bw, which also features in the example as a traffic generator.",
+  "headline": "NCCL distinguishes startup bandwidth checks from live configuration checks",
+  "summary": "Collectives can run slowly even when network links report their expected rates. NCCL active diagnostics test communication paths during communicator initialization. In NVIDIA’s controlled two-node example, minimum same-NIC bandwidth across eight ranks rose from 136.1 to 439.6 Gbit/s after competing traffic stopped. RAS compares configurations asynchronously across a running job. In a separate 512-rank example, a live query found NCCL_IB_HCA unset on one node. Throughput recovered after the configuration was restored and the job restarted.",
+  "analysis": "Active diagnostics add a few seconds to initialization but exercise hardware directly and can expose faults that inventory checks miss. RAS compares ranks without adding work to the job’s data path. Neither mode aborts communicator initialization when it flags a problem, so a successful start can still leave a job at risk of hangs, data corruption or failed collectives.",
+  "analysis_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#how_to_determine_whether_to_use_active_or_ras_diagnostics",
+  "outline": [
+    {
+      "heading": "Additional bandwidth validation in NCCL 2.32",
+      "body": "NCCL 2.32 adds a separate active check that uses ib_write_bw to validate bandwidth across same-NIC and cross-NIC paths. The check supports transfers using main memory and, where supported, GPU memory.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#active_diagnostics"
+    },
+    {
+      "heading": "Startup bandwidth outlier detection",
+      "body": "Setting NCCL_RUN_DIAGNOSTICS=1 enables synchronous checks during communicator initialization. In the walkthrough’s network check, each rank measures bandwidth through its first network device against up to two peers on neighboring nodes. NCCL reports ranks whose bandwidth differs from the median by more than 30%.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#run_nccl_diagnostics"
+    },
+    {
+      "heading": "Tracing contention through RDMA queue pairs",
+      "body": "Inspecting open RDMA queue pairs on mlx5_0 identified the separate ib_write_bw process generating competing traffic in the controlled example. After that process stopped, the repeated same-NIC check placed all eight ranks within about 1% of the median and reported no outliers.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#eliminate_the_competing_process"
+    },
+    {
+      "heading": "Live configuration comparison across ranks",
+      "body": "RAS is enabled by default, so ncclras -D can query a running job without a restart even if NCCL_RUN_RAS_DIAGNOSTICS was unset at launch. The environment check groups ranks by value, including unset values. In the example, 504 ranks shared one NCCL_IB_HCA setting while ranks 504 through 511 had it unset.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#query_the_running_job"
+    },
+    {
+      "heading": "How adapter selection slowed all-reduces",
+      "body": "With NCCL_IB_HCA unset, NCCL automatically selected adapters on the affected node. On this platform, the selection included a storage-facing NIC sharing a PCIe switch with GPUs. NVIDIA attributes the 64-node job’s roughly 30% slowdown to every all-reduce waiting for that node.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#interpret_the_result_"
+    },
+    {
+      "heading": "Configuration precedence and restart requirements",
+      "body": "NCCL takes the first matching setting from the environment, the user configuration file, then the system configuration file. The reimaged node’s system file was empty. The job needed a restart to pick up the restored file because NCCL reads settings at communicator creation. Setting NCCL_RUN_RAS_DIAGNOSTICS=1 automatically prints a RAS report at each communicator initialization.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#eliminate_the_configuration_drift"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Minimum per-rank same-NIC bandwidth under competing traffic",
+      "value": 136.1,
+      "unit": "Gbit/s",
+      "baseline": "Median per-rank same-NIC bandwidth across eight ranks in the same diagnostic run",
+      "baseline_value": 440.0,
+      "conditions": "Measured during communicator initialization in a controlled two-node all_reduce_perf run with four ranks per node. A separate ib_write_bw stream transferred 1 MiB messages through mlx5_0. Ranks 1 and 5 both recorded the minimum.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#read_the_result"
+    },
+    {
+      "label": "Minimum per-rank same-NIC bandwidth after competing traffic stopped",
+      "value": 439.6,
+      "unit": "Gbit/s",
+      "baseline": "Minimum per-rank same-NIC bandwidth with the competing ib_write_bw stream active",
+      "baseline_value": 136.1,
+      "conditions": "Measured startup diagnostic rerun on the same two nodes with four all_reduce_perf ranks per node after stopping the competing stream on mlx5_0. The median across eight ranks was 440.7 Gbit/s.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#eliminate_the_competing_process"
+    }
+  ],
+  "figures": [],
+  "formulas": [
+    {
+      "label": "Bandwidth outlier rule",
+      "expression": "dᵢ = |bᵢ − median(b)| / median(b)",
+      "latex": "d_i=\\frac{\\left|b_i-\\operatorname{median}(b)\\right|}{\\operatorname{median}(b)}",
+      "context": "For positive median bandwidth, the startup check flags rank i when its relative deviation dᵢ exceeds 0.30. Here bᵢ is the bandwidth measured for that rank. A flag alone does not establish a hardware fault.",
+      "source_url": "https://developer.nvidia.com/blog/solve-nccl-communication-issues-faster-with-runtime-diagnostics/#run_nccl_diagnostics"
+    }
+  ],
+  "tags": [
+    "NCCL",
+    "Runtime diagnostics",
+    "RAS",
+    "RDMA",
+    "NIC bandwidth",
+    "Configuration drift"
+  ]
+}

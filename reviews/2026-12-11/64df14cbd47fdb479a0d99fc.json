@@ -1,0 +1,54 @@
+{
+  "edition": "2026-12-11",
+  "source_id": "64df14cbd47fdb479a0d99fc",
+  "original_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference",
+  "reviewed_on": "2026-12-14",
+  "changes": "The article How vLLM and NVIDIA NIM Accelerate Open Model Inference separates three steps. Recipe tuning precedes deployment, NIM selects a compatible profile at startup, and Dynamo can profile a cluster when no recipe matches.",
+  "headline": "How NVIDIA NIM selects a vLLM serving configuration",
+  "summary": "Finding efficient vLLM settings for a model and GPU can require repeated benchmarking. Before deployment, NVIDIA’s automated workflow tunes settings drawn from vLLM defaults, existing NIM profiles and community recipes, then packages the result as a validated NIM profile. At startup, NIM detects the hardware and can automatically select a compatible optimized profile when available to launch vLLM with its settings. The authors report no comparative latency or throughput measurements.",
+  "analysis": "A verified hardware match still leaves workload-specific decisions open. An interactive assistant and a batch generation service can require different vLLM settings for the same model. Disaggregated deployments introduce additional decisions about where to place prefill and decode workers and how to scale each group independently.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#scaling-and-enterprise-deployment-options",
+  "outline": [
+    {
+      "heading": "Community recipes specify serving configurations",
+      "body": "Each vLLM Recipe provides a serving command and machine-readable JSON for a particular model and hardware target. Recipes specify quantization, parallelism, context length, whether to use speculative decoding and whether to run prefill and decode separately.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#community-recipes-and-joint-engineering-efforts"
+    },
+    {
+      "heading": "Automated tuning produces validated deployment profiles",
+      "body": "NVIDIA’s optimization workflow starts with vLLM engine defaults, existing NIM profiles and published recipes. It tunes settings for each supported model and GPU combination and packages the validated result as a NIM profile before deployment.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#packaging-vllm-recipes-as-nvidia-nim-profiles"
+    },
+    {
+      "heading": "Hardware detection guides startup selection",
+      "body": "NVIDIA lists verified configurations by model, GPU, precision and tensor parallelism. At startup, NIM can automatically select a compatible optimized profile for the detected hardware and launch vLLM with its settings. The authors do not specify what NIM does when no compatible optimized profile is available.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#packaging-vllm-recipes-as-nvidia-nim-profiles"
+    },
+    {
+      "heading": "Dynamo can profile a model when no recipe matches",
+      "body": "On Kubernetes, NVIDIA Dynamo can orchestrate vLLM workers across nodes. When no recipe matches, Dynamo can profile the model on the cluster’s available hardware to help generate a deployment configuration. This capability is separate from NIM’s startup profile selection.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#scaling-and-enterprise-deployment-options"
+    },
+    {
+      "heading": "Custom weights require a supported architecture",
+      "body": "The model-free vLLM NIM container lets teams serve their own weights if the bundled vLLM version supports the model architecture. Developers can adjust engine settings and access an OpenAI-compatible API and native vLLM metrics.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#scaling-and-enterprise-deployment-options"
+    }
+  ],
+  "metrics": [],
+  "figures": [
+    {
+      "label": "NIM profile optimization workflow",
+      "description": "The diagram traces how engine defaults, existing profiles and community recipes feed an optimization search that produces a validated NIM profile for deployment. It also shows findings flowing back upstream.",
+      "source_url": "https://vllm.ai/blog/2026-12-09-vllm-nvidia-nim-open-model-inference#packaging-vllm-recipes-as-nvidia-nim-profiles"
+    }
+  ],
+  "formulas": [],
+  "tags": [
+    "vLLM",
+    "NVIDIA NIM",
+    "Serving profiles",
+    "Inference tuning",
+    "NVIDIA Dynamo"
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "edition": "2026-12-11",
+  "source_id": "12f50028d9622156ddfda7d0",
+  "original_url": "https://arxiv.org/abs/2612.16206v1",
+  "reviewed_on": "2026-12-14",
+  "changes": "In measured serving with default routing, APP changed only host eviction and improved mean TTFT over stock vLLM on all four traces, yet adding APP to CoRE slightly increased mean TTFT on each trace.",
+  "headline": "CoRE and APP target wasted KV capacity across serving replicas",
+  "summary": "Duplicate KV blocks consume capacity, and the first inaccessible block ends prefix reuse. CoRE shares accelerator caches across replicas and reclaims duplicates first. APP evicts obsolete suffixes first in the shared host pool. In measured vLLM replays on four Ascend 910B NPUs with 120 GB of host cache, CoRE alone cut mean time to first token (TTFT) from 24.73 to 15.31 s on Codex but raised it from 0.423 to 0.464 s on SWE-agent. Without host caching, peer sharing alone cut mean TTFT on SWE-rebench from 6.43 to 3.12 s (51.5%).",
+  "analysis": "In measured SWE-agent serving with a host pool, the stock connector already served 94.7% of prompt blocks from cache. Under CoRE, peers supplied 42.1% of prompt blocks with little change in overall reuse. The authors attribute the 41 ms increase in mean TTFT to directory lookups, peer transfers and eviction writes. Without a host pool, peer sharing reduced mean TTFT by 13.8%.",
+  "analysis_url": "https://arxiv.org/html/2612.16206v1#S5.SS3",
+  "outline": [
+    {
+      "heading": "Using host memory for unique evictions",
+      "body": "The Coordinated Residency Engine (CoRE) writes an evicted accelerator block to host memory only if neither the host pool nor another replica holds a copy. When loading a host block back into accelerator memory, CoRE verifies the transfer before deleting the host copy. This leaves more host capacity for distinct blocks.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S3.SS1"
+    },
+    {
+      "heading": "Keeping peer blocks reachable",
+      "body": "A global directory maps block hashes to accelerator locations. Replicas fetch contiguous peer blocks together and retain both copies to avoid repeated transfers and deletion races. When space runs short, each replica first reclaims blocks that the directory also lists on another replica.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S3.SS2"
+    },
+    {
+      "heading": "Prioritizing obsolete session tails",
+      "body": "Adaptive Prefix Portfolio (APP) compares each returning prompt with its predecessor and marks private blocks beyond their common prefix for eviction first. They remain available until eviction in case an earlier branch returns. APP ranks other private tails by estimated return cost and the likelihood that their contents will still match.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S4.SS1"
+    },
+    {
+      "heading": "Selecting a return model online",
+      "body": "APP tracks how many private prefix blocks each of three models would keep per session. Each earns credit for retained blocks that still match when the session returns. APP discounts older feedback and uses the highest-scoring model to rank blocks in one physical cache for the next request.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S4.SS3"
+    },
+    {
+      "heading": "Comparing policies in measured serving",
+      "body": "With default routing and a 120 GB host pool, measured mean TTFT on SWE-rebench was 4.21 s with the stock connector, 2.76 s with APP, 2.64 s with CoRE and 2.70 s with both. On SWE-agent with the same routing, APP alone was fastest at 0.415 s and both together were slowest at 0.472 s.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1"
+    },
+    {
+      "heading": "Isolating the benefit of adaptive eviction in simulation",
+      "body": "Across 20 simulated workload and capacity combinations, APP averaged a 57.8% contiguous-prefix hit rate. Fixed-model APP-E0 came closest at 57.3%, followed by LRU-RT at 53.3%. Block-level LRU achieved 51.4%. The authors report that online model selection added 0.53 percentage points on average over APP-E0.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.SS5"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Codex mean TTFT with CoRE alone",
+      "value": 15.31,
+      "unit": "s",
+      "baseline": "Stock vLLM connector with Mooncake",
+      "baseline_value": 24.73,
+      "conditions": "Measured mean time to first token per request on Codex trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 128-token blocks, default routing, 120 GB host pool and cold caches.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1"
+    },
+    {
+      "label": "SWE-agent mean TTFT with CoRE alone",
+      "value": 0.464,
+      "unit": "s",
+      "baseline": "Stock vLLM connector with Mooncake",
+      "baseline_value": 0.423,
+      "conditions": "Measured mean time to first token per request on SWE-agent trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 128-token blocks, default routing, 120 GB host pool and cold caches.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1"
+    },
+    {
+      "label": "SWE-rebench mean TTFT with APP alone",
+      "value": 2.76,
+      "unit": "s",
+      "baseline": "Stock vLLM connector with Mooncake host LRU",
+      "baseline_value": 4.21,
+      "conditions": "Measured mean time to first token per request on SWE-rebench trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 128-token blocks, default routing, 120 GB host pool and cold caches. Only the host eviction order changed.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1"
+    },
+    {
+      "label": "SWE-rebench mean TTFT with CoRE and APP",
+      "value": 2.7,
+      "unit": "s",
+      "baseline": "CoRE alone with Mooncake host LRU",
+      "baseline_value": 2.64,
+      "conditions": "Measured mean time to first token per request on SWE-rebench trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 128-token blocks, default routing, 120 GB host pool and cold caches. Both configurations enabled CoRE.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1"
+    },
+    {
+      "label": "SWE-rebench mean TTFT with peer sharing and no host tier",
+      "value": 3.12,
+      "unit": "s",
+      "baseline": "Isolated accelerator caches without a host tier",
+      "baseline_value": 6.43,
+      "conditions": "Measured mean time to first token per request on SWE-rebench trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 128-token blocks and cold caches. Global accelerator memory sharing was the only active CoRE mechanism.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T4"
+    },
+    {
+      "label": "SWE-agent mean TTFT with peer sharing and no host tier",
+      "value": 0.571,
+      "unit": "s",
+      "baseline": "Isolated accelerator caches without a host tier",
+      "baseline_value": 0.663,
+      "conditions": "Measured mean time to first token per request on SWE-agent trace replay, Qwen3-30B-A3B-Instruct-2507 on four Ascend 910B NPUs, eight concurrent slots, 128-token blocks and cold caches. Global accelerator memory sharing was the only active CoRE mechanism.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T4"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3 · Prefix lookup across memory locations",
+      "description": "The worked example reaches eight consecutive blocks by combining three local blocks, three peer blocks and two host blocks. A host lookup starting at the first block finds nothing.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S3.F3"
+    },
+    {
+      "label": "Table 2 · Deduplication without peer access",
+      "description": "With a host pool and no peer sharing, demotion plus deletion after loading raised measured mean TTFT versus stock from 4.21 to 5.09 s on SWE-rebench and 0.423 to 0.630 s on SWE-agent. On SWE-rebench, sharing plus demotion achieved 2.62 s, compared with 2.64 s for full CoRE.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T2"
+    },
+    {
+      "label": "Table 3 · CoRE under session-affinity routing",
+      "description": "With session affinity and a host tier in both measured configurations, adding CoRE lowered mean TTFT from 2.48 to 1.76 s on SWE-rebench but raised it from 0.361 to 0.391 s on SWE-agent. Peer memory served no prompt blocks under affinity.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T3"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Reachable prefix length, Equation 1",
+      "expression": "h(r) = max { k ∈ {0, …, nᵣ} ∣ ∀ i ∈ {1, …, k}, ∃ ℓ ∈ A(d(r)) with x(bᵢ, ℓ, tᵣ) = 1 }",
+      "context": "Request r contains nᵣ full blocks and arrives at time tᵣ on replica d(r). A gives the locations accessible to that replica and x indicates whether a location holds a copy of a block. The first inaccessible block ends reuse, so h(r) can be zero.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S2.E1",
+      "latex": "h(r)=\\max\\{k\\in\\{0,\\ldots,n_r\\}:\\forall i\\in\\{1,\\ldots,k\\},\\exists\\ell\\in\\mathcal{A}_{d(r)}\\text{ with }x_{b_i,\\ell}(t_r)=1\\}"
+    },
+    {
+      "label": "KV prefill cost, Equation 2",
+      "expression": "T(r) = ∑ᵢ₌₁ʰ⁽ʳ⁾ min { τ(ℓ → d(r)) ∣ ℓ ∈ A(d(r)), x(bᵢ, ℓ, tᵣ) = 1 } + (nᵣ − h(r)) τ_rec",
+      "context": "For each of the h(r) reachable blocks, the cost model uses the lowest fetch cost τ from an accessible location ℓ holding that block. Local fetches cost zero. Each of the remaining nᵣ − h(r) blocks incurs recomputation cost τ_rec, even if a later block is cached.",
+      "source_url": "https://arxiv.org/html/2612.16206v1#S2.E2",
+      "latex": "T(r)=\\sum_{i=1}^{h(r)}\\min_{\\ell\\in\\mathcal{A}_{d(r)}:\\,x_{b_i,\\ell}(t_r)=1}\\tau_{\\ell\\to d(r)}+(n_r-h(r))\\,\\tau_{\\mathrm{rec}}"
+    }
+  ],
+  "tags": [
+    "KV cache",
+    "Prefix caching",
+    "Distributed inference",
+    "Cache eviction",
+    "vLLM",
+    "Mooncake"
+  ],
+  "result_tables": [
+    {
+      "label": "Table 1 · Measured mean TTFT in seconds, default routing and 120 GB Mooncake host pool",
+      "columns": [
+        "Policy",
+        "Codex",
+        "SWE-rebench",
+        "CATraces",
+        "SWE-agent"
+      ],
+      "rows": [
+        [
+          "Base",
+          "24.73",
+          "4.21",
+          "8.63",
+          "0.423"
+        ],
+        [
+          "APP",
+          "22.36",
+          "2.76",
+          "8.53",
+          "0.415"
+        ],
+        [
+          "CoRE",
+          "15.31",
+          "2.64",
+          "6.10",
+          "0.464"
+        ],
+        [
+          "CoRE+APP",
+          "15.45",
+          "2.70",
+          "6.24",
+          "0.472"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.16206v1#S5.T1"
+    }
+  ]
+}

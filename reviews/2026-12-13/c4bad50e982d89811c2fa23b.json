@@ -1,0 +1,140 @@
+{
+  "edition": "2026-12-13",
+  "source_id": "c4bad50e982d89811c2fa23b",
+  "original_url": "https://arxiv.org/abs/2612.15521v1",
+  "reviewed_on": "2026-12-14",
+  "changes": "The two-worker Qwen3-8B ablation at 8 requests/s measured a 21.5% drop in p95 end-to-end latency with the concurrency guard, but the paper treats feedback-driven error accumulation as a risk and does not establish it as the cause.",
+  "headline": "ServiceDebt:Request-Shape-Aware Routing for Prefix-Cached Distributed LLM Serving",
+  "summary": "Workers with nearly identical remaining token totals can impose different delays on requests sharing the same cached prefix. ServiceDebt adds predicted interference from active request counts, unfinished work, its distribution and request ages to each worker’s idle cache-dependent cost. Across five matched runs on two A100 workers serving Qwen3-8B at 6 requests/s, guarded ServiceDebt reduced p95 time to first token (TTFT) by 8.7% and p95 end-to-end latency by 14.0% versus Token Pressure. Both sustained about 5.9 requests/s. A separate comparison at that load favored Preble-E2 on both latency metrics.",
+  "analysis": "After independent router calibration for Qwen3-4B, standalone ServiceDebt lost prefix locality at 8 requests/s on two workers. Its prefix-token hit ratio was 94.7% versus 99.4% for Token Pressure, while p95 TTFT was 356.82 versus 267.18 ms. Adding ServiceDebt to Preble-E2 lowered p95 TTFT from 261.25 to 253.72 ms but raised p99 TTFT from 319.11 to 352.85 ms.",
+  "analysis_url": "https://arxiv.org/html/2612.15521v1#A6.T18",
+  "outline": [
+    {
+      "heading": "Representing unfinished work",
+      "body": "Pressure-3 encodes the incoming prefix length, aggregate token pressure, active request count, work distribution and request ages in 51 features. Sorting requests by remaining work retains information about heavy requests while making the representation independent of their input order. The predictor excludes request identifiers and controlled workload labels.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A2.T2"
+    },
+    {
+      "heading": "Request count captures most of the offline accuracy gain",
+      "body": "Across 385 measured Qwen3-8B probes grouped into 77 held-out scenarios, mean absolute TTFT prediction error was 175.0 ms for scalar Pressure-2, 33.1 ms for prefix length, pressure and request count, 27.9 ms with global work statistics added and 27.3 ms for the full representation. Spearman correlation rose from 0.562 for Pressure-2 to 0.981 for the full representation.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A4.T7"
+    },
+    {
+      "heading": "Guarding against excessive concurrency",
+      "body": "If any candidate exceeds 32 active requests, all candidates use Token Pressure. In a separate two-worker Qwen3-8B ablation at 8 requests/s, the guard cut p95 end-to-end latency from 9557.1 to 7503.7 ms versus the unguarded predictor and mean peak concurrency from 53.2 to 40.0. Token Pressure still achieved lower p95 TTFT than the guarded policy (493.6 versus 524.7 ms).",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A4.T11"
+    },
+    {
+      "heading": "Integrating ServiceDebt with Preble-E2",
+      "body": "The same-backend Preble-E2 reproduction retains global exploit/explore routing and a 180-second historical load window. It sets virtual eviction cost to zero because the router lacks information about future eviction victims. The combined policy preserves candidate selection and historical accounting while replacing only the instantaneous worker-cost estimate with ServiceDebt.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A3.SS2.SSS0.Px2"
+    },
+    {
+      "heading": "Paired two-worker comparisons with Preble-E2",
+      "body": "In the separate Qwen3-8B comparison at 6 requests/s, Preble-E2 outperformed standalone ServiceDebt on p95 TTFT (410.1 versus 434.4 ms) and p95 end-to-end latency (3556.0 versus 3903.8 ms). At 8 requests/s, adding ServiceDebt to Preble-E2 reduced p99 TTFT from 607.6 to 563.9 ms but increased p95 end-to-end latency from 5799.2 to 5910.3 ms.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A4.T10"
+    },
+    {
+      "heading": "Four-worker results depend on load and baseline",
+      "body": "On four Qwen3-8B workers at 12 requests/s, ServiceDebt reduced p95 end-to-end latency by 28.5% versus Token Pressure. Preble-E2 led at 4448.6 ms, followed by Preble-E2 with ServiceDebt at 4479.9 ms and standalone ServiceDebt at 4560.1 ms. At 16 requests/s, standalone ServiceDebt trailed Token Pressure at 9758.8 versus 9474.0 ms.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A5.T13"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Guarded ServiceDebt p95 TTFT",
+      "value": 406.9,
+      "unit": "ms",
+      "baseline": "Token Pressure",
+      "baseline_value": 445.9,
+      "conditions": "Measured Qwen3-8B serving on two single-GPU NVIDIA A100-SXM4-80GB vLLM workers. Main online sweep at 6 offered requests/s with 300 requests across 16 prefix-sharing sessions per run. Mean of request-level p95 values over five matched runs.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A4.T8"
+    },
+    {
+      "label": "Guarded ServiceDebt p95 end-to-end latency",
+      "value": 3880.5,
+      "unit": "ms",
+      "baseline": "Token Pressure",
+      "baseline_value": 4514.4,
+      "conditions": "Measured Qwen3-8B serving on two single-GPU NVIDIA A100-SXM4-80GB vLLM workers. Main online sweep at 6 offered requests/s with 300 requests across 16 prefix-sharing sessions per run. Mean of request-level p95 values over five matched runs. Achieved throughput was 5.910 versus 5.903 requests/s.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A4.T8"
+    },
+    {
+      "label": "Guarded ServiceDebt routing-path p95 latency",
+      "value": 19.7,
+      "unit": "ms",
+      "baseline": "Token Pressure",
+      "baseline_value": 13.95,
+      "conditions": "Measured online CPU routing latency on a dual Intel Xeon Platinum 8380 server with two NVIDIA A100-SXM4-80GB workers serving Qwen3-8B. Main campaign at 6 offered requests/s with 300 requests across 16 prefix-sharing sessions per run. Mean of routing-path p95 values over five runs.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A7.T19"
+    },
+    {
+      "label": "Preble-E2 plus ServiceDebt p99 TTFT",
+      "value": 563.9,
+      "unit": "ms",
+      "baseline": "Preble-E2",
+      "baseline_value": 607.6,
+      "conditions": "Measured Qwen3-8B serving on two single-GPU NVIDIA A100-SXM4-80GB workers. Separate same-backend Preble-E2 comparison at 8 offered requests/s with 300 requests across 16 prefix-sharing sessions per run. Mean of request-level p99 values over five runs. Standalone ServiceDebt recorded 676.6 ms in this comparison. Adding ServiceDebt increased p95 end-to-end latency from 5799.2 to 5910.3 ms.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A4.T10"
+    },
+    {
+      "label": "Four-worker ServiceDebt p95 end-to-end latency",
+      "value": 4560.1,
+      "unit": "ms",
+      "baseline": "Token Pressure",
+      "baseline_value": 6374.1,
+      "conditions": "Measured Qwen3-8B serving on four physical single-GPU NVIDIA A100-SXM4-80GB workers at 12 offered requests/s. Each run contained 600 requests across 32 prefix-sharing sessions with cache resets and fixed round-robin prefix placement. Mean of request-level p95 values over five runs. Preble-E2 had the lowest p95 end-to-end latency in this comparison at 4448.6 ms.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A5.T13"
+    },
+    {
+      "label": "Qwen3-4B full representation scenario MAE",
+      "value": 18.39,
+      "unit": "ms",
+      "baseline": "Pressure plus active request count with prefix context",
+      "baseline_value": 17.87,
+      "conditions": "Controlled Qwen3-4B probe measurements on the NVIDIA A100-SXM4-80GB testbed after independent calibration. Mean absolute TTFT prediction error across 77 held-out scenarios grouped from 385 probes. The full representation uses 51 features against three for the baseline. Scalar Pressure-2 recorded 148.45 ms.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A6.T14"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Table 6. Matched-pressure microbenchmark",
+      "description": "With the same 8208-token cached prefix, measured probe TTFT increased from 176.312 ms with one background request to 295.796 ms with four. Estimated remaining pressure differed by only 4.4 tokens, showing how aggregation can conceal differences in interference. Request count changed, so this comparison cannot isolate work distribution at fixed concurrency.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A3.T6"
+    },
+    {
+      "label": "Table 17. Fixed-pressure and fixed-count control",
+      "description": "With four active Qwen3-4B requests and exactly 3200 remaining tokens, measured mean TTFT differed by at most 1.78 ms across three work distributions. The paired Friedman test across 20 rounds found no significant difference (p = 0.212). This operating point provides no empirical evidence that finer work-shape statistics are necessary.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A6.T17"
+    },
+    {
+      "label": "Table 21. Synthetic CPU candidate-count scaling",
+      "description": "With eight active requests per synthetic worker, measured p95 latency for a complete routing decision rose from 7.636 ms for two candidates to 222.046 ms for 64. At 64 candidates, prediction alone took 204.994 ms sequentially and 4.180 ms in an experimental batch at p95. The batch timing excludes the rest of the decision. The experiment did not measure 64-worker serving performance.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A7.T21"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Candidate score with current load counted once",
+      "expression": "Sᵢ(r,t) = Cᵢᵇᵃˢᵉ(r) + g_θ(zᵢ(t))",
+      "context": "For request r at time t, worker i uses its zero-pressure cache-hit cost if it holds the prefix and its cache-miss cost otherwise. The fitted gradient-boosted regressor g_θ maps state features zᵢ to mean service debt. Adding this debt to a hit cost that already includes load would count interference twice.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A2.E31",
+      "latex": "S_i(r,t)=C_i^{\\mathrm{base}}(r)+g_{\\theta}(\\mathbf{z}_i(t))"
+    },
+    {
+      "label": "Whole-decision concurrency guard",
+      "expression": "π(r,t) = π_SD(r,t) if Nₘₐₓ(t) ≤ 32, π_TP(r,t) otherwise",
+      "context": "Nₘₐₓ is the largest active request count among candidate workers at time t. The router uses ServiceDebt within the calibrated limit of 32 requests per worker. If any candidate exceeds that limit, analytic Token Pressure governs the entire decision for request r, keeping candidate scores comparable.",
+      "source_url": "https://arxiv.org/html/2612.15521v1#A2.E34",
+      "latex": "\\pi(r,t)=\\begin{cases}\\pi_{\\mathrm{SD}}(r,t),&N_{\\max}(t)\\leq 32,\\cr \\pi_{\\mathrm{TP}}(r,t),&N_{\\max}(t)\\gt 32\\end{cases}"
+    }
+  ],
+  "tags": [
+    "Distributed LLM serving",
+    "Prefix caching",
+    "Request routing",
+    "ServiceDebt",
+    "Preble-E2",
+    "Time to first token"
+  ]
+}
