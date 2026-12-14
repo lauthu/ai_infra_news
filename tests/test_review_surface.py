@@ -63,15 +63,18 @@ class ReviewSurfaceTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in entry.items() if k != "review"}, self.original)
         self.assertEqual(entry["review"]["summary"], draft()["summary"])
         self.assertEqual(entry["review"]["metric_provenance"], "source-reported")
-        for file in ("index.html", f"{DAY}/index.html"):
-            page = (self.output / file).read_text()
-            visible, archived = page.split('<details class="original">')
-            for value in (URL, SOURCE, REVIEWED, draft()["summary"], draft()["changes"],
-                          "Deduplication", "11.75 ms", "Figure 1"):
-                self.assertIn(value, visible)
-            self.assertNotIn(ORIGINAL, visible)
-            self.assertIn(ORIGINAL, archived)
-            self.assertIn("Keep this annotation.", archived)
+        home = (self.output / "index.html").read_text()
+        self.assertIn(draft()["summary"], home)
+        self.assertIn(f'href="{entry["permalink"]}"', home)
+        self.assertNotIn(ORIGINAL, home)
+        page = (self.output / DAY / "index.html").read_text()
+        visible, archived = page.split('<details class="original">')
+        for value in (URL, SOURCE, REVIEWED, draft()["summary"], draft()["changes"],
+                      "Deduplication", "11.75 ms", "Figure 1"):
+            self.assertIn(value, visible)
+        self.assertNotIn(ORIGINAL, visible)
+        self.assertIn(ORIGINAL, archived)
+        self.assertIn("Keep this annotation.", archived)
         search = (self.output / "search/index.html").read_text()
         self.assertIn("deduplication", search)
         self.assertIn("Reviewed " + REVIEWED, search)
@@ -131,6 +134,10 @@ class ReviewSurfaceTests(unittest.TestCase):
         home = (self.output / "index.html").read_text()
         self.assertIn(draft()["summary"], home)
         self.assertIn("Version history", home)
+        self.assertEqual(home.count(f'id="item-{KEY}"'), 1)
+        self.assertEqual(home.count(draft()["summary"]), 1)
+        self.assertIn(f'href="{DAY}/#item-{KEY}"', home)
+        self.assertIn(f'href="{next_day}/#item-{KEY}"', home)
         self.assertIn("Current reading", (self.output / next_day / "index.html").read_text())
         search = (self.output / "search/index.html").read_text()
         self.assertIn('data-edition="2026-12-13" data-archived hidden', search)

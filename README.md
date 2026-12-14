@@ -4,7 +4,9 @@ An English AI infrastructure reading journal for people and agents. Start with t
 
 ## Read on the web
 
-The [public reading site](https://lauthu.github.io/ai_infra_news/) opens on the latest daily digest. Its sidebar lists only the articles in that issue. Use **Scope** in [Search](https://lauthu.github.io/ai_infra_news/search/) to open a dated issue or [browse all versions](https://lauthu.github.io/ai_infra_news/search/?edition=all). A technical entry links its mechanism, equations, figures and measurements to the primary paper, blog or implementation. Benchmark rows give the metric, unit, baseline and test conditions. The [search page](https://lauthu.github.io/ai_infra_news/search/) searches those conditions and table cells as well as titles and topics.
+[Daily Update](https://lauthu.github.io/ai_infra_news/) lists the daily digests by publication date, newest first. Expand **Summary** for a quick read, select a headline for the preferred reading, or open a date to see that digest in full. Previous and next links follow published days. **All dates** returns to the same day in the list. The first edition and retrospectives appear under **Special issues**. Use **Scope** in [Search](https://lauthu.github.io/ai_infra_news/search/) to search one issue or [browse all versions](https://lauthu.github.io/ai_infra_news/search/?edition=all).
+
+A technical entry links its mechanism, equations, figures and measurements to the primary paper, blog or implementation. Benchmark rows give the metric, unit, baseline and test conditions. The [search page](https://lauthu.github.io/ai_infra_news/search/) searches those conditions and table cells as well as titles and topics.
 
 For example, the [CoRE entry](https://lauthu.github.io/ai_infra_news/2026-12-11/#item-12f50028d9622156ddfda7d0) shows how a contiguous prefix determines cache reuse. The same intervention lowered mean time to first token on the Codex trace and raised it on SWE-agent. Both comparisons link to the authors’ table.
 
@@ -33,11 +35,12 @@ python3 scripts/query.py search "2612.16993" --history
 python3 scripts/query.py get 12f50028d9622156ddfda7d0 --edition 2026-12-11
 ```
 
-To query a deployed snapshot, download it once and pass it to the same CLI. An agent without a checkout can read the file directly with any JSON client.
+To query a deployed snapshot, download it once and pass the local file to the CLI. For a standalone client, keep [query.py](scripts/query.py), [public_text.py](scripts/public_text.py) and [revisions.py](scripts/revisions.py) together. With `--index`, they use only the Python standard library and SQLite with FTS5. Search for a few matches first, then retrieve the evidence for the relevant IDs. A JSON client can also read the snapshot directly.
 
 ```sh
 curl -fsSL https://lauthu.github.io/ai_infra_news/index.json -o /tmp/ai-infra-news-index.json
 python3 scripts/query.py --index /tmp/ai-infra-news-index.json search "OpenSWE PCIe"
+python3 scripts/query.py --index /tmp/ai-infra-news-index.json study --topic "KV Cache" --venue OSDI --coverage paper
 ```
 
 `formulas` pairs expressions with context and source links. `metrics` holds source-reported values, units, baseline descriptions, workload conditions and citations. An optional numeric `baseline_value` uses the reported value’s unit. `result_tables` keeps excerpts in source row and column order. `figures` points to figures and tables in the original. An empty list means the archive has no structured evidence in that field. Use dated permalinks to share findings and the field’s `source_url` to verify them.

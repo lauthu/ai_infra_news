@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -124,6 +125,27 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(results.count(' data-archived hidden'), 1)
         self.assertIn(f'data-archived hidden><a href="../{old["permalink"]}"', results)
         self.assertIn('aria-live="polite">3</span>', results)
+
+    def test_five_site_links_resolve_from_home_digest_and_nested_study_pages(self):
+        day = "2026-12-13"
+        (self.root / "digests").mkdir()
+        (self.root / "digests" / f"{day}.md").write_text(
+            f"# AI infrastructure reading brief · {day}\n\n## Cache sharing\n\nA summary.\n\n"
+            "Read the evidence. *arXiv; publisher abstract; local model.* "
+            "[Source note](../sources/2026-12/example.md) · [Original source](https://arxiv.org/abs/2612.16206v1)\n")
+        output = self.root.parent / "site"
+        build_pages.build(self.root, output)
+        labels = ["Daily Update", "Search", "Conference Study", "Info", "JSON Index"]
+        destinations = [output, output / "search", output / "study", output / "info", output / "index.json"]
+        for page in output.rglob("*.html"):
+            with self.subTest(path=page.relative_to(output)):
+                nav = page.read_text().split('<nav aria-label="Site">', 1)[1].split("</nav>", 1)[0]
+                links = re.findall(r'<a href="([^"]+)"([^>]*)>([^<]+)</a>', nav)
+                self.assertEqual([label for _, _, label in links], labels)
+                self.assertEqual([(page.parent / url).resolve() for url, _, _ in links], destinations)
+                section = page.relative_to(output).parts[0]
+                active = {"search": "Search", "study": "Conference Study", "info": "Info"}.get(section, "Daily Update")
+                self.assertEqual([name for _, attrs, name in links if 'aria-current="page"' in attrs], [active])
 
     def test_search_filter_and_exact_get(self):
         snap = self.root / "index.json"

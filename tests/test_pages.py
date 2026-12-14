@@ -66,9 +66,12 @@ class PagesTests(unittest.TestCase):
         index = json.loads((self.output / "index.json").read_text())
         hit, = query.search(index["items"], "DWDP routing", 3)
         self.assertEqual(query.get(index["items"], hit["id"], hit["edition"])["outline"], outline)
-        for file in ("index.html", DAY + "/index.html", "search/index.html"):
+        for file in (DAY + "/index.html", "search/index.html"):
             self.assertIn("dwdp", (self.output / file).read_text().lower())
-        self.assertIn(f'href="{source}"', (self.output / "index.html").read_text())
+        self.assertIn(f'href="{source}"', (self.output / DAY / "index.html").read_text())
+        home = (self.output / "index.html").read_text()
+        self.assertIn(f'href="{hit["permalink"]}"', home)
+        self.assertNotIn("DWDP", home)
         self.write(item() + "\n" + block.replace("shards", "replicates") + "\n")
         errors = check.public_edition_errors(self.root, pages.date.fromisoformat(DAY))
         self.assertTrue(any("outline differs" in message for message in errors))
@@ -251,6 +254,44 @@ class PagesTests(unittest.TestCase):
             pages.build(self.root, self.root / ".git/www")
         self.assertEqual(pages.build(self.root, self.root / ".state/pages"), (1, 1))
 
+    def test_daily_index_and_neighbors_use_publication_days_across_gaps_and_months(self):
+        for date, title, number in [("2026-11-29", "Older results", "2611.00123"),
+                                    ("2026-12-13", "Recent results", "2612.17023")]:
+            (self.digests / f"{date}.md").write_text(
+                f"# AI infrastructure reading brief · {date}\n\n" +
+                item(title=title, url=f"https://arxiv.org/abs/{number}v1"))
+        pages.build(self.root, self.output)
+        home = (self.output / "index.html").read_text()
+        self.assertLess(home.index("Recent results"), home.index("A safe &amp; useful result"))
+        self.assertLess(home.index("A safe &amp; useful result"), home.index("Older results"))
+        self.assertIn('href="#month-2026-11"', home)
+        self.assertIn('id="month-2026-11"', home)
+        self.assertIn('href="2026-12-13/">Latest digest', home)
+        self.assertEqual(home.count('class="preview"'), 3)
+        dated = (self.output / DAY / "index.html").read_text()
+        self.assertIn('rel="prev" href="../2026-11-29/"', dated)
+        self.assertIn('rel="next" href="../2026-12-13/"', dated)
+        self.assertIn(f'href="../#day-{DAY}"', dated)
+        self.assertNotIn('rel="prev"', (self.output / "2026-11-29/index.html").read_text())
+        self.assertNotIn('rel="next"', (self.output / "2026-12-13/index.html").read_text())
+
+    def test_special_issue_alone_preserves_its_link_and_home_bookmarks(self):
+        self.daily.unlink()
+        (self.digests / pages.FIRST_FILE).write_text(
+            "# AI infrastructure digest · December 11, 2026 · First edition\n\n"
+            "## Example paper\n\nA short note. "
+            f"[Source note]({PRIVATE_CARD}) · [Paper, section 2]({ORIGINAL})\n")
+        pages.build(self.root, self.output)
+        home = (self.output / "index.html").read_text()
+        self.assertNotIn("Latest digest", home)
+        self.assertIn(f'href="{DAY}-first/"', home)
+        key = pages.evidence_id(ORIGINAL)
+        self.assertIn(f'id="item-{key}"', home)
+        self.assertIn(f'href="{DAY}-first/#item-{key}"', home)
+        issue = (self.output / f"{DAY}-first/index.html").read_text()
+        self.assertIn('href="../#special"', issue)
+        self.assertNotIn('rel="next"', issue)
+
     def test_backfill_keeps_source_dates_and_the_daily_landing_page(self):
         key = pages.evidence_id(ORIGINAL)
         review = (f"# AI infrastructure retrospective · 2026-11-12 to {DAY}\n\n"
@@ -268,11 +309,17 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(archive["highlights"][0]["permalink"], record["permalink"])
         self.assertIn("Published 2026-11-18", (self.output / archive["edition"] / "index.html").read_text())
         home = (self.output / "index.html").read_text()
-        self.assertIn("<h1>December 11, 2026</h1>", home)
+        self.assertIn("<h1>Daily Update</h1>", home)
+        self.assertEqual(home.count('<section class="day"'), 1)
+        self.assertIn(f'<time datetime="{DAY}">December 11, 2026</time>', home)
+        self.assertIn(f'href="{archive["edition"]}/"', home)
+        self.assertIn("Special issues", home)
+        self.assertEqual(home.count(f'id="item-{key}"'), 1)
         self.assertIn("A technical summary.", home)
         self.assertIn(f'href="{DAY}/#item-{key}">Read the entry from this issue', home)
         self.assertNotIn("A technical summary.", (self.output / DAY / "index.html").read_text())
-        self.assertIn("On this page", home)
+        self.assertIn("On this page", (self.output / DAY / "index.html").read_text())
+        self.assertNotIn('rel="prev"', (self.output / DAY / "index.html").read_text())
         self.assertNotIn("Editions", home)
         self.assertIn('id="edition"', (self.output / "search/index.html").read_text())
         for invalid in (review.replace("2026-11-18", "2026-11-11"), review.replace(key, "a" * 24)):

@@ -3,7 +3,6 @@
 import argparse
 from dataclasses import dataclass
 from datetime import date
-from functools import partial
 import html
 import json
 import os
@@ -79,6 +78,10 @@ class Edition:
     scope: tuple = ()
     highlights: tuple = ()
     arxiv_queries: tuple = ()
+
+    @property
+    def is_daily(self):
+        return not self.first and not self.window_start
 
     @property
     def slug(self):
@@ -290,7 +293,7 @@ def read_editions(root, report=None):
         os.close(directory)
     if not editions:
         raise ValueError("No eligible English digest items to publish")
-    return sorted(editions, key=lambda e: (e.day, not e.first and not e.window_start, not e.first), reverse=True)
+    return sorted(editions, key=lambda e: (e.day, e.is_daily, not e.first), reverse=True)
 
 
 CSS = """*{box-sizing:border-box}
@@ -299,9 +302,34 @@ body{margin:0;color:var(--fg);background:var(--bg);font:1rem/1.6 Inter,system-ui
 a{color:var(--link);text-underline-offset:.16em;overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}
 :focus-visible{outline:3px solid #af6722;outline-offset:3px}.skip{position:absolute;left:1rem;top:-5rem;background:white;padding:.4rem}.skip:focus{top:.25rem}
 .wrap{width:min(76rem,100% - 2.5rem);margin:auto}.mast{border-bottom:1px solid var(--rule)}
-.mast .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.25rem;padding-block:.68rem}
-.brand{font-size:1.05rem;font-weight:700;color:var(--fg);margin-right:auto;text-decoration:none}
-.mast nav{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.9rem}.mobile-nav{display:none}.doc{display:grid;grid-template-columns:minmax(12rem,16rem) minmax(0,50rem);gap:clamp(1.7rem,4vw,4rem);margin-block:2rem}
+.mast .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:0 1.25rem}
+.brand{font-size:1.05rem;font-weight:700;color:var(--fg);margin-right:auto;text-decoration:none;padding:.7rem 0}
+.mast nav{display:flex;align-self:stretch;gap:1.25rem;font-size:.92rem}
+.mast nav a{display:flex;align-items:center;justify-content:center;border-bottom:2px solid transparent;
+text-decoration:none;color:var(--muted);padding:.75rem 0;line-height:1.3;overflow-wrap:normal}
+.mast nav a:hover{color:var(--link);border-color:var(--rule)}
+.mast nav a[aria-current]{color:var(--link);font-weight:650;border-color:currentColor}
+.daily{max-width:65rem;margin-block:2rem 4rem}
+.daily-title,.months,.date-nav{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.2rem}
+.daily-title{justify-content:space-between;margin-bottom:1.25rem}.daily-title h1{margin:0}
+.months,.date-nav{margin-bottom:1rem;font-size:.9rem;font-variant-numeric:tabular-nums}
+.day,.special{display:grid;grid-template-columns:13rem minmax(0,1fr);gap:.75rem 1.5rem;
+border-top:1px solid var(--rule);padding:1.25rem 0;scroll-margin-top:1rem}
+.daily ul{list-style:none;margin:0;padding:0}
+.daily h2{font-size:1.12rem;margin:0 0 .25rem}.daily h2 a{color:inherit;text-decoration:none}
+.daily h2 a:hover{text-decoration:underline}.read-day,.daily-title a{font-size:.92rem}
+.read-day{display:inline-block;margin-top:.4rem}
+.daily li{line-height:1.45;scroll-margin-top:1rem}
+.daily li+li{margin-top:.9rem}
+.daily li:target{background:var(--soft);outline:.35rem solid var(--soft)}
+.headline{font-weight:550;text-decoration:none}.headline:hover{text-decoration:underline}
+.preview summary{cursor:pointer;font-size:.84rem;color:var(--link);padding-top:.15rem;list-style:none}
+.preview summary::-webkit-details-marker{display:none}
+.preview summary span{color:var(--muted);margin-right:.7rem}
+.preview summary::after{content:" ▸"}.preview[open] summary::after{content:" ▾"}
+.preview p{font-size:.95rem;line-height:1.55;overflow-wrap:anywhere}
+.mobile-nav{display:none}
+.doc{display:grid;grid-template-columns:minmax(12rem,16rem) minmax(0,50rem);gap:clamp(1.7rem,4vw,4rem);margin-block:2rem}
 .side{border-right:1px solid var(--rule);padding-right:1.25rem;font-size:.89rem}.side h2{font-size:.9rem;margin:0 0 .4rem}
 .side ul,.results{list-style:none;padding:0;margin:0}.side li{margin:.3rem 0}
 .past-item:not(:target){display:none}
@@ -337,13 +365,30 @@ input[type=search]{font:inherit;padding:.5rem .65rem;border:1px solid #79848d;bo
 .catalog summary span{font-size:.88rem;font-weight:400;color:var(--muted)}.catalog li{margin:.5rem 0}
 .catalog ol{padding-left:1.8rem}
 .count{margin:.5rem 0 1.15rem}[hidden]{display:none!important}
-@media(max-width:48rem){.wrap{width:calc(100% - 2rem)}.doc{display:flex;flex-direction:column-reverse;gap:1rem;margin-block:1.25rem}.side{border:0;border-top:1px solid var(--rule);padding:1rem 0}.mast .wrap{gap:.5rem}.mobile-nav{display:inline}.search{margin-block:1.25rem}}
+@media(max-width:48rem){
+.wrap{width:calc(100% - 2rem)}
+.mast .wrap{display:block}.brand{display:inline-block;padding:.6rem 0 .1rem}
+.mast nav{gap:.75rem;justify-content:space-between;font-size:.86rem}
+.mast nav a{text-align:center;padding:.6rem 0}
+.daily,.doc,.search{margin-block:1.25rem}.daily-title{margin-bottom:.85rem}
+.day,.special{grid-template-columns:minmax(0,1fr);padding:1rem 0}
+.day header{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 .5rem}
+.day .meta{grid-column:1}.read-day{grid-column:2;grid-row:1;margin-top:0}
+.doc{display:flex;flex-direction:column-reverse;gap:1rem}
+.side{border:0;border-top:1px solid var(--rule);padding:1rem 0}
+.mobile-nav{display:inline-block;margin-bottom:.85rem;font-size:.9rem}.doc h1{margin-bottom:.4rem}
+.date-nav{gap:.4rem .85rem;font-size:.85rem}
+}
+@media(max-width:29rem){
+.mast nav{gap:.4rem;font-size:.81rem}
+.mast nav a{max-width:min-content}
+}
 @media(max-width:32rem){.metric-table thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
 .metric-table,.metric-table tbody,.metric-table tr,.metric-table td,.metric-table th{display:block}
 .metric-table caption{display:block}.metric-table tr{border:1px solid var(--rule);margin-bottom:.6rem}
 .metric-table td,.metric-table th{border:0}.metric-table td{display:grid;grid-template-columns:4.5rem 1fr;gap:.45rem}
 .metric-table td::before{content:attr(data-label);font-weight:600}}
-@media print{.mast nav,.side,.skip,.tags,.pair{display:none}.doc{display:block}.wrap{width:auto}a{color:inherit}}"""
+@media print{.mast nav,.side,.skip,.tags,.pair,.mobile-nav,.date-nav,.months,.read-day{display:none}.doc{display:block}.wrap{width:auto}a{color:inherit}}"""
 
 
 TAG_PATTERNS = {
@@ -593,10 +638,16 @@ def technical_html(record):
     return "".join(out)
 
 
-def document(title, prefix, content, *, script=None, edition_nav=True, study=False):
-    study_nav = f'<a href="{prefix}study/">Study</a> ' if study else ""
+def document(title, prefix, content, *, section="Daily Update", script=None, study=False):
+    tabs = [("Daily Update", "./"), ("Search", "search/")]
+    if study:
+        tabs.append(("Conference Study", "study/"))
+    tabs.extend([("Info", "info/"), ("JSON Index", "index.json")])
+    links = []
+    for name, path in tabs:
+        active = ' aria-current="page"' if name == section else ""
+        links.append(f'<a href="{prefix}{path}"{active}>{name}</a>')
     script_tag = f'<script defer src="{prefix}{script}"></script>' if script else ""
-    jump = '' if not edition_nav else '<a class="mobile-nav" href="#edition-nav">Contents</a>'
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
@@ -604,8 +655,7 @@ def document(title, prefix, content, *, script=None, edition_nav=True, study=Fal
 <title>{html.escape(title)} · AI Infra News</title><link rel="stylesheet" href="{prefix}styles.css">
 <link rel="alternate" type="application/json" title="Agent search index" href="{prefix}index.json">{script_tag}</head>
 <body><a class="skip" href="#content">Skip to content</a><header class="mast"><div class="wrap">
-<a class="brand" href="{prefix}./">AI Infra News</a><nav aria-label="Site">{jump}<a href="{prefix}search/">Search</a>
-{study_nav}<a href="{prefix}info/">Info</a> <a href="{prefix}index.json">JSON index</a></nav></div></header>{content}</body></html>
+<a class="brand" href="{prefix}./">AI Infra News</a><nav aria-label="Site">{"".join(links)}</nav></div></header>{content}</body></html>
 '''
 
 
@@ -632,13 +682,100 @@ def article_body(r, prefix):
     return "".join(part)
 
 
-def page(edition, items, home, current, study=False):
-    prefix = "" if home else "../"
+def article_count(edition):
+    count = len(edition.items)
+    return f'{count} article{"s" if count != 1 else ""}'
+
+
+def daily_update(editions, by_edition, current, study):
+    """Index the actual publication days, keeping original issues and reviewed readings distinct."""
+    daily = [e for e in editions if e.is_daily]
+    specials = [e for e in editions if not e.is_daily]
+    months = {}
+    for e in daily:
+        months.setdefault(e.day.strftime("%Y-%m"), []).append(e)
+    out = ['<main id="content" class="wrap daily"><div class="daily-title"><h1>Daily Update</h1>']
+    if daily:
+        out.append(f'<a href="{daily[0].slug}/">Latest digest →</a>')
+    out.append('</div>')
+    if len(months) > 1:
+        out.append('<nav class="months" aria-label="Jump to month">')
+        for month, issues in months.items():
+            out.append(f'<a href="#month-{month}">{issues[0].day:%b %Y}</a>')
+        out.append('</nav>')
+
+    # Home bookmarks use a source ID. Only the newest appearance should own that anchor.
+    seen = set()
+    for month, issues in months.items():
+        out.append(f'<div id="month-{month}">')
+        for e in issues:
+            out.append(f'<section class="day" id="day-{e.slug}"><header>'
+                       f'<h2><a href="{e.slug}/"><time datetime="{e.slug}">{e.label}</time></a></h2>'
+                       f'<div class="meta">{e.day:%A} · {article_count(e)}</div>'
+                       f'<a class="read-day" href="{e.slug}/" aria-label="Read digest for {e.label}">Read digest →</a></header><ul>')
+            for entry in by_edition[e.slug]:
+                key = entry["id"]
+                if key in seen:
+                    out.append(f'<li><a href="{entry["permalink"]}">{html.escape(entry["title"])}</a>'
+                               '<div class="meta">Earlier appearance</div></li>')
+                    continue
+                seen.add(key)
+                best = current[key]
+                reading = best.get("review", best)
+                publisher = best.get("publisher") or best["venue"]
+                status = "" if reviewed(best) else " · No technical review recorded"
+                summary = reading.get("summary") or reading["problem"]
+                out.append(f'<li id="item-{key}"><a class="headline" href="{best["permalink"]}">'
+                           f'{html.escape(best["title"])}</a><details class="preview">'
+                           f'<summary><span>{html.escape(publisher)}{status}</span>Summary</summary>'
+                           f'<p>{html.escape(summary)}</p></details>')
+                if len(entry["appearances"]) > 1 or best.get("source_type") == "study":
+                    out.append(f'<a class="meta" href="search/?q={key}&amp;edition=all">Version history</a>')
+                if best is not entry:
+                    out.append(f'<div class="meta">Showing {html.escape(best["edition"])} · '
+                               f'<a href="{entry["permalink"]}">Read the entry from this issue</a></div>')
+                out.append('</li>')
+            out.append('</ul></section>')
+        out.append('</div>')
+    if specials:
+        out.append('<section class="special" id="special"><h2>Special issues</h2><ul>')
+        for e in specials:
+            out.append(f'<li><a href="{e.slug}/">{html.escape(e.label)}</a>'
+                       f' <span class="meta">· {article_count(e)}</span></li>')
+            for entry in by_edition[e.slug]:
+                key = entry["id"]
+                if key not in seen:
+                    seen.add(key)
+                    out.append(f'<li class="past-item" id="item-{key}">'
+                               f'<a href="{current[key]["permalink"]}">Open article</a></li>')
+        out.append('</ul></section>')
+    out.append('</main>')
+    return document("Daily Update", "", "".join(out), study=study)
+
+
+def date_navigation(edition, daily):
+    """Move between published issues, even across gaps or month boundaries."""
+    anchor = "day-" + edition.slug if edition.is_daily else "special"
+    links = [f'<a href="../#{anchor}">All dates</a>']
+    i = daily.index(edition.slug) if edition.is_daily else None
+    if i is not None:
+        if i + 1 < len(daily):
+            older = daily[i + 1]
+            links.insert(0, f'<a rel="prev" href="../{older}/">← {older}</a>')
+        if i:
+            newer = daily[i - 1]
+            links.append(f'<a rel="next" href="../{newer}/">{newer} →</a>')
+    if daily and (i is None or i > 1):
+        links.append(f'<a href="../{daily[0]}/">Latest</a>')
+    return '<nav class="date-nav" aria-label="Daily navigation">' + "".join(links) + '</nav>'
+
+
+def page(edition, items, daily, current, study=False):
+    prefix = "../"
     esc = html.escape
     articles, toc = [], []
-    for entry in items:
-        best = current[entry["id"]]
-        r = best if home else entry
+    for r in items:
+        best = current[r["id"]]
         anchor = "item-" + r["id"]
         title = esc(r["title"])
         toc.append(f'<li><a href="#{anchor}">{title}</a></li>')
@@ -646,22 +783,14 @@ def page(edition, items, home, current, study=False):
         publisher = r.get("publisher") or r["venue"]
         part = [f'<article id="{anchor}"><h2><a href="{prefix}{r["permalink"]}">{title}</a></h2>',
                 f'<p class="source">{link(publisher, r["original_url"])}{published}</p>']
-        if best is not entry:
-            if home:
-                part.append(f'<p class="meta">Showing {esc(best["edition"])} · '
-                            f'<a href="{entry["permalink"]}">Read the entry from this issue</a></p>')
-            else:
-                part.append(f'<p class="meta">Archived entry · <a href="../{best["permalink"]}">'
-                            f'Current reading ({esc(best["edition"])})</a></p>')
+        if best is not r:
+            part.append(f'<p class="meta">Archived entry · <a href="../{best["permalink"]}">'
+                        f'Current reading ({esc(best["edition"])})</a></p>')
         if not reviewed(r):
             part.append('<p class="meta">No technical review recorded</p>')
-        if len(entry["appearances"]) > 1 or best.get("source_type") == "study":
+        if len(r["appearances"]) > 1 or best.get("source_type") == "study":
             part.append(f'<p class="meta"><a href="{prefix}search/?q={r["id"]}&amp;edition=all">'
                         'Version history</a></p>')
-        if r.get("source_type") == "study":
-            part.append(f'<p>{esc(r["problem"])} <a href="{r["permalink"]}">Read the research note</a></p>')
-            articles.append("".join(part) + "</article>")
-            continue
         review = r.get("review")
         if review:
             reviewed_date = esc(review["reviewed_on"])
@@ -675,19 +804,14 @@ def page(edition, items, home, current, study=False):
             part.append("</details>")
         articles.append("".join(part) + "</article>")
     intro = ""
-    if home:
-        # Keep bookmarks to home fragments usable after a new digest arrives.
-        here = {r["id"] for r in items}
-        intro = "".join(f'<p class="past-item" id="item-{key}">This article appeared in a previous issue. '
-                        f'<a href="{r["permalink"]}">Open article</a></p>'
-                        for key, r in current.items() if key not in here and r.get("source_type") != "study")
     if edition.window_start:
         bullets = "".join(f'<li><a href="#item-{key}">{esc(label)}</a></li>' for label, key in edition.highlights)
         scope = "".join(f"<p>{esc(note)}</p>" for note in edition.scope)
-        intro += (f'<h2>Findings</h2><ul>{bullets}</ul>' if bullets else "") + f'<h2>Coverage</h2>{scope}'
+        intro = (f'<h2>Findings</h2><ul>{bullets}</ul>' if bullets else "") + f'<h2>Coverage</h2>{scope}'
     contents = (f'<div class="wrap doc"><aside class="side" id="edition-nav">'
                 f'<nav aria-label="On this page"><h2>On this page</h2>'
-                f'<ul>{"".join(toc)}</ul></nav></aside><main id="content"><h1>{esc(edition.label)}</h1>'
+                f'<ul>{"".join(toc)}</ul></nav></aside><main id="content">{date_navigation(edition, daily)}'
+                f'<h1>{esc(edition.label)}</h1><a class="mobile-nav" href="#edition-nav">On this page ↓</a>'
                 f'{intro}{"".join(articles)}</main></div>')
     return document(edition.label, prefix, contents, study=study)
 
@@ -759,7 +883,7 @@ def search_page(records, papers=(), study=None, *, current=None, editions=()):
                f'<option value="all">All versions</option><optgroup label="Dated issues">{options}</optgroup>'
                '</select><a id="issue" hidden>Open digest</a></div><p class="count" id="matches" aria-live="polite">'
                f'{visible} digest entries</p>{notes}{catalog}<ul class="results">{"".join(rows)}</ul></main>')
-    return document("Search", "../", content, script="search.js", edition_nav=False, study=study)
+    return document("Search", "../", content, script="search.js", section="Search", study=study)
 
 
 def conference_section(catalog, entries, notes=None):
@@ -842,7 +966,7 @@ def info_page(index):
         notes = {p["original_url"]: p for p in index.get("study", {}).get("papers", [])}
         content.append(conference_section(catalog, conference_entries(index["items"]), notes))
     content.append('</main>')
-    return document("Info", "../", "".join(content), edition_nav=False, study="study" in index)
+    return document("Info", "../", "".join(content), section="Info", study="study" in index)
 
 
 def inside(path, parent):
@@ -878,23 +1002,23 @@ def build(root, output):
     by_edition = {e.slug: [] for e in editions}
     for record in records:
         by_edition[record["edition"]].append(record)
-    latest = next((e for e in editions if not e.first and not e.window_start), editions[0])
+    daily = [e.slug for e in editions if e.is_daily]
     current = current_records(records + index.get("study", {}).get("papers", []))
     files = {
         "info/index.html": info_page(index),
-        "index.html": page(latest, by_edition[latest.slug], True, current, "study" in index),
+        "index.html": daily_update(editions, by_edition, current, "study" in index),
         "index.json": json.dumps(index, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
         "styles.css": CSS + "\n",
         "search.js": Path(__file__).with_name("search.js").read_text(encoding="utf-8"),
         "search/index.html": search_page(records, index["sources"].get("conferences", {}).get("papers", []),
                                          index.get("study"), current=current, editions=editions),
     }
-    files.update({f"{e.slug}/index.html": page(e, by_edition[e.slug], False, current, "study" in index)
+    files.update({f"{e.slug}/index.html": page(e, by_edition[e.slug], daily, current, "study" in index)
                   for e in editions})
     if index.get("study"):
         files["styles.css"] += conference_study.STUDY_CSS
         files["study.js"] = Path(__file__).with_name("study.js").read_text(encoding="utf-8")
-        files.update(conference_study.render(index["study"], partial(document, study=True), current))
+        files.update(conference_study.render(index["study"], document, current))
     output.mkdir(parents=True, exist_ok=True)
     for name, contents in files.items():
         path = output / name

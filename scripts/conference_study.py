@@ -2,6 +2,7 @@
 
 from collections import Counter
 from datetime import date
+from functools import partial
 from hashlib import sha256
 from html import escape as esc
 import json
@@ -273,13 +274,14 @@ def render(study, document, current=None):
     if not study:
         return {}
     papers = {p["id"]: p for p in study["papers"]}
-    pages = {"study/index.html": document("Conference study", "../", overview(study), script="study.js", edition_nav=False)}
+    document = partial(document, study=True, section="Conference Study")
+    pages = {"study/index.html": document("Conference study", "../", overview(study), script="study.js")}
     for topic, guide in study["guides"].items():
         pages[guide["permalink"] + "index.html"] = document(
-            topic, "../../", guide_page(topic, guide, papers), edition_nav=False)
+            topic, "../../", guide_page(topic, guide, papers))
     for paper in papers.values():
         pages[paper["permalink"] + "index.html"] = document(
-            paper["title"], "../../", reading(paper, current), edition_nav=False)
+            paper["title"], "../../", reading(paper, current))
     return pages
 
 
