@@ -1,0 +1,120 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/",
+  "analysis": "Figure 2 compares the best full submissions for each rollout engine. Its 64-GPU winner is Nebius 6.1-0135. Table 2 gives NVIDIA’s 6.1-0121 recipe at that scale. Reproducing that recipe would test a different submission, and the chart alone cannot isolate the effect of switching engines.",
+  "analysis_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#mlperf_training_v61_results",
+  "outline": [
+    {
+      "heading": "Budget for slow trajectories",
+      "body": "A step waits for the entire batch. With about 30 dependent calls per trajectory and roughly 96% prefix cache hits, even a high token rate can leave the trainer waiting for the last responses.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#rl_rollout_vs_online_serving"
+    },
+    {
+      "heading": "Limit weight staleness",
+      "body": "Trainer step time and rollout concurrency set the latency budget. Allowing four steps of lead caps running and waiting trajectories at five batches of 512 in these recipes.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#step_1_derive_the_latency_budget_from_the_trainer"
+    },
+    {
+      "heading": "Choose attention parallelism",
+      "body": "Both layouts shard experts. Separate prefill and decode servers use data-parallel attention to batch more work per GPU. A tighter budget favors colocated prefill and decode with tensor-parallel attention, even if that requires more GPUs.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#step_2_plot_curves_for_candidate_deployments"
+    },
+    {
+      "heading": "Size prefill for reuse",
+      "body": "Four GPUs fit the weights and cached session prefixes. A single request uses one GPU for prefill, so widening the server adds communication. Replicating it cuts queueing.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#step_3_size_the_prefill_servers_and_balance_the_load"
+    },
+    {
+      "heading": "Cut scheduling barriers",
+      "body": "PyExecutor groups checks into two all-gathers and builds responses less often. Together these changes made attention data-parallel iterations about 16% faster. The timing covers an iteration only.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#reducing_host_synchronization_in_attention_data_parallelism"
+    },
+    {
+      "heading": "Send experts directly",
+      "body": "After each step, NeMo RL uses nccl_reshard to send each rollout GPU the experts it owns. Generation pauses during the update, so faster loading shortens the wait on every replica.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#shard-to-shard_weight_refit_in_nemo_rl"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Training time on 56 GPUs",
+      "value": 28.47,
+      "unit": "min",
+      "baseline": "Fastest other 56-GPU entry, GB300 6.1-0018",
+      "baseline_value": 40.57,
+      "conditions": "Figure 1. Vera Rubin 6.1-0119 with NeMo RL and TensorRT LLM. Hardware differs across submissions. MLPerf Training v6.1 Closed, Qwen3.5 397B GRPO, roughly ten steps to target accuracy excluding validation.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#mlperf_training_v61_results"
+    },
+    {
+      "label": "Training time on 64 GPUs",
+      "value": 24.82,
+      "unit": "min",
+      "baseline": "Best other rollout engine shown, Vera Rubin 6.1-0122",
+      "baseline_value": 32.18,
+      "conditions": "Figure 2. Nebius 6.1-0135 with NeMo RL and TensorRT LLM on 64 Vera Rubin GPUs. Best submission per engine. MLPerf Training v6.1 Closed, Qwen3.5 397B GRPO, roughly ten steps to target accuracy excluding validation.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#mlperf_training_v61_results"
+    },
+    {
+      "label": "Training time on 1,024 GPUs",
+      "value": 10.44,
+      "unit": "min",
+      "baseline": "Best other rollout engine shown, Vera Rubin 6.1-0118",
+      "baseline_value": 10.94,
+      "conditions": "Figure 2. TensorRT LLM 6.1-0117 on 1,024 Vera Rubin GPUs. Best submission per engine. MLPerf Training v6.1 Closed, Qwen3.5 397B GRPO, roughly ten steps to target accuracy excluding validation.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#mlperf_training_v61_results"
+    },
+    {
+      "label": "Reduction in context processing time",
+      "value": 35,
+      "unit": "%",
+      "baseline": "One eight-GPU prefill server",
+      "conditions": "NVIDIA reports two four-GPU prefill servers with the same eight GPUs for disaggregated Qwen3.5 397B GRPO on Vera Rubin. The post leaves the total cluster size for this test unspecified.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#step_3_size_the_prefill_servers_and_balance_the_load"
+    },
+    {
+      "label": "Approximate weight refit time",
+      "value": 2.5,
+      "unit": "s",
+      "baseline": "Before the combined refit changes, approximately",
+      "baseline_value": 21,
+      "conditions": "NVIDIA’s small-scale Vera Rubin Qwen3.5 397B GRPO setup. The refit includes direct expert transfer, faster loading and tuning. Exact GPU count for this comparison is unspecified.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#shard-to-shard_weight_refit_in_nemo_rl"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Figure 1",
+      "description": "The next fastest 56-GPU submission uses GB300. Figure 2 shows only one Vera Rubin entry at 56 GPUs, so there is no same-hardware engine comparison there.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#mlperf_training_v61_results"
+    },
+    {
+      "label": "Figure 2",
+      "description": "At both 64 and 1,024 Vera Rubin GPUs the fastest TensorRT LLM submission leads. The bars give the best time per engine and scale, with submission IDs below.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#mlperf_training_v61_results"
+    },
+    {
+      "label": "Figure 3",
+      "description": "Across 7K training rollouts on 64 GPUs, decode averaged 76.2 of 140.5 seconds (54%). Tools averaged 7.2 seconds. The upper timeline depicts the median rollout, while the lower bar reports means.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#decode_latency_dominates_rollout_in_the_training_step"
+    },
+    {
+      "label": "Figure 4",
+      "description": "The schematic illustrates why a tight latency budget can rule out disaggregation. It provides no measured crossover latency.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#step_2_plot_curves_for_candidate_deployments"
+    },
+    {
+      "label": "Figure 5",
+      "description": "The first all-gather combines scheduling state with error and timeout checks. The second combines admission votes with graph padding. A queue hint can avoid a separate request count check.",
+      "source_url": "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin/#reducing_host_synchronization_in_attention_data_parallelism"
+    }
+  ],
+  "tags": [
+    "MLPerf Training v6.1",
+    "Qwen3.5 397B",
+    "GRPO",
+    "TensorRT LLM",
+    "NeMo RL",
+    "Vera Rubin",
+    "weight refit"
+  ]
+}

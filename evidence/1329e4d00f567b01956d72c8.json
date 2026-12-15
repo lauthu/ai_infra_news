@@ -1,0 +1,127 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.18060v1",
+  "analysis": "On the five-step Azure replay, Downshift and fixed K4V2 both avoided preemption, yet only 57.7% and 48.6% of requests met the latency targets. The prefix cache could share only intact INT8 pages. Across the two traces, Downshift reused 72–81% of prompt tokens and fixed K4V2 reused none. The comparison includes the prefill work saved by those hits.",
+  "analysis_url": "https://arxiv.org/html/2612.18060v1#S5.SS1",
+  "outline": [
+    {
+      "heading": "Free whole blocks",
+      "body": "The allocator groups bits by when it can discard them. Dropping REFINE leaves INT4 keys and values. Dropping VMID next leaves BASE with 4-bit keys, 2-bit values and quantization metadata. Neither step needs a destination block.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S3.SS2"
+    },
+    {
+      "heading": "Keep the graph captured",
+      "body": "Three device tables at fixed addresses point to the remaining bit planes. The decode kernel branches once per page and fills missing bits with the quantization cell midpoint. Demotion changes offsets before the next replay.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S3.SS3"
+    },
+    {
+      "heading": "Act before allocation fails",
+      "body": "A smoothed decode step above 60% of the 100 ms token budget triggers demotion. A separate admission gate closes above 95 ms. As load eases, new pages regain precision gradually. If eligible requests cannot cover a block shortage, vLLM can still preempt.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S3.SS4"
+    },
+    {
+      "heading": "Reuse prefixes across turns",
+      "body": "The host tier stores evicted prefixes from finished or preempted requests at their current precision. A hit restores only the surviving planes. This mode runs separately from deferred verification.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S3.SS4.SSS0.Px4"
+    },
+    {
+      "heading": "Verify before streaming",
+      "body": "Downshift-acc-pref mirrors low bits to host memory, holds up to 32 provisional tokens and restores INT8 pages for a batched check. At the first mismatch it emits the INT8 correction and discards the remaining provisional tokens.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S3.SS5"
+    },
+    {
+      "heading": "Test the precision guarantee",
+      "body": "In a separate 300-request test with batch-invariant kernels and random demotions, the authors found bit-identical outputs to uninterrupted INT8 for greedy decoding and sampling at temperatures 0.6 and 1.0. Sustained pressure leaves little spare compute for checking.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S4.SS4"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Agent requests meeting both latency targets",
+      "value": 99.0,
+      "unit": "%",
+      "baseline": "FP8 KV with CPU offload",
+      "baseline_value": 73.0,
+      "conditions": "Measured closed-loop FreeInference replay, Qwen3-8B with FP8 weights on one RTX PRO 6000 Max-Q. Both had a 64 GiB host budget. The authors scored arrivals after minute 4 of 36 against TTFT ≤ 2 s and mean TPOT ≤ 100 ms. Downshift without its host tier reached 86.8%.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S5.T2"
+    },
+    {
+      "label": "Azure replay requests meeting both latency targets",
+      "value": 57.7,
+      "unit": "%",
+      "baseline": "Fixed K4V2, the strongest alternative in Table 2a",
+      "baseline_value": 48.6,
+      "conditions": "Measured Qwen3-8B serving on one RTX PRO 6000 Max-Q. MLPerf DeepSeek-R1 prompts followed Azure code arrivals across five 1,000 s steps from 1.15 to 1.38 requests/s. Pooled success required TTFT ≤ 2 s and mean TPOT ≤ 100 ms. Fixed K4V2 had no prefix hits. FP8 with the admission gate reached 32.9%.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S5.SS1"
+    },
+    {
+      "label": "Azure replay attainment with a smaller KV pool",
+      "value": 89.2,
+      "unit": "%",
+      "baseline": "Downshift with only the memory hook",
+      "baseline_value": 65.2,
+      "conditions": "Measured Qwen3-8B serving on one RTX PRO 6000 Max-Q, MLPerf DeepSeek-R1 prompts at the middle Azure code step with the pool capped at 70%. Adding the latency hook cut preemptions from 483 to 199. Success required TTFT ≤ 2 s and mean TPOT ≤ 100 ms per request.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S5.T2"
+    },
+    {
+      "label": "Azure replay misses with Qwen1.5-1.8B",
+      "value": 3.7,
+      "unit": "%",
+      "baseline": "TurboQuant 4-bit KV",
+      "baseline_value": 1.9,
+      "conditions": "Measured LongWriter serving with reference output lengths and Azure code arrivals on one RTX PRO 6000 Max-Q. A miss means TTFT over 2 s, no first token or mean TPOT over 100 ms. FP8 missed 4.2%. TurboQuant had fewer misses but higher KL divergence from BF16 than Downshift.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#A1.T3"
+    },
+    {
+      "label": "H200 agent requests missing a latency target",
+      "value": 0.9,
+      "unit": "%",
+      "baseline": "FP8 KV with CPU offload",
+      "baseline_value": 51.4,
+      "conditions": "Measured closed-loop FreeInference replay with Qwen3-8B on one H200, Downshift host tier off. A miss means TTFT over 2 s, no first token or mean TPOT over 100 ms. The closest rival, the authors’ MorphServe port, missed about 9% by visual estimate in Figure 8.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#A1.T5"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Aligned INT8 code, equation 1",
+      "expression": "c₈ = clamp(rint(16(x − z)/s + 7.5), 0, 255)",
+      "context": "For an element x, s and z are its group scale and zero point. Rounding and clamping once makes the top four bits usable for INT4 and the top two value bits usable for K4V2.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S3.E1",
+      "latex": "c_{8}=\\operatorname{clamp}\\left(\\operatorname{rint}\\left(16\\frac{x-z}{s}+7.5\\right),0,255\\right)"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 6. How load changes the comparison",
+      "description": "The Qwen3-8B Azure panel omits the highest load step. Table 3 includes all three. The agent panels give Downshift and FP8 offload the same host budget. The quality axis uses teacher-forced KL divergence from BF16, weighted by the share of KV at each precision for Downshift.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S4.SS1"
+    },
+    {
+      "label": "Figure 7. Backlog across five load steps",
+      "description": "At 1.27 requests/s on Azure code arrivals, 91% of Qwen3-8B requests met the SLO with Downshift versus zero with stock FP8. At the highest step both traces show attainment near zero even with no Downshift preemptions. Each step inherits the previous backlog.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S4.F7"
+    },
+    {
+      "label": "Figure 8. The closest H200 competitor",
+      "description": "In the Qwen3-8B agent replay on one H200, MorphServe misses roughly 9% by visual estimate, the nearest competitor to Downshift on this axis. Its divergence from BF16 is higher. Downshift runs without its host tier.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S4.F8"
+    },
+    {
+      "label": "Figure 10. Time to verify",
+      "description": "Downshift-acc-pref met the SLO for 99.6% of Qwen3-8B requests on one RTX PRO 6000. This Azure-based replay alternated 6 minutes at 1.39 requests/s with 18 minutes at 0.57 requests/s for three cycles. In panel c, FP8 stays near 100% while the verified run briefly dips. The light phases leave time for verification.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#S4.F10"
+    },
+    {
+      "label": "Table 7. Exact match under load",
+      "description": "On the five-step Azure replay, default Downshift scored 1.4 percentage points below FP8 in exact match across 4,691 Qwen3-8B requests completed by both runs. This was the only one of six comparisons with FP8 whose paired 95% confidence interval excluded zero.",
+      "source_url": "https://arxiv.org/html/2612.18060v1#A2.SS0.SSS0.Px2"
+    }
+  ],
+  "tags": [
+    "KV cache quantization",
+    "vLLM",
+    "mixed-precision attention",
+    "prefix caching",
+    "deferred verification"
+  ]
+}

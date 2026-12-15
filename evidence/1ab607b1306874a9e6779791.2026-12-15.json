@@ -1,0 +1,109 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a",
+  "analysis": "The AgentX screenshot shows a median time to first token of 2,463.50 ms and a p99 of 75,892.50 ms. These waits matter even when decoding is fast. The article claims 2.6× over DeepInfer and 5.3× over vLLM Ascend but gives no raw competitor results or evidence of matched settings. We checked the full Synced article via its feed and the original figures.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a",
+  "outline": [
+    {
+      "heading": "Reuse each expert weight block",
+      "body": "Section 03 splits the smaller MXFP8 activation into six scaled FP4 rows. The Cube Core multiplies all six by the same MXFP4 weights, avoiding weight expansion to FP8. The Vector Core sums partial results in FP32.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "heading": "Align the down projection",
+      "body": "Section 03 divides 2,304 expert channels across eight NPUs. An even split gives 288 per device, which rounds to 320 for 64-channel alignment. Assigning 320 and 256 to a pair preserves 576 useful channels without padding.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "heading": "Rotate work across six routes",
+      "body": "Each NPU in a pair stores 256 private channels and a copy of the same 64 extra channels. Alternating the extra work by route position gives each device three large and three small projections per token.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "heading": "Fuse communication with computation",
+      "body": "The MoE kernel combines projection, activation, local accumulation and the eight-way reduction. The attention output kernel runs both projections locally before communicating. Distributed sampling selects candidates on each vocabulary shard to avoid gathering all logits.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "heading": "Separate replay from live generation",
+      "body": "Section 04 provides a standalone image and specifies fixed acceptance for the AgentX replay. Ordinary requests can use actual acceptance. Integration into Chitu is planned, and the article gives no AgentX rate under actual acceptance.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Peak text generation speed",
+      "value": 1321,
+      "unit": "tokens/s/user",
+      "baseline": "Standalone peak with no matched baseline",
+      "conditions": "The article reports single-user, single-request text generation with DeepSeek-V4.1-Flash on one server with eight Ascend 950DT NPUs. It omits prompt length and acceptance settings for this peak.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "label": "Mean output token throughput per user",
+      "value": 843.01,
+      "unit": "tokens/s/user",
+      "baseline": "AgentX output rate, no matched competitor shown",
+      "conditions": "DeepSeek-V4.1-Flash, one server with eight Ascend 950DT NPUs. AgentX Harness 1.0.7, semianalysis_cc_traces_weka_062126, concurrency set to one and acceptance fixed at 0.502 for reproduction. The screenshot lists 255 requests. The AIPerf table reports the output-only rate separately from the end-to-end rate.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "label": "Mean end-to-end output token throughput per user",
+      "value": 277.2,
+      "unit": "tokens/s/user",
+      "baseline": "AgentX end-to-end rate, no matched competitor shown",
+      "conditions": "DeepSeek-V4.1-Flash, one server with eight Ascend 950DT NPUs. AgentX Harness 1.0.7, semianalysis_cc_traces_weka_062126, concurrency set to one and acceptance fixed at 0.502 for reproduction. The screenshot lists 255 requests. The screenshot labels this row E2E Output Token Throughput Per User.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "label": "p99 time to first token",
+      "value": 75892.5,
+      "unit": "ms",
+      "baseline": "Single run without a matched competitor",
+      "conditions": "DeepSeek-V4.1-Flash, one server with eight Ascend 950DT NPUs. AgentX Harness 1.0.7, semianalysis_cc_traces_weka_062126, concurrency set to one and acceptance fixed at 0.502 for reproduction. The screenshot lists 255 requests. The caption says prefill was unoptimized. The median for the same metric was 2,463.50 ms.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "label": "p99 inter-token latency",
+      "value": 1.36,
+      "unit": "ms",
+      "baseline": "Single run without a matched competitor",
+      "conditions": "DeepSeek-V4.1-Flash, one server with eight Ascend 950DT NPUs. AgentX Harness 1.0.7, semianalysis_cc_traces_weka_062126, concurrency set to one and acceptance fixed at 0.502 for reproduction. The screenshot lists 255 requests. AIPerf reports inter-token latency separately from full-response inter-token latency. The median for the same metric was 1.18 ms.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "FP8 reconstruction example",
+      "expression": "0.5 × 2¹ + 2 × 2⁻² + 4 × 2⁻⁵ = 1.625",
+      "context": "Section 03, decomposition diagram, panel d. With original scale one, only three of the six FP4 components are nonzero. The identity illustrates exact reconstruction of this input. It does not establish identical model outputs.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a",
+      "latex": "0.5\\times 2^{1}+2\\times 2^{-2}+4\\times 2^{-5}=1.625"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Section 03, weight rotation",
+      "description": "The diagram assigns odd route positions to the first NPU and even positions to its partner for the replicated 64 channels. The weights stay in place.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "label": "Section 03, AgentX screenshot",
+      "description": "The lower AIPerf table shows 845.52 tokens/s/user at the median for output throughput and 218.33 tokens/s/user at the median end to end. The separate Active and Effective panels use different metrics.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    },
+    {
+      "label": "Section 04, AIME 2026",
+      "description": "The real-MTP quality test reports n_sample = 32 (9,600 rollouts total) and plots single-attempt accuracy alongside mean output length. The released image’s accuracy curve sits below the official reference at reasoning effort 75 and above it at 80. This chart supplies no AgentX speed measurement.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651080768&idx=1&sn=14f7d9ba9ce2e2abde68f0630247962a"
+    }
+  ],
+  "tags": [
+    "DeepSeek-V4.1-Flash",
+    "Ascend 950DT",
+    "AgentX",
+    "Qingcheng AI",
+    "Chitu",
+    "MXFP4",
+    "tensor parallelism"
+  ]
+}

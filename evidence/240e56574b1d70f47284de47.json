@@ -1,0 +1,106 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.17776v1",
+  "analysis": "Mean and P99 TTFT give different rankings. On TraceLab with Qwen3.8-27B on two B200s, Figure 10 puts Premix at about 0.56 s mean TTFT near 79K prompt tokens/s, behind vLLM at 0.46 s. At the same approximate throughput, Premix has the lowest P99 at 4.9 s, ahead of Marconi at 5.2 s. These are estimates from the plotted markers.",
+  "analysis_url": "https://arxiv.org/html/2612.17776v1#S4.F10",
+  "outline": [
+    {
+      "heading": "Find a usable checkpoint",
+      "body": "RadixGraph follows requires edges from a recurrent state through every KV block it needs. A derives edge records how long prefill would take to rebuild a later state from an earlier restore point.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S3.SS1"
+    },
+    {
+      "heading": "Price each eviction",
+      "body": "Moving a GPU object to host memory costs a future reload. Dropping it from host memory can force prefill to restart earlier. Premix uses those recovery times as credits, reduces credits in proportion to object size under memory pressure and reclaims unusable objects first.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.SS2"
+    },
+    {
+      "heading": "Let cache hits pass",
+      "body": "Premix evicts unreferenced objects first. If only queued requests’ objects remain, it evicts the one needed last. At a chunk boundary, a long prefill can yield to full hits if the predicted worst TTFT in the queue stays within the first-come, first-served estimate.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.SS3"
+    },
+    {
+      "heading": "Route by expected wait and restore time",
+      "body": "The router subtracts each replica’s backlog from the time its plan saves. An idle replica can fetch just the chosen restore point over NVLink when that beats waiting on the owner or rebuilding the prefix.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.SS4"
+    },
+    {
+      "heading": "Read the throughput comparison",
+      "body": "The authors synthesize tokens that preserve shared prefixes in Prod, TraceLab and AgentX. They vary session arrivals while retaining timing within sessions. Each system gets 190 GB of host memory per GPU. SGLang v0.5.23 with HiCache varied across configurations, so the authors report its best result per workload.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S6.SS1"
+    },
+    {
+      "heading": "Scope of the eviction guarantee",
+      "body": "The 9/8 bound compares competitive ratios against the best deterministic online policy for prefilled blocks. The proof assumes linear attention, one memory tier, unit compute costs, disjoint contexts, restrictions on shallow rewinds and extra online cache capacity. It gives no serving latency guarantee.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#A2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Average Premix throughput relative to vLLM",
+      "value": 2.8,
+      "unit": "×",
+      "baseline": "vLLM v0.34.0 with automatic prefix caching and CPU offload",
+      "conditions": "Author-reported B200 prefill replay of Prod, TraceLab and AgentX with synthetic tokens. Qwen3.8-27B used 2 GPUs (TP 2), GLM-5.3-Flash used 4 (DEP 4) and Muse Spark Open used 8 (DP 4, TP 2, EP 8). Throughput counts prompt tokens of completed requests per second under a 10 s P99 TTFT target. The peak ratio against vLLM was 4.1×.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S6.SS2.SSS0.Px1"
+    },
+    {
+      "label": "Mean TTFT for Premix, chart estimate",
+      "value": 0.56,
+      "unit": "s",
+      "baseline": "vLLM v0.34.0, lowest baseline mean",
+      "baseline_value": 0.46,
+      "conditions": "Figure 10 marker estimates from the authors’ TraceLab prefill replay near 79K completed prompt tokens/s. Qwen3.8-27B on 2 B200s, TP 2, 190 GB host memory per GPU, synthetic tokens preserving prefix sharing.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.F10"
+    },
+    {
+      "label": "P99 TTFT for Premix, chart estimate",
+      "value": 4.9,
+      "unit": "s",
+      "baseline": "Marconi on vLLM, lowest baseline P99",
+      "baseline_value": 5.2,
+      "conditions": "Figure 10 marker estimates from the authors’ TraceLab prefill replay near 79K completed prompt tokens/s. Qwen3.8-27B on 2 B200s, TP 2, 190 GB host memory per GPU, synthetic tokens preserving prefix sharing.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.F10"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Restore cost in tiered memory (Equation 1)",
+      "expression": "cost(u) = Σ_{v ∈ π(u)} load(v) + w_{u,P_x}",
+      "context": "For request x, π(u) contains the objects needed to resume at u. Loading v costs zero if it is already on the local GPU. The final term is the time to compute the remaining prompt up to P_x. A shorter prefix can win when it avoids enough transfers.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.E1",
+      "latex": "\\mathrm{cost}(u)=\\sum_{v\\in\\pi(u)}\\mathrm{load}(v)+w_{u,P_{x}}"
+    },
+    {
+      "label": "Fraction of the offline gap closed",
+      "expression": "(cost_base − cost_Premix) / (cost_base − cost_opt)",
+      "context": "Each cost sums recomputation and loading time in simulation. Figure 11a uses vLLM as the baseline. In Figure 11b, the baseline changes to Premix without future requests and the comparison adds lookahead.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S6.SS2.SSS0.Px2",
+      "latex": "\\frac{\\mathrm{cost}_{\\mathrm{base}}-\\mathrm{cost}_{\\mathrm{Premix}}}{\\mathrm{cost}_{\\mathrm{base}}-\\mathrm{cost}_{\\mathrm{opt}}}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 7 · Losing one object",
+      "description": "With checkpoints after blocks 2 and 4, losing KV block 3 forces a restart after block 2. Losing block 1 invalidates both checkpoints. Losing the earlier state alone costs this request nothing while the checkpoint after block 4 remains usable.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S3.F7"
+    },
+    {
+      "label": "Figure 10 · Throughput at a fixed tail latency",
+      "description": "The dashed line marks a 10 s P99 TTFT target on the prefill node. The single Qwen replica shows little separation at low load. The GLM and Muse deployments can also route requests between replicas.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S4.F10"
+    },
+    {
+      "label": "Figure 11a · Simulated miss penalty",
+      "description": "Across the three models and three traces, the authors report closing 59–99% of the gap from vLLM to an offline cache in recomputation and loading time. Appendix C fixes the replay order and bounds the full-trace optimum. Only small traces get an exact solution.",
+      "source_url": "https://arxiv.org/html/2612.17776v1#S6.F11"
+    }
+  ],
+  "tags": [
+    "hybrid attention",
+    "prefix caching",
+    "RadixGraph",
+    "recurrent state",
+    "vLLM",
+    "TTFT"
+  ]
+}

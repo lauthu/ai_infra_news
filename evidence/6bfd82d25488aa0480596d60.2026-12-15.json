@@ -1,0 +1,124 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash",
+  "analysis": "The reported 93.7% throughput gain from DEP8 to DEP64 includes moving Engram from CPU offload into HBM. With Engram in HBM throughout, DEP16 to DEP64 gains 39.4%. Target MegaMoE accounts for 5.39 ms of the 5.66 ms drop in mean step time. Wider groups also serve more requests in total.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#scaling-decode-with-wider-expert-parallelism",
+  "outline": [
+    {
+      "heading": "Interpret per-user speed",
+      "body": "DEP64 combines DP64, EP64 and TP1 across eight nodes. Every rank maintains its target batch with no queue. Dividing output throughput per NPU by that batch gives an equivalent user rate. Mock KV bypasses real prompt processing.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#measurement-setup"
+    },
+    {
+      "heading": "Locate diminishing returns",
+      "body": "Doubling DEP16 to DEP32 raises throughput per NPU by 26.4%. The next doubling gains 10.29%. By DEP64, target MegaMoE takes 5.06 ms per step and other target work takes 8.22 ms.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#what-dep64-delivers"
+    },
+    {
+      "heading": "Share attention metadata",
+      "body": "Compatible KV groups reuse request boundaries. Two batched kernels compute slot mappings and sliding-window indices. A separate graph stream prepares indexer metadata while earlier layers run.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#reducing-attention-metadata-overhead"
+    },
+    {
+      "heading": "Shard the output projection",
+      "body": "A subgroup can split wo_a by attention group and wo_b by matching input channels. All-to-All routes activations to weight owners. Reduce-Scatter sums partial projections and returns each token to its original rank.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#fine-grained-tp-for-attention-output-projection"
+    },
+    {
+      "heading": "Keep routed activations in FP4",
+      "body": "MegaMHC packs MXFP4 for routed experts and MXFP8 for the local shared expert. A fused epilogue applies SwiGLU and the routing weight, then requantizes the result to FP4 for the second grouped matrix multiplication.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#fusing-the-work-between-gmm1-and-gmm2"
+    },
+    {
+      "heading": "Complete tokens independently",
+      "body": "URMA writes replace BF16 sentinels in receive slots. The receiver checks arrivals while accumulating expert outputs. It can finish other tokens while one waits for its last route.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#data-as-flag-completion"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Decode throughput at DEP64",
+      "value": 6604.65,
+      "unit": "output tokens/s/NPU",
+      "baseline": "DEP32, the fastest narrower configuration",
+      "baseline_value": 5988.6,
+      "conditions": "Figure 2. DeepSeek-V4.1-Flash on Atlas 950 SuperPoD, 131,072-token context, 32 requests/NPU, forced balanced routing, one redundant expert/NPU and three DSpark drafts with synthetic acceptance length 3.25. Both configurations keep Engram in HBM. Total requests increase from 1,024 to 2,048.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#scaling-decode-with-wider-expert-parallelism"
+    },
+    {
+      "label": "Mean decode step at DEP64",
+      "value": 15.8,
+      "unit": "ms/step",
+      "baseline": "DEP32",
+      "baseline_value": 17.32,
+      "conditions": "Figure 2. DeepSeek-V4.1-Flash on Atlas 950 SuperPoD, 131,072-token context, 32 requests/NPU, forced balanced routing, one redundant expert/NPU and three DSpark drafts with synthetic acceptance length 3.25. Both configurations keep Engram in HBM. Total requests increase from 1,024 to 2,048.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#scaling-decode-with-wider-expert-parallelism"
+    },
+    {
+      "label": "Target MegaMoE at DEP64",
+      "value": 5.06,
+      "unit": "ms/step",
+      "baseline": "DEP32",
+      "baseline_value": 6.69,
+      "conditions": "Figure 2. DeepSeek-V4.1-Flash on Atlas 950 SuperPoD, 131,072-token context, 32 requests/NPU, forced balanced routing, one redundant expert/NPU and three DSpark drafts with synthetic acceptance length 3.25. Both configurations keep Engram in HBM. Mean component time as physical experts per NPU drop from 13 to seven.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#scaling-decode-with-wider-expert-parallelism"
+    },
+    {
+      "label": "Highest measured throughput in the batch sweep",
+      "value": 11062.7,
+      "unit": "output tokens/s/NPU",
+      "baseline": "Batch 128 per NPU, the next highest measured throughput",
+      "baseline_value": 9964.15,
+      "conditions": "Figure 1. Batch 256 per NPU. DeepSeek-V4.1-Flash, 64 Ascend 950DT NPUs, DEP64 W4A4, 131,072 Mock KV input tokens and 1,024 output tokens, three DSpark drafts with synthetic acceptance length 3.25. Steady state without queueing.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#decode-performance-on-atlas-950-superpod"
+    },
+    {
+      "label": "Equivalent user rate at peak throughput",
+      "value": 43.21,
+      "unit": "output tokens/s/user",
+      "baseline": "Batch 8 per NPU, the highest equivalent user rate",
+      "baseline_value": 319.88,
+      "conditions": "Figure 1. Batch 256 per NPU. The authors divide throughput per NPU by local batch size. DeepSeek-V4.1-Flash, 64 Ascend 950DT NPUs, DEP64 W4A4, 131,072 Mock KV input tokens and 1,024 output tokens, three DSpark drafts with synthetic acceptance length 3.25. Steady state without queueing.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#decode-performance-on-atlas-950-superpod"
+    },
+    {
+      "label": "MegaMoE W4A4 kernel speedup",
+      "value": 1.276,
+      "unit": "×",
+      "baseline": "W4A8 at the same batch per rank",
+      "conditions": "Figure 9. DeepSeek-V4.1-Flash on Atlas 950 SuperPoD, EP64, batch 1,024 per rank. Equal-input kernel benchmark only.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#ep64-kernel-measurements-at-equal-input-sizes"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Figure 1",
+      "description": "DeepInfer’s approximate chart points sit above vLLM Ascend in throughput at batches 8, 16 and 32 per NPU and below it at 64, 128 and 256. The authors read those points from an external chart, so the comparison lacks a common run.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#decode-performance-on-atlas-950-superpod"
+    },
+    {
+      "label": "Figure 2",
+      "description": "Each rank hosts 49, 25, 13 and seven target experts at EP8, EP16, EP32 and EP64 respectively. The corresponding mean MegaMoE times fall from 18.16 to 10.45, 6.69 and 5.06 ms per step.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#scaling-decode-with-wider-expert-parallelism"
+    },
+    {
+      "label": "Figure 7",
+      "description": "Both routed matrix multiplications use FP4. The shared expert stays local in A8W8, and its output joins the returned routed results on the source rank.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#fusing-the-work-between-gmm1-and-gmm2"
+    },
+    {
+      "label": "Figure 9",
+      "description": "The interactive EP64 kernel chart reports W4A4 speedups of 1.065×, 1.085×, 1.226× and 1.276× over W4A8 at per-rank batches of 128, 256, 512 and 1,024 respectively. These ratios apply only to MegaMoE.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-atlas-950-superpod-deepseek-v41-flash#ep64-kernel-measurements-at-equal-input-sizes"
+    }
+  ],
+  "tags": [
+    "DeepSeek-V4.1-Flash",
+    "vLLM Ascend",
+    "Ascend 950DT",
+    "expert parallelism",
+    "MegaMoE",
+    "W4A4",
+    "DSpark"
+  ]
+}
