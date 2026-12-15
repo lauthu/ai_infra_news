@@ -1,0 +1,151 @@
+{
+  "edition": "2026-12-14",
+  "source_id": "f8708e73b46b4bb4800359f9",
+  "original_url": "https://arxiv.org/abs/2612.17465v1",
+  "reviewed_on": "2026-12-15",
+  "changes": "The archived excerpt describes end-to-end GPU savings. Figure 13 covers only drafting and target verification. Section 4.6 measures request throughput separately. The review also identifies the low-load MTP reversal, compares Table 1 against the strongest listed static alternatives and explains why the ablation percentages cannot be added.",
+  "headline": "LightSpec: Resilient Speculative Decoding for Scalable LLM Serving via Dynamic Scheduling",
+  "summary": "A target model can spend more time verifying speculative tokens than it saves by accepting them. LightSpec uses past batch outcomes and profiled costs to size verification before drafting finishes. It then packs promising prefixes on the GPU. In a LightLLM test on H200 at concurrency 256, the authors report 12.45 requests/s for Qwen3-14B on ShareGPT versus 9.40 with static DFlash at depth 7. Verification took more calls and processed roughly half as many rows. At low load, fixed speculation can win.",
+  "analysis": "The choice of baseline changes how often LightSpec wins. At concurrency 64, the authors report higher output-token throughput in 34 of 35 comparisons with the same fixed drafter, despite fewer mean accepted tokens per step in all 35. Counting Table 1 by model, drafter and workload gives 29 wins over the fastest static proposal shown for that model and workload, or 26 if autoregressive decoding also competes. All five Qwen3-4B DFlash results improve on fixed DFlash and still trail autoregressive decoding.",
+  "analysis_url": "https://arxiv.org/html/2612.17465v1#S4.T1",
+  "outline": [
+    {
+      "heading": "Cost per committed token",
+      "body": "Replay timings price the target and draft shapes. The scheduler tracks progress separately for each exact request count, verification row count and incoming draft depth. Changing the context length substantially may require fresh timing data.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#A2.SS2"
+    },
+    {
+      "heading": "Which batches teach the scheduler",
+      "body": "The first eligible batch initializes an exponential moving average. Each later observation for that configuration gets 10% weight. A newly admitted request has no prior proposal, so the scheduler executes its mandatory row and skips the feedback update for the whole mixed batch.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#A2.SS1"
+    },
+    {
+      "heading": "How draft depth can recover",
+      "body": "Current verification is capped by available proposals. Algorithm 1 evaluates each possible next depth at the best width it could supply, allowing deeper drafts after a shallow step. A fixed-block drafter keeps its checkpoint shape. The target makes the acceptance decision.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#A2.SS4"
+    },
+    {
+      "heading": "How the GPU skips work",
+      "body": "CPU input preparation overlaps GPU execution. Once probabilities arrive, a Triton kernel scores prefixes, GPU top-k selects rows and a kernel packs their IDs and metadata. Variable-length FlashAttention-3 and captured CUDA Graphs run the selected rows. Request alignment and verification still require synchronization.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S3.SS4"
+    },
+    {
+      "heading": "What the authors measured",
+      "body": "LightLLM runs used H200 GPUs and CUDA 13.0 with a 1,024-token output cap for end-to-end tests. The default was two warmups followed by three runs averaged together. The reported throughput gives no tail-latency percentile.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS1"
+    },
+    {
+      "heading": "When fixed speculation wins",
+      "body": "Oracle Static selects the best measured depth among 1, 3, 7 and 11 for each model, workload and concurrency. In a separate Qwen3.5-27B comparison, Figure 9c puts LightSpec about 16–18% below static MTP at concurrency 2, using static throughput as the denominator. LightSpec leads by 10–49% at 256.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "LightSpec request throughput",
+      "value": 12.45,
+      "unit": "requests/s",
+      "baseline": "Static DFlash at K=7",
+      "baseline_value": 9.4,
+      "conditions": "The authors measured Qwen3-14B with LightSpec DFlash on ShareGPT in LightLLM, H200, TP1, K=7, concurrency 256. Section 4.6 reports a 32.4% increase in serving throughput, measured separately from GPU time.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS6"
+    },
+    {
+      "label": "Physical rows verified by the target",
+      "value": 346912,
+      "unit": "rows",
+      "baseline": "Static DFlash at K=7",
+      "baseline_value": 698256,
+      "conditions": "The authors measured Qwen3-14B with LightSpec DFlash on ShareGPT in LightLLM, H200, TP1, K=7, concurrency 256. These are run totals. Verification calls rose from 662 to 767.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS6"
+    },
+    {
+      "label": "Accumulated GPU time for drafting and verification",
+      "value": 32.73,
+      "unit": "s",
+      "baseline": "Static DFlash at K=7",
+      "baseline_value": 45.89,
+      "conditions": "The authors measured Qwen3-14B with LightSpec DFlash on ShareGPT in LightLLM, H200, TP1, K=7, concurrency 256. The authors report a 28.7% drop across these two phases. Wall-clock request latency remains unspecified.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS6"
+    },
+    {
+      "label": "Output-token throughput with LightSpec DFlash",
+      "value": 1.5362,
+      "unit": "× autoregressive throughput",
+      "baseline": "Static DFlash at K=7",
+      "baseline_value": 1.5425,
+      "conditions": "Authors’ LightLLM measurement on H200, Qwen3-8B, AIME25, concurrency 64. This is the sole same-drafter regression in Table 1. Static EAGLE-3 at depth 7 leads the fixed proposals at 1.5947×. The table gives no error bars.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.T1"
+    },
+    {
+      "label": "Output-token throughput with LightSpec EAGLE-3",
+      "value": 1.7827,
+      "unit": "× autoregressive throughput",
+      "baseline": "Static EAGLE-3 at K=7",
+      "baseline_value": 1.5947,
+      "conditions": "Authors’ LightLLM measurement on H200, Qwen3-8B, AIME25, concurrency 64. EAGLE-3 leads both DFlash rows here even though its mean accepted tokens per step fall from 4.1803 to 2.3451 with LightSpec.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.T1"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 1 · Estimated time per committed token",
+      "expression": "\\widehat{J}(\\kappa)=\\frac{\\widehat{T}_{\\mathrm{main}}(B)+\\widehat{T}_{\\mathrm{draft}}(N,d)}{\\widehat{U}(\\kappa)}",
+      "context": "For configuration κ with N requests, B physical verification rows and draft configuration d, the scheduler divides profiled target and draft time by expected batch output U.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S3.E1"
+    },
+    {
+      "label": "Equation 2 · Batch progress per verification row",
+      "expression": "U_{t}=N_{t}+\\sum_{i=1}^{N_{t}}X_{i,t},\\qquad\\widetilde{\\rho}_{t}=\\frac{U_{t}}{B_{t}}",
+      "context": "At step t, each of the N requests contributes one mandatory token plus its accepted draft count X. Dividing the resulting U by B includes mandatory progress in the feedback signal.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S3.E2"
+    },
+    {
+      "label": "Section 3.3.2 · Prefix score",
+      "expression": "s_{i,j}=\\prod_{r=1}^{j}p_{i,r}",
+      "context": "For request i, multiply conditional token confidences p through position j. Fill ranks candidates by this score and preserves each prefix when assigning the B minus N speculative rows.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S3.SS3.SSS2.p1.1"
+    },
+    {
+      "label": "Equation 17 · Progress for an unseen configuration",
+      "expression": "q_{j}=\\min\\!\\left\\{N,\\max\\!\\left(0,B-N-(j-1)N\\right)\\right\\},\\qquad\\widehat{U}_{\\mathrm{prefix}}=N+\\sum_{j=1}^{d}q_{j}A_{j}",
+      "context": "The estimate allocates speculative rows from shallow to deep, assigning q rows at each depth j. The survival estimate A at that depth comes only from eligible full-width batches, so omitted candidates do not count as rejections. Unobserved depths start at one.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#A2.E17"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 9 · Fixed-depth comparisons",
+      "description": "At the rightmost Qwen3-14B MT-Bench point, the 69% gain is within EAGLE-3. The chart shows roughly 19.1 requests/s for LightSpec versus 11.3 for static depth 7 and 13.7 for static DFlash at depth 7. The EAGLE-3 panel omits the concurrency label. On ShareGPT at 256, the DFlash panel labels a 39% gain. Section 4.6 reports 32.4% for its diagnostic. The paper does not reconcile the two figures.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.F9"
+    },
+    {
+      "label": "Figure 10 · Stronger baselines",
+      "description": "On Qwen3-8B and Qwen3-14B, peak request-throughput gains over Oracle Static are 10.3% for each. Peaks against the dynamic ECHO scheduler are 16.0% and 16.8%, respectively. The panels omit the workload and drafter, limiting comparisons with Figure 9.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.F10"
+    },
+    {
+      "label": "Figure 11 · Load replay",
+      "description": "In a 200-second H200 replay with Qwen3-14B and EAGLE-3 at TP1, concurrency changes from 192 to 32 and back. The 71% gain over static depth 7 is a high-load token-throughput result in a trace plotted in five-second windows. Prompt predictability also varies.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS3"
+    },
+    {
+      "label": "Table 2 · Ablations use different workloads",
+      "description": "For Qwen3-14B with EAGLE-3 at depth 7, uniform allocation loses 23.9% of full LightSpec throughput on mixed requests at concurrency 192. Serial preparation loses 7.7% on ShareGPT at 256. Each drop is relative to full LightSpec in the matching setting. The percentages cannot be added.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS5"
+    },
+    {
+      "label": "Figure 13 · Where GPU time went",
+      "description": "In the H200 ShareGPT diagnostic, LightSpec spends 1.47 s more on drafting and saves 14.64 s on target verification. The bars cover accumulated GPU work across those two phases. They cannot isolate CPU planning or GPU selection overhead.",
+      "source_url": "https://arxiv.org/html/2612.17465v1#S4.SS6"
+    }
+  ],
+  "tags": [
+    "Speculative decoding",
+    "LightLLM",
+    "EAGLE-3",
+    "DFlash",
+    "Multi-token prediction",
+    "GPU scheduling"
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "edition": "2026-12-14",
+  "source_id": "fa2e8269b30ddfea3344c153",
+  "original_url": "https://arxiv.org/abs/2612.17590v1",
+  "reviewed_on": "2026-12-15",
+  "changes": "The archived excerpts identify the text fallback. This review explains when it pays, separates the measured A100 goodput from fixed H200 repair timings and modeled link costs, and checks the prediction cap against observed lookup errors. Table 14 also shows that full reuse led Qwen3-32B checker accuracy despite changing more answers.",
+  "headline": "BRACE: Distortion-Budgeted KV-Cache Communication and Repair for Efficient Multi-Agent LLM Serving",
+  "summary": "A message cached under one agent’s private context can change another agent’s answer. BRACE ranks tokens once at the sender, then chooses text prefill or complete KV transfer with selective recomputation for each reader. In the authors’ A100 prefill harness, Llama-3.1-8B served 18.0 requests/s within the time-to-first-token target versus 9.1 for prefix-cached text at 18.7 offered requests/s. The harness excludes sender scoring and subsequent decoding. The controller budgets predicted value error. Answer quality requires separate tests.",
+  "analysis": "Two messages can interact even when each plan looks affordable in isolation. At mean budget 0.2, joint execution produced over 25% more total distortion than the lookup sum on 24.4% of 119 eligible Qwen3-32B prompts under online NVLink plans. The ratio excludes prompts where both messages used text. A replay that matches mean lookup distortion can therefore miss large errors on individual prompts.",
+  "analysis_url": "https://arxiv.org/html/2612.17590v1#A10.T25",
+  "outline": [
+    {
+      "heading": "Choose a path per reader",
+      "body": "Agents share weights and compatible tokenization. Text sends token IDs for fresh prefill. Zero reuses all sender KV, and partial repair refreshes selected cells. Content without a sender cache takes the text path.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.SS1"
+    },
+    {
+      "heading": "Separate token priority from reader risk",
+      "body": "A boosted tree ranks positions using sender statistics. Context distance, message sensitivity and length predict full-reuse distortion for each reader. An offline profile estimates how much remains at each repair fraction and depth.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.SS4"
+    },
+    {
+      "heading": "Price predicted error",
+      "body": "The sender filters plans by a per-read cap and weighs time against predicted distortion. Spending above the average allowance increases a virtual queue and makes future error costlier. Extending the cumulative bound to expected realized error requires conditional calibration.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.SS7"
+    },
+    {
+      "heading": "Keep all keys visible",
+      "body": "The reader realigns keys and recomputes selected tokens from layer zero through the assigned stopping layer. Attention still sees all causal positions. Even refreshed values can differ from fresh prefill because earlier layers used stale neighbors.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A1"
+    },
+    {
+      "heading": "Check the tail separately",
+      "body": "With a 0.2 mean budget on 748 Qwen3-32B segments, average predicted and lookup distortions were 0.179 and 0.180. Lookup distortion exceeded the 0.35 prediction cap on 17.4% of segments.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A9.T20"
+    },
+    {
+      "heading": "Interpret the serving trace",
+      "body": "The A100 pool processed one prefill at a time. Both policies replayed 127 single-message GSM8K reads from 21 tasks with shared Poisson arrivals, seven loads and three seeds. Timing included prediction, complete KV transfer and repair. Queue buildup amplified the goodput ratio under overload.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A13.SS4"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "BRACE goodput at 18.7 offered requests/s",
+      "value": 18.0,
+      "unit": "requests/s",
+      "baseline": "Prefix-cached Text at the same load",
+      "baseline_value": 9.1,
+      "conditions": "Measured Llama-3.1-8B A100 CUDA graph prefill pool, 127 single-message GSM8K reads. Requests meeting the 128.5 ms TTFT target count. Appendix M.4 excludes sender scoring and later decoding.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S3.SS7"
+    },
+    {
+      "label": "BRACE p95 time to first token",
+      "value": 117,
+      "unit": "ms",
+      "baseline": "Prefix-cached Text at the same load",
+      "baseline_value": 341,
+      "conditions": "Measured Llama-3.1-8B A100 CUDA graph prefill pool at 18.7 offered requests/s, 127 single-message GSM8K reads. Timing includes prediction, GPU-to-GPU KV transfer and repair. Sender scoring and later decoding are outside the pool.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S3.SS7"
+    },
+    {
+      "label": "BRACE pooled checker accuracy",
+      "value": 69.3,
+      "unit": "%",
+      "baseline": "Zero, full KV reuse and the highest stored point estimate",
+      "baseline_value": 71.8,
+      "conditions": "Executed Qwen3-32B on H200, BF16 eager, batch one, 593 held-out prompts over 80 tasks. BRACE used mean budget 0.1 and the 300 GB/s preset. Text scored 69.3% and RelayCaching 71.3%. Counting capped or missing answers as wrong lowers BRACE and Text to 68.3%.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A8.T14"
+    },
+    {
+      "label": "BRACE answer change from Text",
+      "value": 5.7,
+      "unit": "%",
+      "baseline": "Zero, full KV reuse",
+      "baseline_value": 18.7,
+      "conditions": "Executed Qwen3-32B on H200, BF16 eager, batch one, 593 held-out prompts over 80 tasks. At mean budget 0.1 with the 300 GB/s preset, BRACE recomputed 77.3% of message cells per prompt on average, including text exits. Answer change was 8.9% at budget 0.2, 13.0% for fixed BRACE (Full) and 14.7% for RelayCaching, the best external selection rule. Repair fractions differ. Capped and missing answers share a class.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A8.T12"
+    },
+    {
+      "label": "Fixed 20% repair median prefill plus merge",
+      "value": 543.4,
+      "unit": "ms/task",
+      "baseline": "Prefix-cached Text",
+      "baseline_value": 1499.4,
+      "conditions": "Measured Llama-3.1-8B on one H200 with CUDA graphs, 20 tasks per configuration, eight agents batched by round, three rounds, 400 private tokens and 250-token messages. Zero took 291.5 ms/task. Fixed blocks bypass the planner. Timing excludes network transfer and sender instrumentation.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A13.T29"
+    },
+    {
+      "label": "Modeled break-even bandwidth for complete KV",
+      "value": 44.8,
+      "unit": "Gb/s",
+      "baseline": "Stale rows only, 50.0 MiB, at the same fixed 20% repair fraction",
+      "baseline_value": 35.9,
+      "conditions": "One Llama-3.1-8B receiver, two 250-token messages. Table 30 adds modeled transfer of 62.5 MiB to 14.29 ms of measured H200 prefill and stale-row merge. It includes text transport and assumes no overlap or round-trip delay. The authors did not retime full-page placement.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A13.T30"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 2 · Read distortion",
+      "expression": "D_{rj}(x)=\\frac{1}{E_{rj}}\\sum_{l,h}\\sum_{t\\in M_j}\\bar{a}_{l,h,t}\\lVert V^x_{l,h,t}-V^{\\mathrm{fr}}_{l,h,t}\\rVert_2^2",
+      "context": "For reader r and message j, average reference attention over queries after the message, including the final prompt position, and over query heads sharing each KV head. Sum the weighted squared value errors across layers, KV heads and message tokens. Divide by positive reference energy E. Other messages use Text. The attention-output bound assumes fixed weights.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E2"
+    },
+    {
+      "label": "Equation 3 · Prediction before transfer",
+      "expression": "\\hat{D}_{rj}(x)=\\hat{A}_{rj}\\,\\Phi(x\\mid b(n_j))",
+      "context": "The predicted full-reuse error A for this read scales the residual fraction learned for plan x and the length bucket of the message’s n tokens.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E3"
+    },
+    {
+      "label": "Equation 5 · Cost per KV cell",
+      "expression": "\\gamma_{sr}=w_{sr}\\frac{b_{\\mathrm{cell}}}{\\mathrm{BW}_{sr}}+s^{\\mathrm{fill}}",
+      "context": "For sender s and reader r, w is the exposed share of transfer time. Divide cell bytes by link bytes per second, scale by w and add placement time.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E5"
+    },
+    {
+      "label": "Equation 6 · Message cost",
+      "expression": "c_{rj}(x)=\\begin{cases}n_jL\\gamma_{sr}+s^{\\mathrm{row}}K_j(x),&x\\neq\\mathrm{Text}\\cr n_jLs^{\\mathrm{row}},&x=\\mathrm{Text}\\end{cases}",
+      "context": "Cache plans pay for all n tokens across L layers plus K recomputed cells at the calibrated row cost. Text recomputes every cell. Common prompt work and token ID transfer drop out of this additive estimate.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E6"
+    },
+    {
+      "label": "Equation 8 · Plan choice",
+      "expression": "x^*_{rk}\\in\\operatorname{argmin}_{x\\in\\Omega:\\hat{D}_{rk}(x)\\leq\\varepsilon_{\\max}}\\left\\{Wc_{rk}(x)+Q_k\\hat{D}_{rk}(x)\\right\\}",
+      "context": "At event k the sender considers plans in the grid under the predicted cap. W weights time cost and the current queue Q prices predicted distortion. Text remains feasible at zero distortion.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S2.E8"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2 · Peak and matched load",
+      "description": "Section 3.7 reports peaks of 20.9 qualifying requests/s for BRACE and 12.1 for prefix-cached Text, a 1.73× ratio. The A100 curves peak near 22 and 15 offered requests/s respectively by visual estimate. Panel b uses solid lines for p95 and dashed lines for p50.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S1.F2.fig2"
+    },
+    {
+      "label": "Figure 4 · Where the ranking reverses",
+      "description": "At mean budget 0.2, adaptive BRACE has higher first-eight-token KL than its fixed 15% full-depth variant on Qwen2.5-7B and Mistral-NeMo-12B. The methods recompute different cell fractions.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S3.F4"
+    },
+    {
+      "label": "Figure 7 · Allocation in replay",
+      "description": "On Llama-3.1-8B at budget 0.1 and a 300 GB/s link preset, BRACE saves 15.6 percentage points of Text message cost against a hindsight mixture of fixed plans at matched mean lookup distortion. This is a cost-model comparison.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S3.F7"
+    },
+    {
+      "label": "Figure 9 · When text wins",
+      "description": "Below the projected crossover for fixed 20% repair, transferring complete KV takes longer than the prefill work it saves. At 100 Gb/s Table 30 projects 1.33× speedup over Text with complete KV and 1.41× with stale rows only.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#S3.F9"
+    },
+    {
+      "label": "Figure 11 · Separate debate pilot",
+      "description": "In the original three-agent Llama-3.1-8B GSM8K debate, the BRACE scorer selected 10% of tokens for repair through layer 18, counting from zero. Accuracy reached 77.3% versus 77.7% for Text, with 18.6% answer change across 900 second-round receivers.",
+      "source_url": "https://arxiv.org/html/2612.17590v1#A14.SS3"
+    }
+  ],
+  "tags": [
+    "Cross-context KV reuse",
+    "Selective prefill",
+    "Multi-agent LLM serving",
+    "Time to first token",
+    "Distortion budgets"
+  ]
+}
