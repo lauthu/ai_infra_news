@@ -1,0 +1,26 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.16219v2",
+  "analysis": "The speedups and numerical agreement still reported in the abstract remain unverified. The notice identifies no specific kernel defect and gives readers no basis for choosing one implementation over another.",
+  "analysis_url": "https://arxiv.org/abs/2611.16219v2#abs",
+  "outline": [
+    {
+      "heading": "What v2 contains",
+      "body": "The submission history marks v2 as withdrawn. The abstract remains visible, but arXiv provides no paper for this revision.",
+      "source_url": "https://arxiv.org/abs/2611.16219v2"
+    },
+    {
+      "heading": "What remains unresolved",
+      "body": "The authors plan to resubmit after checking the data and results. The notice gives no timeline or revised benchmark evidence.",
+      "source_url": "https://arxiv.org/abs/2611.16219v2#abs"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "GC-MoE",
+    "SM120",
+    "expert parallelism",
+    "withdrawal"
+  ]
+}

@@ -14,6 +14,10 @@ id: "gpu-kernels"
 
 - **2026-12-12.** The Llama 4 FP8 routing kernel was paying to pad an index array that this path never reads. Removing that work returned a one-token B200 microbenchmark to its earlier timing. The same candidate also restores native SM107 builds of the XQA attention kernel. [Source note](../sources/2026-12/2026-12-12-4a38f755a8a175c2e5097c4a-ac148506.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc2)
 
+- **2026-12-16.** The authors withdrew GC-MoE on SM120 on December 11, 2026, citing unresolved questions about their data and results. This entry covers only the authors’ withdrawal notice in arXiv v2. The work targeted overlap between token dispatch and expert computation during MoE decoding. The notice leaves open which comparisons or numerical checks the issues affect and gives no corrected results. [Source note](../sources/2026-12/2026-12-16-edc72ded686cbe7d87d7dede-757b1943.md) · [Original source](https://arxiv.org/abs/2611.16219v2)
+
+- **2026-12-16.** FlashInfer v0.7.8rc4 adds parallel precompilation for sparse MLA decode and revises Blackwell MoE tile scheduling. On a B200, the authors cut cold planning and compilation across 15 batch sizes from 91.5 to 40.7 seconds with one process and 128 heads. In a separate B300 benchmark, the MoE changes delivered a 3.02% geometric mean speedup across 418 cases with simulated parallelism. These tests measure startup work and local operators. Neither measures serving throughput. [Source note](../sources/2026-12/2026-12-16-0885fd178291fa0eb1f15722-39145b1c.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc4)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

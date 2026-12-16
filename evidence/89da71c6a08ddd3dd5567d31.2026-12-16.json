@@ -1,0 +1,134 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention",
+  "analysis": "On Strix Halo, untuned TRITON_ATTN improved mean decode time over the default ROCM_ATTN at 32K and concurrency one, from 137.1 to 103.0 ms per token. Yet time to first token rose from 182.9 to 397.9 seconds, and output throughput fell from 1.18 to 0.60 tokens/s. ROCM_RDNA_ATTN led on all three measures at that load. The tested image only tuned Triton for the two discrete GPU families.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#62-random-prompts-on-all-three-machines-2k-and-32k-at-concurrency-1-2-4-and-8",
+  "outline": [
+    {
+      "heading": "Check the actual decode path",
+      "body": "In the tested build, ROCM_ATTN selects its native split kernel on RDNA only for a head dimension of 128. Qwen3.8-27B uses 256, so this backend falls back to an unsplit Triton kernel. TRITON_ATTN is a separate backend with split decode.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#which-backend-runs-by-default"
+    },
+    {
+      "heading": "Divide the history across work groups",
+      "body": "With tensor parallelism across two R9700s, each GPU has only two KV heads per full-attention layer. For one 32K request, ROCM_SEGMENTED_ATTN splits each head into 32 pieces of 1,024 tokens, raising the work group count from two to 64 per GPU.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#visual-anim1_cu_starvation"
+    },
+    {
+      "heading": "Merge partial softmax results",
+      "body": "ROCM_SEGMENTED_ATTN returns a normalized output and a log-sum-exp score per piece. The merge uses those scores to recover each piece's share of the global attention weight. Other kernels postpone normalization until the final reduction.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#how-each-backend-splits-and-merges"
+    },
+    {
+      "heading": "Separate load sharing from tile tuning",
+      "body": "With fixed tiles and one shared 32K KV copy on R9700, packing six query heads cut median segmented prefill kernel time from 0.220 to 0.160 ms for 16 new tokens. For 8,192 new tokens the medians were 23.14 and 22.81 ms. Each comparison used ten runs.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#how-much-does-sharing-alone-save"
+    },
+    {
+      "heading": "Budget for lossy KV compression",
+      "body": "Octave rotates keys and values, then stores most key blocks in three bits per element. The rotary block and values use four bits. The speed and capacity tests cover only R9700 and RX 7900 XTX. Quality results come from a separate study.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#compress-the-kv-cache"
+    },
+    {
+      "heading": "Check a cached workload",
+      "body": "On two R9700s, a serial replay of 168 turns with prefix caching and fixed recorded output lengths took 21.7 minutes with TRITON_ATTN and 21.8 with ROCM_SEGMENTED_ATTN. ROCM_AITER_UNIFIED_ATTN had the lowest median first-token latency at 484 ms. The replay skipped tool execution.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#agent-replay"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "TRITON_ATTN mean time per output token after the first",
+      "value": 18.6,
+      "unit": "ms/token",
+      "baseline": "ROCM_SEGMENTED_ATTN, fastest alternative",
+      "baseline_value": 19.2,
+      "conditions": "Qwen3.8-27B W4A16, 16-bit KV, two RX 7900 XTX GPUs, TP2. One unprofiled run at concurrency 1 with prefix caching off. After four warmups, 32 requests each used 32,768 random input tokens and 256 output tokens. Unsplit ROCM_ATTN took 93.2 ms/token.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#62-random-prompts-on-all-three-machines-2k-and-32k-at-concurrency-1-2-4-and-8"
+    },
+    {
+      "label": "TRITON_ATTN mean time per output token after the first",
+      "value": 38,
+      "unit": "ms/token",
+      "baseline": "ROCM_SEGMENTED_ATTN, fastest alternative",
+      "baseline_value": 38.1,
+      "conditions": "Qwen3.8-27B FP8, FP8 KV, two R9700 GPUs, TP2. One unprofiled run at concurrency 1 with prefix caching off. After four warmups, 32 requests each used 32,768 random input tokens and 256 output tokens. Unsplit ROCM_ATTN took 108.4 ms/token.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#62-random-prompts-on-all-three-machines-2k-and-32k-at-concurrency-1-2-4-and-8"
+    },
+    {
+      "label": "ROCM_RDNA_ATTN mean time per output token after the first",
+      "value": 82.1,
+      "unit": "ms/token",
+      "baseline": "ROCM_SEGMENTED_ATTN, fastest alternative",
+      "baseline_value": 82.9,
+      "conditions": "Qwen3.8-27B W4A16, 16-bit KV, one Radeon 8060S on Strix Halo, TP1. One unprofiled run at concurrency 1 with prefix caching off. After four warmups, 32 requests each used 32,768 random input tokens and 256 output tokens. Default ROCM_ATTN took 137.1 ms/token.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#62-random-prompts-on-all-three-machines-2k-and-32k-at-concurrency-1-2-4-and-8"
+    },
+    {
+      "label": "ROCM_SEGMENTED_ATTN mean decode attention time per layer",
+      "value": 0.099,
+      "unit": "ms",
+      "baseline": "Same segmented kernel with splitting disabled",
+      "baseline_value": 2.59,
+      "conditions": "Qwen3.8-27B FP8, FP8 KV, two R9700 GPUs, TP2. One 32K request at concurrency 1, 32 pieces per KV head. The rocprofv3 trace averages both GPUs and 4,080 decode launches including merge time. TRITON_ATTN took 0.070 ms per layer.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#where-the-time-goes-kernel-traces"
+    },
+    {
+      "label": "ROCM_OCTAVE cache capacity with octave_k3v4",
+      "value": 903850,
+      "unit": "KV tokens",
+      "baseline": "ROCM_SEGMENTED_ATTN with 16-bit KV",
+      "baseline_value": 251597,
+      "conditions": "Qwen3.8-27B W4A16, two RX 7900 XTX GPUs, TP2, 8 GiB of KV memory per GPU. vLLM reported 3.59× as many KV tokens at startup. At 32K and concurrency 1, measured time per output token rose from 19.2 to 19.4 ms.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#64-octave-capacity-at-equal-kv-memory"
+    },
+    {
+      "label": "ROCM_OCTAVE cache capacity with octave_k3v4",
+      "value": 903850,
+      "unit": "KV tokens",
+      "baseline": "ROCM_SEGMENTED_ATTN with FP8 KV",
+      "baseline_value": 486422,
+      "conditions": "Qwen3.8-27B FP8, two R9700 GPUs, TP2, 8 GiB of KV memory per GPU. vLLM reported 1.86× as many KV tokens at startup. At 32K and concurrency 1, measured time per output token rose from 38.1 to 38.9 ms.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#64-octave-capacity-at-equal-kv-memory"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Base-2 log-sum-exp for one piece",
+      "expression": "piece score = maximum score + log2(weight sum)",
+      "context": "For one query head, the maximum and sum refer to one piece. ROCM_SEGMENTED_ATTN accumulates weights relative to the running maximum. The merge subtracts the largest piece score before exponentiating and normalizing across pieces.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#where-the-weights-in-figure-2-come-from",
+      "latex": "\\text{piece score} = \\text{maximum score} + \\log_2(\\text{weight sum})"
+    },
+    {
+      "label": "Predicted reduction in time per token",
+      "expression": "16 × (4.373 − 0.099) ms ≈ 68.4 ms",
+      "context": "On two R9700s at 32K and concurrency one, 16 full-attention layers multiply the traced per-layer difference between ROCM_ATTN and ROCM_SEGMENTED_ATTN. This estimate includes both kernel and split changes.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#where-the-time-goes-kernel-traces",
+      "latex": "16\\times(4.373-0.099)\\,\\mathrm{ms}\\approx68.4\\,\\mathrm{ms}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 5",
+      "description": "On two RX 7900 XTX GPUs with 32K prompts, TRITON_ATTN led on mean time per output token at concurrency one. At eight, ROCM_SEGMENTED_ATTN took 421.6 ms and TRITON_ATTN took 422.4 ms. Concurrent prefill contributes to both timings.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#visual-fig5-random-prompts"
+    },
+    {
+      "label": "Figure 6B–C",
+      "description": "Changing kernels alone lowered traced R9700 layer time from 4.37 to 2.59 ms. Splitting then cut it to 0.099 ms. Together the changes explain 68.4 ms of the 70.3 ms gap in separate unprofiled serving runs.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#visual-fig6-decode-time"
+    },
+    {
+      "label": "Figure 7",
+      "description": "For one 32K request on two R9700s, full attention accounted for 65% of decode time with ROCM_ATTN. Across the split backends its share fell to 3%–11%, leaving little room for further gains from attention alone.",
+      "source_url": "https://vllm.ai/blog/2026-12-14-radeon-attention#visual-fig7-attention-time"
+    }
+  ],
+  "tags": [
+    "Qwen3.8-27B",
+    "ROCm",
+    "Radeon",
+    "split-KV",
+    "grouped-query attention",
+    "Octave"
+  ]
+}

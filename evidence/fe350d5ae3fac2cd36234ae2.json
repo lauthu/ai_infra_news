@@ -1,0 +1,101 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.22688v1",
+  "analysis": "Figure 14 shows why batch size matters. With one AA-LCR request on an H100 NVL, BF16 Gemma-4-26B generates about 165 tokens/s with either Coda or GPU-only vLLM+Vegas, behind plain vLLM at about 184. These are chart estimates. Coda pulls ahead as concurrency grows beyond what the GPU-only cache can hold.",
+  "analysis_url": "https://arxiv.org/html/2612.22688v1#S4.F14",
+  "outline": [
+    {
+      "heading": "What lossless means",
+      "body": "The target model drafts with sparse attention and checks the proposals against the full context. The guarantee concerns the target output distribution. It does not establish bitwise identity between sampled runs.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S2.SS3"
+    },
+    {
+      "heading": "Small pages, large copies",
+      "body": "The allocator fills the busiest partial segments first. This leaves whole GPU segments free for a single DMA copy of consecutive evicted pages within a host chunk. The default chunk spans 256 tokens.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S3.SS2"
+    },
+    {
+      "heading": "Stagger verification",
+      "body": "Each forward pass can draft for some requests and verify others. The scheduler subtracts extra verification compute time from predicted fetch time, then assigns the largest remaining cost to the least loaded step. It skips offloading when the full batch fits.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S3.SS3"
+    },
+    {
+      "heading": "Reuse two layer buffers",
+      "body": "One buffer receives the next layer’s pages while the GPU reads the other. For one 128K-token Qwen3.8-27B request retaining 20% of KV for drafting, the authors size each buffer at 410 MiB. Prefetching all layers together would take 6.4 GiB.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S3.SS4"
+    },
+    {
+      "heading": "Read the concurrency sweep",
+      "body": "Each system reaches its own maximum. The authors plot aggregate output tokens/s against average per-user output tokens/s. AA-LCR starts with at least 99.3% CPU prefix cache hits. SWE-Bench Pro V2 Hard and OSWorld 2.0 use separate H100 GPUs for prefill and decode.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.SS1"
+    },
+    {
+      "heading": "Isolate the offloading gain",
+      "body": "On H100 NVL, Coda reaches 1.30×–2.79× the peak of plain vLLM. VeriCache is the stronger baseline. It reloads even the resident pages and prefetches all layers together. Coda moves 14%–24% less data over PCIe.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.SS2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Largest gain in peak output throughput over VeriCache",
+      "value": 48,
+      "unit": "%",
+      "baseline": "VeriCache with Vegas sparse attention and Coda’s scheduler",
+      "conditions": "The authors report gains of 23% to 48% over independently measured peaks on 94 GB H100 NVL GPUs with PCIe 5.0 x16. BF16 Qwen3.8-27B, Gemma-4-26B and Muse-30B on warm-prefix AA-LCR and on SWE-Bench Pro V2 Hard and OSWorld 2.0. The two agent workloads use separate prefill and decode GPUs.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.SS2"
+    },
+    {
+      "label": "Largest peak output throughput ratio without a separate drafter",
+      "value": 3.44,
+      "unit": "×",
+      "baseline": "Default vLLM v0.30.0 without a separate drafter",
+      "conditions": "Measured AA-LCR concurrency sweeps on a 700 W GH200 with 96 GB HBM3 and NVLink-C2C. Upper end of 2.16×–3.44× across BF16 Qwen3.8-27B, Gemma-4-26B and Muse-30B with warm CPU prefixes. Each system uses its own peak.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.SS6"
+    },
+    {
+      "label": "Largest peak output throughput ratio with matching drafters",
+      "value": 2.51,
+      "unit": "×",
+      "baseline": "vLLM v0.30.0 with the same model-specific drafter",
+      "conditions": "Measured AA-LCR concurrency sweeps on a 700 W GH200 with 96 GB HBM3 and NVLink-C2C, warm CPU prefixes. Upper end of 1.32×–2.51× across BF16 Qwen3.8-27B, Gemma-4-26B and Muse-30B with draft lengths 3, 4 and 7 respectively. Each system uses its own peak.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.SS6"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Host traffic amortization in the Vegas example",
+      "expression": "48 / (2/3) = 72×",
+      "context": "With 63 draft tokens and one third of KV resident, one verification transfers two thirds of a full cache. The mean acceptance length of 48 includes the corrected or bonus token. The ratio compares bytes per generated token with fetching all KV every token. It is a traffic estimate.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S2.SS3.p5.1",
+      "latex": "\\frac{48}{2/3} = 72\\times"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 5. The cost of larger pages",
+      "description": "At 64 KiB per page, PCIe transfers approach the measured 57.1 GB/s peak. Muse-30B loses 15.4% of its acceptance length relative to single-token pages.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S2.F5"
+    },
+    {
+      "label": "Figure 12. Peak versus per-user speed",
+      "description": "VeriCache leads plain vLLM at peak throughput in all nine H100 NVL panels. On warm-prefix AA-LCR with BF16 Qwen3.8-27B, the plotted peaks are about 340 output tokens/s for Coda, 229 for VeriCache and 122 for vLLM. These are estimates read from the curves at each system’s own peak.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.F12"
+    },
+    {
+      "label": "Table 3. Agent workload lengths",
+      "description": "Qwen ends OSWorld 2.0 tasks at 164K context tokens on average and 262K at the 95th percentile. Those figures describe workload lengths. The sweep reports no p95 latency.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.T3"
+    },
+    {
+      "label": "Figure 19. Matching the drafter on GH200",
+      "description": "On AA-LCR, vLLM with a drafter is the strongest competing curve by peak throughput for all three models. Coda with the corresponding drafter reaches a higher peak in each panel.",
+      "source_url": "https://arxiv.org/html/2612.22688v1#S4.F19"
+    }
+  ],
+  "tags": [
+    "KV cache offloading",
+    "self-speculative decoding",
+    "Vegas",
+    "VeriCache",
+    "vLLM"
+  ]
+}
