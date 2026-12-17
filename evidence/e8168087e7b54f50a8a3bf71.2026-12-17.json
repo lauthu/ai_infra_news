@@ -1,0 +1,158 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce",
+  "analysis": "The layout rule misses a high-concurrency exception. With four MI355X GPUs, swizzling cut output throughput by 18.9% for 1K/1K at 32 concurrent requests but raised it by 10.6% for 8K/1K at 256. Both TP4 layouts pad K to 768, so padding alone cannot explain the reversal. Any finer dispatch rule must keep the weight loader and kernel in agreement to avoid corrupting scales.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#optimization-2-gate-mx-scale-swizzling-by-tensor-parallelism",
+  "outline": [
+    {
+      "heading": "Estimate the cost of moving bytes",
+      "body": "For a 4,096-token prefill chunk, AMD used the larger BF16 payload and bandwidth from clean runs. The profiled QuickReduce path used INT4. Even the BF16 estimate is far below the rank skew, leaving startup and synchronization to investigate.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#bound-the-transfer-component"
+    },
+    {
+      "heading": "Check host dispatch",
+      "body": "Back-to-back runs of the same command delivered 53.3 and 42.9 requests/s while per-iteration GPU compute varied by at most 0.7%. The slower run had 130–160 ms host gaps across all eight ranks. Without a competing workload the largest gap was 2.7 ms and the median was 32 µs.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#evaluate-the-first-explanation"
+    },
+    {
+      "heading": "Separate graph coverage from kernel changes",
+      "body": "AITER replacements cut the sample prefill skew from 7.81 to 0.017 ms. Wider HIP graph coverage then reduced eager dispatch and narrowed residual imbalance from 22.5% to 6–12%. The roughly 460× change applies only to the sampled skew.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#fix-incomplete-hip-graph-coverage-plus-cpu-contention"
+    },
+    {
+      "heading": "Tune for the work per expert",
+      "body": "At TP1 and M = 16, AMD places decode near 76% of the modeled memory roof. At large M the tuned GEMM reached 1.19 PFLOP/s, about 24% of the specification compute roof. Tile and pipeline tuning has more room here. Routing and padding can move production shapes away from these points.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#one-kernel-two-operating-regimes"
+    },
+    {
+      "heading": "Select the scale layout at load time",
+      "body": "At TP8 the swizzled kernel masks 152 elements per pass versus 24 for strided. The helper should_use_cdna4_mx_scale_swizzle() keeps loading and execution consistent. It selects swizzling for TP1 and TP2 and strided scales for TP4 and TP8.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#optimization-2-gate-mx-scale-swizzling-by-tensor-parallelism"
+    },
+    {
+      "heading": "Check the served endpoint",
+      "body": "AMD evaluated all 1,319 GSM8K examples with five shots and temperature zero. A representative optimized run scored 0.961 on both strict-match and flexible-extract after rounding. Repeats ranged from 0.951 to 0.965. The historical scores were 0.954 at TP1 and 0.942 at TP8 on both filters. The optimized example omits its TP degree.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#accuracy"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Geometric mean serving throughput ratio, 1K input and 1K output",
+      "value": 1.63,
+      "unit": "×",
+      "baseline": "Previously published InferenceX MI355X vLLM snapshot at matching TP, concurrency and sequence lengths",
+      "conditions": "AMD cold-cache serving tests of W4A8 gpt-oss-120b on a node with eight MI355X GPUs. Full stack across 16 matched decode-heavy configurations from TP1, TP4 and TP8. The sweep spans concurrency 4–256 and lacks TP2 baseline results. AMD measured vLLM 0.23.1rc1.dev1120+g0f0f28b53 with AITER 0.1.16. The later vLLM 0.35.0rc1 image served only to verify the example command.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#end-to-end-results"
+    },
+    {
+      "label": "Geometric mean serving throughput ratio, 8K input and 1K output",
+      "value": 1.48,
+      "unit": "×",
+      "baseline": "Previously published InferenceX MI355X vLLM snapshot at matching TP, concurrency and sequence lengths",
+      "conditions": "AMD cold-cache serving tests of W4A8 gpt-oss-120b on a node with eight MI355X GPUs. Full stack across 16 matched prefill-heavy configurations from TP1, TP4 and TP8. The sweep spans concurrency 4–256 and lacks TP2 baseline results. AMD measured vLLM 0.23.1rc1.dev1120+g0f0f28b53 with AITER 0.1.16. The later vLLM 0.35.0rc1 image served only to verify the example command.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#end-to-end-results"
+    },
+    {
+      "label": "Change in output throughput with swizzled MX scales",
+      "value": -18.9,
+      "unit": "%",
+      "baseline": "Strided MX scales at the same shape and load, used as denominator",
+      "conditions": "AMD layout A/B for W4A8 gpt-oss-120b at TP4 on MI355X, both layouts retuned, same image, compiler caches cleared between configurations. Figure 5, 1,024 input and 1,024 output tokens, 32 concurrent requests.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#optimization-2-gate-mx-scale-swizzling-by-tensor-parallelism"
+    },
+    {
+      "label": "Change in output throughput with swizzled MX scales",
+      "value": 10.6,
+      "unit": "%",
+      "baseline": "Strided MX scales at the same shape and load, used as denominator",
+      "conditions": "AMD layout A/B for W4A8 gpt-oss-120b at TP4 on MI355X, both layouts retuned, same image, compiler caches cleared between configurations. Figure 5, 8,192 input and 1,024 output tokens, 256 concurrent requests.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#optimization-2-gate-mx-scale-swizzling-by-tensor-parallelism"
+    },
+    {
+      "label": "Rank stagger after switching to the AITER kernel path",
+      "value": 0.017,
+      "unit": "ms",
+      "baseline": "Stock Triton MoE in the baseline trace",
+      "conditions": "AMD TP8 prefill trace for W4A8 gpt-oss-120b on eight MI355X GPUs. This is synchronization skew in a sample iteration. The wider graph change follows separately.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#ablation-match-each-fix-to-its-metric",
+      "baseline_value": 7.81
+    },
+    {
+      "label": "Cumulative bottleneck-rank time after widening HIP graph coverage",
+      "value": 3.94,
+      "unit": "s",
+      "baseline": "AITER path before wider capture in the same profiled window",
+      "conditions": "AMD TP8 prefill trace for W4A8 gpt-oss-120b on eight MI355X GPUs. Figure 3 sums time over a selected window. The original Triton baseline took 6.11 s.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#fix-incomplete-hip-graph-coverage-plus-cpu-contention",
+      "baseline_value": 3.97
+    }
+  ],
+  "formulas": [
+    {
+      "label": "BF16 reference payload",
+      "expression": "4096 \\times 2880 \\times 2\\,\\mathrm{bytes} \\approx 22.5\\,\\mathrm{MB}",
+      "context": "The factors are tokens, hidden width and bytes per element. AMD labels the result MB. The exact 23,592,960 bytes equal 22.5 MiB. INT4 QuickReduce moves fewer bytes.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#bound-the-transfer-component"
+    },
+    {
+      "label": "Two-pass traffic multiplier",
+      "expression": "2 \\times \\frac{p-1}{p} = 2 \\times \\frac{7}{8} = 1.75",
+      "context": "Here p is the number of ranks, eight at TP8. AMD rounds the estimated two-pass BF16 traffic per rank to about 39 MB using the article’s unit convention.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#bound-the-transfer-component"
+    },
+    {
+      "label": "Estimated transfer time",
+      "expression": "\\frac{39\\,\\mathrm{MB}}{(150\\text{–}240)\\,\\mathrm{GB/s}} \\approx 0.16\\text{–}0.26\\,\\mathrm{ms}",
+      "context": "AMD divides its rounded traffic figure by clean-run effective bandwidth. Using the exact BF16 bytes and decimal GB/s gives about 0.17–0.28 ms by calculation. Both estimates exclude startup and rank waits.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#bound-the-transfer-component"
+    },
+    {
+      "label": "Local contraction dimension",
+      "expression": "K = \\frac{2880}{\\mathrm{TP}}",
+      "context": "The MoE down-projection shards its contraction dimension K across the tensor-parallel ranks. The local width falls from 720 at TP4 to 360 at TP8.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#what-a-higher-tp-degree-costs-smaller-k-and-more-padding"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. One prefill collective",
+      "description": "Rank 0 arrived last and spent 0.17 ms in the collective. The seven earlier ranks spent about 6–8 ms each. The right panel separates the transfer estimate from the observed 7.81 ms spread and a separate host stall.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#tldr"
+    },
+    {
+      "label": "Figure 3. Cumulative time and imbalance",
+      "description": "The slowest rank accumulated 6.11 s on the baseline path, 3.97 s with AITER and 3.94 s with wider graphs. Capture mainly improved cross-rank consistency. The series cannot isolate the contribution of each change to throughput.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#fix-incomplete-hip-graph-coverage-plus-cpu-contention"
+    },
+    {
+      "label": "Figure 4. W4A8 expert GEMM roofline",
+      "description": "The vertical axis uses tuned TP1 kernel timings. The horizontal axis gives arithmetic intensity based on modeled bytes for weights, scales, activations and outputs. The 8 TB/s and 5.0 PFLOP/s lines are specification limits. The chart supplies no HBM counter readings.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#one-kernel-two-operating-regimes"
+    },
+    {
+      "label": "Figure 5. Retuned layout comparison",
+      "description": "Strided scales win 23 of 28 TP4 and TP8 cases, including all 14 decode-heavy cases. Two fall within the 2% tie band. Swizzling wins at 8K/1K with TP4 at concurrency 128 and 256 and TP8 at 256.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#optimization-2-gate-mx-scale-swizzling-by-tensor-parallelism"
+    },
+    {
+      "label": "Figure 6. Single-instance throughput",
+      "description": "TP8 trails TP4 at concurrency 4 and leads at 8 on both shapes. The crossing near 6 is interpolated. At 256, TP8 reaches 1.12× and 1.28× the TP4 output rate for 1K/1K and 8K/1K respectively. With twice the GPUs those ratios fall to about 0.56× and 0.64× per GPU.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#what-a-higher-tp-degree-costs-smaller-k-and-more-padding"
+    },
+    {
+      "label": "Figures 7–9. Matched results and frontiers",
+      "description": "Figure 7 separates the best individual ratios of 2.30× and 2.44× from the geometric means of 1.63× and 1.48× for 1K/1K and 8K/1K respectively. Figures 8 and 9 plot total tokens/s/GPU against the reciprocal of median time per output token. Each frontier can move between TP degrees.",
+      "source_url": "https://vllm.ai/blog/2026-12-15-when-the-trace-blamed-all-reduce#end-to-end-results"
+    }
+  ],
+  "tags": [
+    "vLLM",
+    "AMD AITER",
+    "MI355X",
+    "QuickReduce",
+    "HIP graphs",
+    "gpt-oss-120b",
+    "W4A8",
+    "grouped MoE GEMM",
+    "MX scales"
+  ]
+}

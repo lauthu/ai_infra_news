@@ -1,0 +1,153 @@
+{
+  "source_url": "https://arxiv.org/abs/2611.00391v2",
+  "analysis": "The peak depends on the replay and cache budget. In Table 2, Qwen3-235B averaged 144K input tokens per request and had 256K tokens per tier. The smaller models averaged 83K with 128K per tier. When the authors gave 235B the smaller models’ trace and tier sizes, its mean time to first token (TTFT) advantage over SGLang fell from 76% to 49%. Changing both factors together leaves their individual contributions unresolved (Section 5.2, PDF p. 8).",
+  "analysis_url": "https://arxiv.org/abs/2611.00391v2",
+  "outline": [
+    {
+      "heading": "Where eviction starts",
+      "body": "Penelope chooses the least recently used eligible history. It walks back from its leaf until the parent is the root, a branch, in use or already missing KV. It can split the first eligible node and free just enough blocks. Figure 3 shows three blocks released and five retained (Section 3.1, PDF pp. 4–5).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "heading": "How a gap can coexist with a valid suffix",
+      "body": "The radix tree keeps token IDs and links across an eviction. With the same model and matching history, later KV remains valid. A prefill-only phantom request restores the gap at its original positions. Each layer writes the missing keys and values before the new tokens attend to them in the same batch (Section 3.2, PDF p. 5).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "heading": "What counts toward scheduling",
+      "body": "Longest-prefix matching credits retained suffixes and excludes gaps. Phantom requests get extra mapping entries without reducing the user concurrency limit. Their tokens still count toward the prefill budget. If the pair needs multiple chunks, Penelope restores missing history first (Section 4, PDF p. 6).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "heading": "How eviction spans GPU and CPU memory",
+      "body": "A segment resides in one tier at a time. Penelope selects the final eviction target across both tiers before moving blocks. With both tiers full, a reserved CPU buffer lets the GPU offload a chunk before loading the incoming KV. CUDA events guard block reuse (Sections 3.3 and 4, PDF pp. 5–6).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "heading": "What the replay measures",
+      "body": "The authors ran SGLang on GPUs with capped caches and 64-token blocks. The paper uses 1K = 1,024 tokens. They replayed traces from 24 Claude Code sessions, filling gaps in the initial context with synthetic tokens, including a shared 15.6K prefix. Later prompts use recorded replies. Both systems discard generated KV after each turn. Job completion time (JCT) includes queueing and recorded tool waits (Section 5.1, PDF pp. 6–7).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "heading": "What the correctness checks cover",
+      "body": "With deterministic greedy Qwen3-8B and 2K, 4K and 8K chunks, a 40K cache matched a 256K no-eviction reference bit for bit. The checks covered outputs and prompt log probabilities in restored gaps and retained suffixes. A separate fixed-order, batch-one test matched cache contents and eviction order across equal effective capacities. Cutting CPU capacity by 256 tokens broke cache equivalence on all 22 sequences (Section 5.4 and Appendix A.4, PDF pp. 10 and 13).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "8B GPU-only mean TTFT",
+      "value": 2.7,
+      "unit": "s",
+      "baseline": "Block-level tail eviction",
+      "baseline_value": 3.8,
+      "conditions": "Table 6, PDF p. 13. Qwen3-8B on one H100 80 GB, 256K-token GPU cache, four concurrent Claude Code sessions, longest-prefix-match scheduling. The authors averaged three Penelope replays and two tail replays. Both policies hit 83.6% of input tokens. Native SGLang averaged 6.7 s in Table 5.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "8B GPU-only p90 TTFT",
+      "value": 8.9,
+      "unit": "s",
+      "baseline": "Block-level tail eviction",
+      "baseline_value": 11.7,
+      "conditions": "Table 6, PDF p. 13. Qwen3-8B on one H100 80 GB, 256K-token GPU cache, four concurrent Claude Code sessions, longest-prefix-match scheduling. The authors averaged three Penelope replays and two tail replays. Table 5 reports 24.7 s for native SGLang.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "8B GPU-only mean JCT",
+      "value": 2927,
+      "unit": "s",
+      "baseline": "Block-level tail eviction",
+      "baseline_value": 3436,
+      "conditions": "Table 6, PDF p. 13. Qwen3-8B on one H100 80 GB, 256K-token GPU cache, four concurrent Claude Code sessions, longest-prefix-match scheduling. The authors averaged three Penelope replays and two tail replays. Each job spans one session, including tool waits.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "32B GPU-only mean TTFT",
+      "value": 17.5,
+      "unit": "s",
+      "baseline": "Block-level tail eviction",
+      "baseline_value": 19.8,
+      "conditions": "Table 6, PDF p. 13. Qwen3-32B with tensor parallelism on four H100 80 GB GPUs, 192K-token GPU cache, eight concurrent Claude Code sessions, longest-prefix-match scheduling. Across three Penelope and two tail replays, Penelope had a slightly lower hit rate (57.0% vs 57.1%).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "235B GPU–CPU mean TTFT",
+      "value": 5.8,
+      "unit": "s",
+      "baseline": "SGLang c36a10aa with CPU offloading and tier-aware longest-prefix matching",
+      "baseline_value": 24.2,
+      "conditions": "Table 2, PDF p. 8. Qwen3-235B-A22B-Instruct-2507-FP8 on eight H100 80 GB GPUs with tensor and expert parallelism. The authors replayed Claude Code traces at four concurrent sessions with 256K tokens per tier and write-back caching. Both schedulers count prefixes on either tier. Penelope reserves 1,024 CPU tokens for swaps within that budget (Section 5.1, PDF p. 7).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "235B GPU–CPU mean JCT",
+      "value": 142,
+      "unit": "min",
+      "baseline": "SGLang c36a10aa with CPU offloading and tier-aware longest-prefix matching",
+      "baseline_value": 359,
+      "conditions": "Table 2, PDF p. 8. Qwen3-235B-A22B-Instruct-2507-FP8 on eight H100 80 GB GPUs with tensor and expert parallelism. The authors replayed Claude Code traces at four concurrent sessions with 256K tokens per tier and write-back caching. Both schedulers count prefixes on either tier. JCT includes tool waits. Penelope reserves 1,024 CPU tokens for swaps within that budget (Section 5.1, PDF p. 7).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Recomputation work per token",
+      "expression": "c(i) \\approx c_{\\mathrm{fixed}} + c_{\\mathrm{attn}}(i+1)",
+      "context": "At zero-based position i, full causal attention reads i + 1 positions including the token itself. The fixed term covers projections and feed-forward work. The attention coefficient is the cost per query–key pair (Section 2.2, PDF p. 3).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Recomputation work for a missing segment",
+      "expression": "C(s,b) \\approx b c_{\\mathrm{fixed}} + c_{\\mathrm{attn}} \\left(bs + \\frac{b(b+1)}{2}\\right)",
+      "context": "For b missing tokens starting at position s, the preceding KV must be available and all layers must use full causal attention. At fixed b, the attention term grows linearly with s. This estimates arithmetic work, excluding queueing and transfers (Section 2.2, PDF p. 3).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Qwen3-8B cost ratio",
+      "expression": "\\frac{c_{\\mathrm{fixed}}}{c_{\\mathrm{attn}}}=\\frac{4096 \\times 47104}{8192}=23552",
+      "context": "The authors count multiply–accumulates per layer for projections and feed-forward matrices per token and for attention per query–key pair. At 128K context, the model predicts 2.87× for early eviction in the single-request test. The measured speedup was 2.93× (Appendix A.1, PDF p. 13).",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1 and Section 2.2, PDF pp. 2–3",
+      "description": "On one H100 with Qwen3-8B, the authors evicted about 30% of cached tokens starting at 2K or from the end, appended 512 tokens and generated one. The labels give the ratio of mean request latencies over three runs, tail divided by early eviction. It rose from 1.14× at 8K to 2.93× at 128K.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Figure 4, PDF p. 7",
+      "description": "The bars show three-run means and the whiskers span the runs. On GPU-only Qwen3-8B with one H100, FreeInference replay at three and four concurrent sessions cut mean TTFT by 30% and 32% versus SGLang. Both mean JCT gains were only about 2% because tool waits dominated.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Figure 5 and Section 5.3, PDF p. 8",
+      "description": "With two Claude Code sessions, Qwen3-8B on one H100 and a 256K GPU cache, both systems hit 99.5% of input tokens and differed by less than 3% on TTFT and JCT. The two-session TTFT point sits just below zero reduction, indicating a slight slowdown for Penelope. The text reports a 60% reduction versus SGLang at four sessions and 31% at 24.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Figure 6, PDF p. 9",
+      "description": "With Qwen3-8B on one H100, eight Claude Code sessions, first-come-first-served scheduling and a 128K GPU tier, the labeled mean TTFT reduction versus SGLang rose from 10% at equal tier sizes to 35% at triple CPU capacity. It fell to 2% at quadruple capacity as SGLang reached a 92% hit rate.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Table 3, PDF p. 9 and Section 5.1, PDF p. 6",
+      "description": "On Qwen3-235B with eight H100s, a 384K-token GPU-only cache and four concurrent Claude Code sessions, Penelope had to rebuild the entire private history for 3.9% of requests under longest-prefix matching and 21.4% under first-come-first-served scheduling. The mean TTFT reduction versus SGLang under the same scheduler fell from 43% to 17%.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    },
+    {
+      "label": "Table 4, PDF p. 9 and Section 5.1, PDF p. 6",
+      "description": "In a separate Qwen3-8B ablation on one H100 with a 256K-token GPU-only cache, four concurrent Claude Code sessions and longest-prefix matching, eviction from the start of private history cut mean TTFT by 6% versus native SGLang when freeing whole nodes. With block-level release, tail eviction cut it by 45% and Penelope by 63%. Here Penelope and block-level tail eviction hit 84.5% and 82.6% of input tokens, respectively. Table 6 reports a separate comparison.",
+      "source_url": "https://arxiv.org/abs/2611.00391v2"
+    }
+  ],
+  "tags": [
+    "KV cache eviction",
+    "SGLang",
+    "Penelope",
+    "suffix reuse",
+    "CPU offloading",
+    "agentic inference"
+  ]
+}

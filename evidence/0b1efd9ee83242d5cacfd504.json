@@ -1,0 +1,133 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.22988v1",
+  "analysis": "The 25% baseline depends on how sessions interleave. Equation 5 assumes independent, uniform placement. Consider strict round-robin across four workers. Two consecutive requests always reach different workers. Insert exactly three other requests between turns and the session always returns to its previous worker. A useful first check is to measure how often follow-up requests already reach the same worker.",
+  "analysis_url": "https://arxiv.org/html/2612.22988v1#S2.SS2",
+  "outline": [
+    {
+      "heading": "Choose the routing key",
+      "body": "The Rust gateway hashes the session ID from the x-episod-session header with FNV-1a when the header is present. Otherwise it hashes the start of the prompt, so even unrelated clients with the same leading context can land on one worker. The gateway takes the first healthy virtual node at or after the hash and wraps around the ring if needed.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S3.SS2"
+    },
+    {
+      "heading": "Recover from worker failure",
+      "body": "Three consecutive request errors trip the worker’s circuit breaker. The router walks clockwise to a healthy successor. The successor may have to recompute the entire prefix before later turns can reuse it.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S3.SS3"
+    },
+    {
+      "heading": "Check what stays in GPU memory",
+      "body": "In Section 3.1, a higher capacity weight assigns a worker proportionally more virtual nodes. A few long sessions can still concentrate work on one GPU. Even a correctly routed request can require partial or full prefill if memory pressure evicted the prefix. The paper gives no latency measurements under either condition.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S5"
+    },
+    {
+      "heading": "Check the model’s warm-turn cost",
+      "body": "Section 4.1 assumes 1.8% churn, 80 ms of startup and 0.18 ms per cold token. If the same rate applied to just the 512 new tokens, startup plus prefill would take 172.16 ms by our calculation. The paper gives no separate cost for processing the suffix on a cache hit or timing equation to derive the 104 ms in Table 2.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.SS1"
+    },
+    {
+      "heading": "Read the socket trace",
+      "body": "The client stops its timer at the first SSE token_delta chunk. Its time to first token (TTFT) exceeds the server’s by 1 ms on each turn. Without a direct connection as a control, the gap cannot isolate proxy cost. The reported 47.5% and 54.5% reductions both use the first cold turn as the reference. The trace gives no latency percentiles.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.SS2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Modeled turn-two TTFT",
+      "value": 104,
+      "unit": "ms",
+      "baseline": "Round-robin under independent uniform placement",
+      "baseline_value": 865,
+      "conditions": "Table 2 analytical model with four workers, five turns, a 4,096-token prefix and 512 new tokens per turn. Assumed hit rates are 98.2% for Episod and 25% for round-robin. Both start at 820 ms on turn one.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.T2"
+    },
+    {
+      "label": "Modeled mean TTFT across five turns",
+      "value": 246,
+      "unit": "ms",
+      "baseline": "Round-robin under independent uniform placement",
+      "baseline_value": 903,
+      "conditions": "Table 2 analytical model with four workers, a 4,096-token prefix and 512 new tokens per turn. Includes the cold first turn. Episod assumes a 98.2% hit rate versus 25% for round-robin.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.T2"
+    },
+    {
+      "label": "Modeled prefill FLOPs relative to round-robin",
+      "value": 24.1,
+      "unit": "%",
+      "baseline": "Round-robin prefill work over the same five turns",
+      "baseline_value": 100,
+      "conditions": "Table 2 analytical model with four workers, a 4,096-token prefix and 512 new tokens per turn. Assumed hit rates are 98.2% for Episod and 25% for round-robin. The 75.9% saving covers prefill only.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.T2"
+    },
+    {
+      "label": "Measured turn-three socket TTFT",
+      "value": 46,
+      "unit": "ms",
+      "baseline": "Cold first turn through the same gateway",
+      "baseline_value": 101,
+      "conditions": "Table 3 live HTTP/SSE trace through Episod to a local smollm2:135m server. The third turn used a warm prefix. The paper omits inference hardware, prompt lengths and a competing router.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.T3"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 5. The placement assumption",
+      "expression": "P(A(r_t) = w_j | A(r_{t−1}) = w_i) = 1/K",
+      "latex": "P\\left(A(r_{t})=w_{j}\\mid A(r_{t-1})=w_{i}\\right)=\\frac{1}{K}",
+      "context": "A assigns request r at turn t to one of K workers. For any previous worker i, the model gives every next worker j equal probability. Setting j equal to i gives the probability of returning to the same worker. Reuse also requires the prefix to remain cached.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S2.E5"
+    },
+    {
+      "label": "Equation 3. Approximate full prefill work",
+      "expression": "FLOPs_prefill ≈ 4 N_layers L d_model² + 2 N_layers L² d_model",
+      "latex": "\\text{FLOPs}_{\\text{prefill}}\\approx 4N_{\\text{layers}}Ld_{\\text{model}}^{2}+2N_{\\text{layers}}L^{2}d_{\\text{model}}",
+      "context": "L counts prompt tokens, N_layers counts transformer layers and d_model is the hidden dimension. The paper models KV projections and attention for the full prompt. Translating this estimate into warm-turn latency requires a separate cost model for processing new tokens.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S2.E3"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. How affinity changes the route",
+      "description": "The left panel sends each turn to a different worker. The right sends all three to replica 1. The 98.2% hit rate and 88% reduction in turn-two TTFT come from the analytical scenario in Section 4.1. The diagram provides no measured distribution.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S1.F1"
+    },
+    {
+      "label": "Figure 2. Where routing happens",
+      "description": "The gateway directs requests to workers using the prefix key. The diagram shows vLLM, SGLang and Ollama as possible backends. Section 4.2 reports a single local server trace.",
+      "source_url": "https://arxiv.org/html/2612.22988v1#S2.F2"
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 3. Live HTTP/SSE trace via Episod to local smollm2:135m",
+      "columns": [
+        "Turn",
+        "Client socket TTFT",
+        "Server TTFT"
+      ],
+      "rows": [
+        [
+          "1, cold",
+          "101 ms",
+          "100 ms"
+        ],
+        [
+          "2, warm",
+          "53 ms",
+          "52 ms"
+        ],
+        [
+          "3, warm",
+          "46 ms",
+          "45 ms"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.22988v1#S4.T3"
+    }
+  ],
+  "tags": [
+    "KV cache affinity",
+    "consistent hashing",
+    "prefix caching",
+    "multi-turn serving",
+    "TTFT"
+  ]
+}

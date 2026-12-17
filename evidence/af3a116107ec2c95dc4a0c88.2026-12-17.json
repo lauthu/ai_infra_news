@@ -1,0 +1,93 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving",
+  "analysis": "A host hit is most valuable when another GPU would otherwise repeat a large prefill. On the single-H20 chart, a 25% host hit for one 1K-token history costs about as much as the 17.46 ms cold run. The host and HBM bars separate more at full hits. This single-GPU test measures the cost of restoring pages. It cannot establish how shared queues affect fleet throughput.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#sharing-prefix-kv-across-gpus",
+  "outline": [
+    {
+      "heading": "Pack the candidates",
+      "body": "A batch of four requests can return 4,000 candidates. The gRPC frontend reads binary token IDs through NumPy views and returns packed IDs and scores. The timed comparison kept EngineCore in a separate process on both paths. The authors estimate another 2 ms of mean savings from calling it in process.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#31-a-low-overhead-serving-path"
+    },
+    {
+      "heading": "Keep affinity at the host",
+      "body": "Consistent hashing favors the same replica for each user. If the primary runs hot, the proxy can spend a spillover token to scan for a less loaded replica. On PCIe hosts without NVLink, the Batcher builds batches from a shared queue and assigns each to an available GPU.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#33-caching-across-the-serving-stack"
+    },
+    {
+      "heading": "Restore pages within prefill",
+      "body": "After checking local HBM, the scheduler looks up host page offsets. A CUDA stream copies each layer’s KV while attention runs on earlier layers. On supported shapes, graph replay retains the per-layer waits. The cache defers page reuse and the worker recomputes the prefix if a transfer misses the safe window.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#sharing-prefix-kv-across-gpus"
+    },
+    {
+      "heading": "Reserve time for inference",
+      "body": "The Batcher serves newer arrivals first under load, evicts requests that exhaust their queue budget and rechecks deadlines at dispatch. The reported mean and p99 cover successful requests only. The text describes a collapse without protection but supplies no matching curve.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#overload-protection"
+    },
+    {
+      "heading": "Version results and KV separately",
+      "body": "Workers drain one at a time for weight changes, clearing local KV. Shared KV uses checkpoint namespaces so versions can coexist. Workers swap catalog tries in parallel and defer freeing old buffers. Result entries depend on both versions and expire once the Batcher observes a change.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#34-live-model-and-catalog-updates"
+    },
+    {
+      "heading": "Count requests and tokens separately",
+      "body": "Across regions and surfaces, result hits bypass the model for 30–50% of requests. Prefix hits reuse 35–60% of input tokens among the remaining requests. TikTok estimates 55–80% of all input tokens avoid prefill, assuming similar input lengths for result hits and misses.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#4-serving-efficiency-in-practice"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Mean EngineCore batch latency with full host RAM hits",
+      "value": 37.75,
+      "unit": "ms",
+      "baseline": "Cold prefill with no cached history tokens",
+      "conditions": "TikTok benchmark on one H20, four 4K-token histories, 128-token KV pages. The mean covers prefill, beam search at widths 256, 512 and 1,024, and top-k selection. The post omits the checkpoint. Local HBM was fastest at 33.91 ms, beating host RAM by 3.84 ms based on the rounded means.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#sharing-prefix-kv-across-gpus",
+      "baseline_value": 103.83
+    },
+    {
+      "label": "Mean EngineCore batch latency with full HBM hits",
+      "value": 33.91,
+      "unit": "ms",
+      "baseline": "Full prefix hits in shared host RAM",
+      "conditions": "TikTok benchmark on one H20, four 4K-token histories, 128-token KV pages. The mean covers prefill, beam search at widths 256, 512 and 1,024, and top-k selection. The post omits the checkpoint.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#sharing-prefix-kv-across-gpus",
+      "baseline_value": 37.75
+    },
+    {
+      "label": "Mean gRPC client round trip",
+      "value": 114,
+      "unit": "ms",
+      "baseline": "HTTP with JSON and a separate EngineCore process",
+      "conditions": "Team benchmark on one H20 with randomly initialized Qwen3-MoE, batch size 4, 4K input tokens and 1,000 candidates per request. Both paths used a separate EngineCore. Timing ran from sending an encoded request to receiving the full response.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#31-a-low-overhead-serving-path",
+      "baseline_value": 152
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Prefix latency by cache tier",
+      "description": "The eight H20 panels vary history length and batch size. The horizontal axis counts the share of history tokens reused. At matched hit rates local HBM is consistently faster. Only the cold bars carry numeric labels. The exact 4K batch-four full-hit values come from the text.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#sharing-prefix-kv-across-gpus"
+    },
+    {
+      "label": "Successful throughput and latency under load",
+      "description": "With one proxy and four Batchers on one GPU each, the plots mark overload from 160 sends/s. At 320 sends/s, roughly 190 succeed per second, with mean latency near 117 ms and p99 near 177 ms among successes. Both SVGs identify the points as digitized estimates. GPU model and timeout are unspecified.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#overload-protection"
+    },
+    {
+      "label": "Online retrieval and fallback",
+      "description": "The Batcher can return cached candidates directly. On overload or RPC failure, the proxy can serve precomputed nearline candidates. Counting these responses as successes measures availability separately from fresh online retrieval.",
+      "source_url": "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving#2-the-production-serving-architecture"
+    }
+  ],
+  "tags": [
+    "vLLM-GR",
+    "OneTrans",
+    "semantic ID",
+    "beam search",
+    "prefix KV cache",
+    "gRPC",
+    "overload protection"
+  ]
+}

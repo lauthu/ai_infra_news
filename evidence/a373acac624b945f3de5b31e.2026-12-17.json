@@ -1,0 +1,27 @@
+{
+  "source_url": "https://github.com/vllm-project/vllm/releases/tag/proto-v0.7.0",
+  "analysis": "An upgrade can pass the server library tests and still encounter a client compatibility issue. For a rolling deployment, test an older generated client against the new server before relying on mixed versions. The tag documents no such test.",
+  "analysis_url": "https://github.com/vllm-project/vllm/releases/tag/proto-v0.7.0",
+  "outline": [
+    {
+      "heading": "Package check",
+      "body": "The release lists cargo publish --locked --dry-run. This checks packaging with the lockfile in place. The dry run alone cannot confirm a registry upload.",
+      "source_url": "https://github.com/vllm-project/vllm/releases/tag/proto-v0.7.0"
+    },
+    {
+      "heading": "Test scope",
+      "body": "The command cargo test -p vllm-server --lib grpc:: selects library tests by name. The 122 passes apply to that filter. The release gives no count for the full workspace.",
+      "source_url": "https://github.com/vllm-project/vllm/releases/tag/proto-v0.7.0"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "vllm-proto",
+    "vllm-server",
+    "gRPC",
+    "Rust",
+    "Cargo"
+  ]
+}
