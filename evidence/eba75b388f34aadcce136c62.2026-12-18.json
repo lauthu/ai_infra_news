@@ -1,0 +1,104 @@
+{
+  "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8",
+  "analysis": "The choice of baseline changes the verdict on B200 prefill. For a single causal BF16 call with batch 2, 128 queries and 1,024 keys per sequence, paged attention improved from 24.54 µs on main to 24.07 µs. The older kernel before PR 6605 still took only 23.74 µs. Ragged attention beat both references at 20.93 µs, versus 21.74 µs on main and 21.31 µs before PR 6605. The authors report medians over three rounds.",
+  "analysis_url": "https://github.com/flashinfer-ai/flashinfer/pull/10575#pullrequest-5721882434",
+  "outline": [
+    {
+      "heading": "Score and select sparse blocks on Rubin",
+      "body": "The experimental msa_blockscore_topk_indexer uses one 128-dimensional BF16 head on SM107. Each query keeps its own 128-token block and up to 15 earlier blocks ranked by maximum dot product. Lower block IDs win ties. The PR says the original serving speedup predates correctness fixes and has no updated serving measurement.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/9590#pullrequest-5351410365"
+    },
+    {
+      "heading": "Place expert weights near each die",
+      "body": "Rubin users can opt into the experimental FireflyNvfp4Config through MoELayer. When the driver exposes two locality domains, prepare_weights with localize=True places expert weights in each die’s memory. The release also lists GB200 and GB300 for this placement option.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8"
+    },
+    {
+      "heading": "Separate quantization from the full combine",
+      "body": "CAKE vectorizes standalone quantize_combine and also updates fused kernels. At 16 tokens on GB200, combine_bf16_topk8 with hidden size 7,168 and MXFP8 linear output took 5.39 µs versus 5.35 µs on main. The PR gives no run-to-run spread for this small difference. Both quantizers now map all-zero MXFP8 blocks to zero.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10310#pullrequest-5618004010"
+    },
+    {
+      "heading": "Release dependent grids after deallocation",
+      "body": "Prims-TS prefill lets one thread per block signal programmatic dependent launch after tensor memory deallocation. That removes a 16-warp barrier. The dependent grid still waits for completion and store visibility. The authors attribute the remaining paged BF16 gap to this wait.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10575#pullrequest-5721882434"
+    },
+    {
+      "heading": "Match attention kernels to cache layout",
+      "body": "SM103 supports block-sparse MiniMax decode with BF16 queries and paged FP8 E4M3 KV. Hopper’s specialized DeepSeek sparse MLA decode uses top-k indices and the fp8_ds_mla Page64 cache. The release notes also describe precompiling experimental PrimTS sparse MLA decode kernels in workers without GPUs.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8"
+    },
+    {
+      "heading": "Check the SM120 prefill shape",
+      "body": "On RTX PRO 6000, the specialized SSDCombined path handles packed Mamba2 prefill with cached initial states at chunk size 128, head dimension 64 and state dimension 128. SM120 also gains W4A4 MegaMoE and grouped-query support in Sage block-sparse attention.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "quantize_combine kernel time on GB200 at 1,024 tokens",
+      "value": 5.92,
+      "unit": "µs",
+      "baseline": "CAKE quantize_combine on main in PR 10310",
+      "baseline_value": 483.64,
+      "conditions": "Author-reported GB200 kernel timing with CUDA 13.5, 1,024 tokens, hidden size 7,168, top-k 8, NVFP4 128×4 output. The PR specifies neither a timing statistic nor a rank topology or simulation setup.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10310#pullrequest-5618004010"
+    },
+    {
+      "label": "quantize_combine kernel time on GB200 at 16 tokens",
+      "value": 2.11,
+      "unit": "µs",
+      "baseline": "CAKE quantize_combine on main in PR 10310",
+      "baseline_value": 9.38,
+      "conditions": "Author-reported GB200 kernel timing with CUDA 13.5, 16 tokens, hidden size 7,168, top-k 8, NVFP4 128×4 output. The PR specifies neither a timing statistic nor a rank topology or simulation setup.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10310#pullrequest-5618004010"
+    },
+    {
+      "label": "combine_quantized_top_k_10 kernel time on GB200 at 1,024 tokens",
+      "value": 28.58,
+      "unit": "µs",
+      "baseline": "CAKE combine_quantized_top_k_10 on main in PR 10310",
+      "baseline_value": 49.36,
+      "conditions": "Author-reported GB200 kernel timing with CUDA 13.5, 1,024 tokens, hidden size 4,096, top-k 10, NVFP4 128×4 output. The PR specifies neither a timing statistic nor a rank topology or simulation setup.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10310#pullrequest-5618004010"
+    },
+    {
+      "label": "combine_bf16_topk8 kernel time on GB200 at 16 tokens",
+      "value": 5.39,
+      "unit": "µs",
+      "baseline": "CAKE combine_bf16_topk8 on main in PR 10310",
+      "baseline_value": 5.35,
+      "conditions": "Author-reported GB200 kernel timing with CUDA 13.5, 16 tokens, hidden size 7,168, top-k 8, MXFP8 linear output. The PR specifies neither a timing statistic nor a rank topology or simulation setup.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10310#pullrequest-5618004010"
+    },
+    {
+      "label": "Median causal BF16 paged prefill time",
+      "value": 24.07,
+      "unit": "µs/call",
+      "baseline": "Faster reference in PR 10575, before PR 6605 made programmatic dependent launch the default",
+      "baseline_value": 23.74,
+      "conditions": "The authors timed Prims-TS on B200 with CUPTI, one CUDA graph call per sample, three rounds. Batch 2, Q length 128, KV length 1,024, 32 query heads and 8 KV heads, head dimension 128, paged KV with page size 16, BF16 input and output. Main took 24.54 µs. The new kernel used the default PDL setting. No serving simulation.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10575#pullrequest-5721882434"
+    },
+    {
+      "label": "Median causal BF16 ragged prefill time",
+      "value": 20.93,
+      "unit": "µs/call",
+      "baseline": "Faster reference in PR 10575, before PR 6605 made programmatic dependent launch the default",
+      "baseline_value": 21.31,
+      "conditions": "The authors timed Prims-TS on B200 with CUPTI, one CUDA graph call per sample, three rounds. Batch 2, Q length 128, KV length 1,024, 32 query heads and 8 KV heads, head dimension 128, ragged KV, BF16 input and output. Main took 21.74 µs. The new kernel used the default PDL setting. No serving simulation.",
+      "source_url": "https://github.com/flashinfer-ai/flashinfer/pull/10575#pullrequest-5721882434"
+    }
+  ],
+  "figures": [],
+  "formulas": [],
+  "tags": [
+    "FlashInfer",
+    "NVFP4",
+    "MoE all-to-all",
+    "MiniMax sparse attention",
+    "Rubin",
+    "Programmatic dependent launch",
+    "Blackwell"
+  ]
+}

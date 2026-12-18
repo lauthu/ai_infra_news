@@ -1,0 +1,111 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.26085v1",
+  "analysis": "Reserving a rank for a large prompt shifts the wait to smaller requests. In 18 controlled pairs, protection raised the number of queue heads meeting a 30 s TTFT target from 0 to 18. Followers meeting their 4 s target fell from 18 to 0. In six pairs where another rank freed up first, both requests waited longer. The prototype pinned the head to the reserved rank. Letting it take the first available rank is a proposed fix.",
+  "analysis_url": "https://arxiv.org/html/2612.26085v1#S6.SS3.p5",
+  "outline": [
+    {
+      "heading": "Choose the rank before allocating buffers",
+      "body": "The gateway picks a decode instance. Its controller can defer a turn while prefill waits for a destination. Once a worker locks the prefix and allocates space for the suffix, prefill can send just the missing KV over RDMA.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S3"
+    },
+    {
+      "heading": "Count reclaimable pages once",
+      "body": "Suppose four of ten reclaimable blocks already hold the prefix of a twelve-block prompt. Locking those four leaves six blocks for an eight-block suffix. Checking the full prompt catches the shortage even with a perfect hit prediction.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S4.SS1.p1"
+    },
+    {
+      "heading": "Track reservations between reports",
+      "body": "The controller debits each dispatch until the worker includes it in a snapshot with a cumulative acknowledgment. An expired snapshot blocks admission to that rank until a fresh report arrives. The output reservation is capped, so a long generation can still trigger retraction after entry.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S4.SS1"
+    },
+    {
+      "heading": "Estimate reuse from the last dispatch",
+      "body": "For each session or prefix key, the controller compares leading block digests with the last prompt sent to each tracked rank. Memory pressure or sustained load skew can add one preferred replica. Evictions can make the match optimistic, but the estimate only affects placement.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S4.SS2"
+    },
+    {
+      "heading": "Widen the search as requests age",
+      "body": "A queued turn can spill to any eligible rank while keeping its preferred pair for later turns. If the oldest prompt still fits nowhere at the protection threshold, the controller lets one rank drain and routes eligible followers to other ranks.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S4.SS3"
+    },
+    {
+      "heading": "Separate admission from spill",
+      "body": "With 600-token outputs and timed KV holds, a 98% watermark stranded 7 of 1,675 requests. Full-prompt checks let all finish, but mean p99 TTFT on the 1,668 shared completions rose from 12.2 to 15.5 s. Adding spill after 1 s cut p99 to 5.0–9.0 s across two runs.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S6.SS3"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Goodput with TTFT ≤ 4 s",
+      "value": 5.42,
+      "unit": "req/s",
+      "baseline": "Token, the strongest competing policy for goodput",
+      "baseline_value": 5.22,
+      "conditions": "Authors’ SGLang replay of GLM-5.3 with FP8 KV on 40 H200 GPUs, 24 for prefill and 16 for decode. Two 40-minute closed-loop runs per policy, 15,042 scheduled requests. Mean completed requests meeting the target per second. Reported gain 3.9% with a 95% bootstrap interval of 3.1% to 4.8%.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S6.SS1.p1"
+    },
+    {
+      "label": "Logical prefill-to-decode KV per run",
+      "value": 34.2,
+      "unit": "TiB",
+      "baseline": "Shepherd Model Gateway (SMG), lowest logical KV",
+      "baseline_value": 29.7,
+      "conditions": "Authors’ GLM-5.3 serving replay on 40 H200 GPUs with FP8 KV and 16 decode ranks. Mean uncached KV requested across each 40-minute closed-loop run’s own completions, two runs per policy. Token used 62.8 TiB. The paper’s 45.6% saving against Token uses common completions.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S6.SS1.p1"
+    },
+    {
+      "label": "Client TTFT p99, run 1",
+      "value": 24.7,
+      "unit": "s",
+      "baseline": "Token, lowest competing p99",
+      "baseline_value": 22.4,
+      "conditions": "Authors’ 40-minute closed-loop SGLang replay of GLM-5.3 on 40 H200 GPUs with FP8 KV and 16 decode ranks. EvoDP completed 14,593 requests and Token 14,449. Run 2 reversed the ranking at 20.8 versus 27.0 s.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#A1.T4"
+    },
+    {
+      "label": "Requests with TTFT ≤ 4 s under decode memory pressure",
+      "value": 92,
+      "unit": "%",
+      "baseline": "Token, best competing attainment",
+      "baseline_value": 84.3,
+      "conditions": "Authors’ open-loop SGLang replay of GLM-5.3 on 40 H200 GPUs with FP8 KV. Two runs per policy, each with 1,675 completions over a fixed 2,400 s arrival schedule and 2,200 output tokens per request. Dummy KV left 136,640 free tokens per idle rank across 16 decode ranks. The authors calibrated pressure on EvoDP and froze the schedule.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S6.SS1"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 1. Prompt budget on rank r",
+      "expression": "U_r(q) = min{⌊(A_r^in − P_r^in)/B⌋ B, A_r^out − P_r^in − P_r^out − L_q^out}",
+      "latex": "U_r(q)=\\min\\left\\{\\left\\lfloor\\frac{A_r^{\\mathrm{in}}-P_r^{\\mathrm{in}}}{B}\\right\\rfloor B,\\; A_r^{\\mathrm{out}}-P_r^{\\mathrm{in}}-P_r^{\\mathrm{out}}-L_q^{\\mathrm{out}}\\right\\}",
+      "context": "A gives immediate and pool-wide token budgets. P covers pending prompts with decode headroom and their initial output reserves. L_q^out is the new request’s clipped output reserve. The rank needs a free request slot and enough budget U for the full prompt rounded up to blocks of B tokens.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S4.E1"
+    },
+    {
+      "label": "Equation 2. Cost of placing request q on rank r",
+      "expression": "S(q,r) = W_r + α(L_q − Ĥ_q,r) + Δ_q,r",
+      "latex": "S(q,r)=W_{r}+\\alpha\\bigl(L_{q}-\\hat{H}_{q,r}\\bigr)+\\Delta_{q,r}",
+      "context": "Minimize over eligible candidates. W covers active and pending decode work. Subtract predicted prefix hits Ĥ from prompt length L and convert the missing tokens to work units with α. Δ penalizes work imbalance across hosts and transfer imbalance across shared NIC rails.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S4.E2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 9. Pinned prefill placement",
+      "description": "With full KV pools and 600-token outputs, the two-run mean decode token hit rate was 86.0% for EvoDP and 40.4% for round robin. Dynamo Two-tier on a separate stack reached 90.4% and requested less logical KV, 1.66 versus 1.90 TiB.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S6.SS2"
+    },
+    {
+      "label": "Figure 11. Who waits when the head gets priority",
+      "description": "With protection enabled, median paired TTFT shifts were −12.46 s for heads and +27.49 s for followers in 18 contention pairs. When another rank freed up first, the six pairs showed median increases of 10.17 s and 8.47 s respectively.",
+      "source_url": "https://arxiv.org/html/2612.26085v1#S6.F11"
+    }
+  ],
+  "tags": [
+    "Decode rank scheduling",
+    "KV cache admission",
+    "Data-parallel attention",
+    "Prefix reuse",
+    "SGLang",
+    "GLM-5.3"
+  ]
+}

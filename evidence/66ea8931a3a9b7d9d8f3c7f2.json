@@ -1,0 +1,187 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.26616v2",
+  "analysis": "The two Cluster B sweeps share only one concurrency level, 32 sessions. At that load, CP-KV Sharding improved p90 time to first token from 4.95× to 0.21× the 10 s limit, while p90 time per output token rose from 0.40× to 0.46× the 20 ms limit. Native already missed its first-token target at 28 sessions. The paper gives no matched load where both systems met both targets. At 128 sharded sessions, 2,558 of 2,560 requests completed. Table 3 lists one failed request and one missing request.",
+  "analysis_url": "https://arxiv.org/html/2612.26616v2#A1.T3",
+  "outline": [
+    {
+      "heading": "Keep the prefix tree intact",
+      "body": "The scheduler still addresses logical slots. The same arithmetic assigns each slot’s MLA latent KV, sparse attention index_k and multi-token prediction draft state to one rank. Keeping global layer IDs lets the host cache use the same ownership rule during eviction and reload.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S3"
+    },
+    {
+      "heading": "Gather directly into the attention buffer",
+      "body": "Each rank pads its list of prefix indices with row zero, then fetches those rows. AllGather writes the KV data into the buffer in rank order. A page table maps tokens to these locations once per forward pass, avoiding a copy into chronological order. Two temporary buffers let the next layer’s gather overlap the current layer’s compute.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S3.SS3"
+    },
+    {
+      "heading": "Pack the transfer to decode",
+      "body": "After the usual exchange of new KV, each prefill rank writes only the blocks it owns. It packs those blocks on a separate CUDA stream so the transport can issue large contiguous RDMA writes. This also changes the transfer path in the latency comparison.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S3.SS2"
+    },
+    {
+      "heading": "Check both ends of the request",
+      "body": "Cluster A’s 563,904-token decode pool capped end-to-end tests at 512K even though prefill held over two million tokens. The authors verified a 3.30× prefill capacity increase with TP4, PP2 and CP4. They leave latency under pipeline parallelism open.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S7.SS1"
+    },
+    {
+      "heading": "Separate the SGLang implementations",
+      "body": "The authors tested SGLang Layer-Split, which broadcasts the allocated KV pool for each layer. The paper discusses SGLang KVShard separately and reports no head-to-head results against it.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S6.SS0.SSS0.Px2"
+    },
+    {
+      "heading": "What the multi-turn test compares",
+      "body": "On Cluster B the native baseline already distributes transfers across all prefill ranks. Both systems use HiCache and four draft tokens. The authors excluded Layer-Split after a host cache indexing error with speculative decoding enabled. Neither cluster’s GPU model is specified.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S5.SS1"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Logical KV capacity in prefill HBM",
+      "value": 2262528,
+      "unit": "tokens",
+      "baseline": "Native CP8 with replicated KV",
+      "baseline_value": 338688,
+      "conditions": "Measured on Cluster A’s eight prefill GPUs with TP8+CP8, GLM-5.3 FP8 and FP8 KV. The authors report 6.68× native capacity. Layer-Split held slightly more at 2,319,744 tokens.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S5.SS2"
+    },
+    {
+      "label": "256K HBM hit, median time to first token",
+      "value": 1.27,
+      "unit": "× CP-KV 128K HBM-hit TTFT",
+      "baseline": "Native with all-rank transfer, the fastest baseline at 256K. Layer-Split took 3.07×.",
+      "baseline_value": 2.74,
+      "conditions": "Cluster A, eight TP8+CP8 prefill GPUs and eight TP8 decode GPUs, GLM-5.3 FP8 with FP8 KV. One needle retrieval request at a time with 24 output tokens. Median of three end-to-end measurements per configuration. Lower is better.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#A1.T2"
+    },
+    {
+      "label": "512K host cache hit, time to first token",
+      "value": 3.22,
+      "unit": "× CP-KV 128K HBM-hit TTFT",
+      "baseline": "Layer-Split. Neither native configuration could hold the prefix in HBM.",
+      "baseline_value": 5.58,
+      "conditions": "Cluster A, eight TP8+CP8 prefill GPUs and eight TP8 decode GPUs, GLM-5.3 FP8 with FP8 KV. One needle retrieval request, 24 output tokens. One end-to-end measurement per configuration after HBM eviction. Lower is better.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#A1.T2"
+    },
+    {
+      "label": "Highest tested concurrency meeting both latency targets",
+      "value": 84,
+      "unit": "sessions",
+      "baseline": "Native CP4 with HiCache and all-rank transfer",
+      "baseline_value": 24,
+      "conditions": "Cluster B measured closed-loop serving on four TP4+CP4 prefill and four TP4 decode GPUs. GLM-5.3-NVFP4, FP8 KV, HiCache, four draft tokens, 128K initial context and 20 turns. Targets were p90 TTFT ≤ 10 s and p90 TPOT ≤ 20 ms.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#A1.T3"
+    },
+    {
+      "label": "Peak output throughput meeting both latency targets",
+      "value": 2.14,
+      "unit": "× native SLA peak",
+      "baseline": "Native CP4 with HiCache and all-rank transfer at 24 sessions",
+      "baseline_value": 1,
+      "conditions": "Cluster B measured steady-state output at 80 sharded sessions. Four TP4+CP4 prefill and four TP4 decode GPUs, GLM-5.3-NVFP4, FP8 KV, HiCache, four draft tokens, closed-loop 128K starts and 20 turns. Both peaks meet p90 TTFT ≤ 10 s and p90 TPOT ≤ 20 ms.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#A1.T3"
+    },
+    {
+      "label": "Output throughput at 32 sessions",
+      "value": 1.31,
+      "unit": "× native SLA peak",
+      "baseline": "Native CP4 with HiCache and all-rank transfer at 32 sessions, above the p90 TTFT limit",
+      "baseline_value": 0.46,
+      "conditions": "Cluster B measured closed-loop serving on four TP4+CP4 prefill and four TP4 decode GPUs. GLM-5.3-NVFP4, FP8 KV, HiCache, four draft tokens, 128K starts and 20 turns. Both steady-state values use native output at 24 sessions as the denominator. Warm hit rates were 98.66% for sharding and 73.29% for native.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#A1.T3"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 2. Physical placement",
+      "expression": "owner(g) = floor(g / B) mod N_cp, local(g) = floor(g / (B × N_cp)) × B + (g mod B)",
+      "latex": "\\mathrm{owner}(g)=\\left\\lfloor\\frac{g}{B}\\right\\rfloor\\bmod N_{\\mathrm{cp}},\\qquad\\mathrm{local}(g)=\\left\\lfloor\\frac{g}{B\\cdot N_{\\mathrm{cp}}}\\right\\rfloor\\cdot B+(g\\bmod B)",
+      "context": "For an allocated logical slot g, owner selects one of N_cp context-parallel ranks and local selects a row on that rank. B is the stripe size, 16 slots in the implementation. The allocator reserves sentinel rows.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S3.E2"
+    },
+    {
+      "label": "Table 1. Prefix bytes received per rank",
+      "expression": "V_cp = S_hit × c_kv × (N_cp − 1) / N_cp",
+      "latex": "V_{\\mathrm{cp}}=S_{\\mathrm{hit}}\\cdot c_{\\mathrm{kv}}\\cdot\\frac{N_{\\mathrm{cp}}-1}{N_{\\mathrm{cp}}}",
+      "context": "For one prefill step with a single pipeline stage, S_hit cached tokens each carry c_kv bytes across all layers. The model assumes balanced ownership across N_cp ranks and excludes exchange of the new chunk. Fragmentation can increase padding.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S4.T1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 8. The latency crossover",
+      "description": "On Cluster A’s single-request retrieval test, sharding increased median HBM-hit TTFT by 24.5% against Layer-Split at 64K and reduced it by 16.7% at 128K. Cold misses beat Layer-Split at every length, yet took 1.1% longer than all-rank native transfer at 128K and 256K in single runs.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S5.F8"
+    },
+    {
+      "label": "Figure 11. How much gather time is visible",
+      "description": "In a separate Cluster A ablation, disabling AllGather data movement changed HBM-hit TTFT by at most 2% at 16K, 64K and 128K. The authors ran no such control at 256K or 512K.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S5.F11"
+    },
+    {
+      "label": "Figure 9. Queueing precedes eviction",
+      "description": "At 88 sessions on Cluster B, the warm-turn KV hit rate remained at 98.66% but p90 TTFT reached 1.04× the 10 s limit. The authors attribute this to queueing. At 128 sessions the warm hit rate fell to 53.57%.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S5.F9"
+    },
+    {
+      "label": "Figure 10. The long first-token tail",
+      "description": "Even at loads that met both p90 targets, p99 TTFT exceeded 10 s. The authors attribute the tail to late sessions whose first cold turn fell inside the measurement window. Cache hit rates count follow-up turns only.",
+      "source_url": "https://arxiv.org/html/2612.26616v2#S5.F10"
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 2. Cluster A median HBM-hit TTFT, single GLM-5.3 FP8 retrieval, relative to CP-KV at 128K. Lower is better.",
+      "columns": [
+        "Prefill KV layout",
+        "16K",
+        "64K",
+        "128K",
+        "256K",
+        "512K"
+      ],
+      "rows": [
+        [
+          "Native, rank-0 transfer",
+          "0.63",
+          "1.49",
+          "2.92",
+          "5.86",
+          "Out of memory"
+        ],
+        [
+          "Native, all-rank transfer",
+          "0.66",
+          "0.75",
+          "1.43",
+          "2.74",
+          "Out of memory"
+        ],
+        [
+          "Layer-Split",
+          "0.69",
+          "0.74",
+          "1.20",
+          "3.07",
+          "5.15"
+        ],
+        [
+          "CP-KV Sharding",
+          "0.75",
+          "0.92",
+          "1.00",
+          "1.27",
+          "2.26"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.26616v2#A1.T2"
+    }
+  ],
+  "tags": [
+    "Context parallelism",
+    "KV cache sharding",
+    "SGLang",
+    "HiCache",
+    "GLM-5.3",
+    "Disaggregated serving"
+  ]
+}

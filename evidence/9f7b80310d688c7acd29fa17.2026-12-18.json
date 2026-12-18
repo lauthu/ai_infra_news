@@ -1,0 +1,132 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb",
+  "analysis": "The post reports 11 live rearrangement cycles after five warmups. P99 inter-token latency fell from 726.3 to 603.1 ms. The chart calls this Max Stall, but a percentile leaves the longest gaps unreported. Without timings aligned to each migration, the data cannot rule out individual stalls or tell us how much a cross-node move would cost.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results",
+  "outline": [
+    {
+      "heading": "Separate experts that peak together",
+      "body": "STAIR tracks covariance across 64 time bins by default. It rejects placements that worsen either the mean or the 95th percentile of peak-to-average rank imbalance. Operators can prohibit cross-node moves with cross_node_transfer_limit=0.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#1-stair-default-placement-policy-built-for-bursty-traffic"
+    },
+    {
+      "heading": "Commit one layer between forward steps",
+      "body": "A worker transfers a layer while inference uses the current weights. The main thread installs the completed layer and refreshes its routing table between steps. A deferred event tells the worker when it can reuse the buffer.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#1-pure-async-three-plane-architecture-decoupling-planning-movement-and-inference"
+    },
+    {
+      "heading": "Keep the weight layout intact",
+      "body": "The destination reads remote NPU memory through HIXL into a buffer that preserves FRACTAL_NZ layout and stride. The commit still requires a local device copy. If any rank lacks a matching HIXL binding, the group falls back to torch_gloo.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#2-hixl-one-sided-transfers--native-fractal-nz-without-format-casts"
+    },
+    {
+      "heading": "Reuse the captured graph",
+      "body": "Updating a fixed 1024 × E routing table in place preserves device addresses for ACL Graph replay. Eligible softmax and renormalized sigmoid gates look up physical replicas inside the gating operator, saving a separate kernel launch.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-acl-graph-safety--gating--eplb-operator-fusion"
+    },
+    {
+      "heading": "Check replica and format support separately",
+      "body": "A2 requires num_redundant_experts=0. A3 and A5 support extra copies. The table lists MXFP formats only on A5, where W4A8 MXFP uses FRACTAL_NZ weights and ND scales. Block-wise FP8 and W4A16 fail at startup.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#4-broad-quantization--cross-generation-hardware-coverage"
+    },
+    {
+      "heading": "Choose which phase drives placement",
+      "body": "When prefill and decode share a node, load_collection_phase can track just prefill, just decode or both. A static deployment can reuse an exported layout without live transfers, at the cost of keeping it fixed as traffic changes.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#5-from-ceiling-profiling-to-zero-overhead-static-deployment"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Output throughput",
+      "value": 604.5,
+      "unit": "tokens/s",
+      "baseline": "EPLB disabled in the same AISBench workload",
+      "baseline_value": 562.5,
+      "conditions": "Author-reported serving measurement on one 8× A5 node, CANN 9.3.0. DeepSeek-V4.1-Flash MXFP, 5-token MTP, colocated DP8/TP1/EP8, FULL_DECODE_ONLY ACL Graph. AISBench ran 256 requests at fixed concurrency 64 with 16K input and 1K output tokens, ignoring EOS. STAIR used HIXL, 8 redundant experts, a 300-step window and a 500-step interval.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    },
+    {
+      "label": "Total throughput",
+      "value": 10514.6,
+      "unit": "tokens/s",
+      "baseline": "EPLB disabled in the same AISBench workload",
+      "baseline_value": 9784.3,
+      "conditions": "Author-reported serving measurement on one 8× A5 node, CANN 9.3.0. DeepSeek-V4.1-Flash MXFP, 5-token MTP, colocated DP8/TP1/EP8, FULL_DECODE_ONLY ACL Graph. AISBench ran 256 requests at fixed concurrency 64 with 16K input and 1K output tokens, ignoring EOS. STAIR used HIXL, 8 redundant experts, a 300-step window and a 500-step interval.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    },
+    {
+      "label": "P99 inter-token latency",
+      "value": 603.1,
+      "unit": "ms",
+      "baseline": "EPLB disabled in the same AISBench workload",
+      "baseline_value": 726.3,
+      "conditions": "Author-reported serving measurement on one 8× A5 node, CANN 9.3.0. DeepSeek-V4.1-Flash MXFP, 5-token MTP, colocated DP8/TP1/EP8, FULL_DECODE_ONLY ACL Graph. AISBench ran 256 requests at fixed concurrency 64 with 16K input and 1K output tokens, ignoring EOS. STAIR used HIXL, 8 redundant experts, a 300-step window and a 500-step interval.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    },
+    {
+      "label": "P90 time to first token",
+      "value": 13.05,
+      "unit": "s",
+      "baseline": "EPLB disabled in the same AISBench workload",
+      "baseline_value": 14.15,
+      "conditions": "Author-reported serving measurement on one 8× A5 node, CANN 9.3.0. DeepSeek-V4.1-Flash MXFP, 5-token MTP, colocated DP8/TP1/EP8, FULL_DECODE_ONLY ACL Graph. AISBench ran 256 requests at fixed concurrency 64 with 16K input and 1K output tokens, ignoring EOS. STAIR used HIXL, 8 redundant experts, a 300-step window and a 500-step interval.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    },
+    {
+      "label": "Mean time per output token",
+      "value": 97.3,
+      "unit": "ms",
+      "baseline": "EPLB disabled in the same AISBench workload",
+      "baseline_value": 105.6,
+      "conditions": "Author-reported serving measurement on one 8× A5 node, CANN 9.3.0. DeepSeek-V4.1-Flash MXFP, 5-token MTP, colocated DP8/TP1/EP8, FULL_DECODE_ONLY ACL Graph. AISBench ran 256 requests at fixed concurrency 64 with 16K input and 1K output tokens, ignoring EOS. STAIR used HIXL, 8 redundant experts, a 300-step window and a 500-step interval.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    },
+    {
+      "label": "Mean end-to-end request latency",
+      "value": 104.7,
+      "unit": "s",
+      "baseline": "EPLB disabled in the same AISBench workload",
+      "baseline_value": 113.4,
+      "conditions": "Author-reported serving measurement on one 8× A5 node, CANN 9.3.0. DeepSeek-V4.1-Flash MXFP, 5-token MTP, colocated DP8/TP1/EP8, FULL_DECODE_ONLY ACL Graph. AISBench ran 256 requests at fixed concurrency 64 with 16K input and 1K output tokens, ignoring EOS. STAIR used HIXL, 8 redundant experts, a 300-step window and a 500-step interval.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "STAIR rank load risk score",
+      "expression": "μ + z·σ",
+      "context": "μ is the weighted mean load on a rank, σ is its standard deviation accounting for expert covariance, and z weights the deviation for the target quantile. STAIR uses the score to plan placements. It does not measure request latency.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#1-stair-default-placement-policy-built-for-bursty-traffic"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Asynchronous layer commits",
+      "description": "The timeline shows how a completed transfer feeds the next commit and how a buffer release allows the following layer to move.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#1-pure-async-three-plane-architecture-decoupling-planning-movement-and-inference"
+    },
+    {
+      "label": "Atlas A3 gating and replica lookup",
+      "description": "PR 22911 specifies the routing precision for each configuration. At 128 rows and 256 experts with top-8 gating, ungrouped FP32 softmax took 43.4 µs unfused and 11.9 µs fused. Grouped BF16 softmax with bias took 48.4 and 21.0 µs. These are medians over 25 graph replays on CANN 9.2.0. The reported 37.0% to 80.7% reduction spans the full 1 to 8,192-row operator sweep.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-acl-graph-safety--gating--eplb-operator-fusion"
+    },
+    {
+      "label": "From calibration to static serving",
+      "description": "Forced round-robin routing estimates an ideal ceiling. The separate calibration step exports a placement for static serving.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#5-from-ceiling-profiling-to-zero-overhead-static-deployment"
+    },
+    {
+      "label": "Eight A5 NPUs with live EPLB",
+      "description": "The 256-request run took 433.7 s with EPLB-HIXL versus 466.0 s with EPLB off. The chart rounds total throughput to 10,515 and 9,784 tokens/s. The text separately reports output throughput, which counts only generated tokens.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-vllm-ascend-eplb#3-end-to-end-benchmark-results"
+    }
+  ],
+  "tags": [
+    "vLLM Ascend",
+    "EPLB",
+    "STAIR",
+    "HIXL",
+    "Expert parallelism",
+    "ACL Graph",
+    "FRACTAL_NZ"
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0",
+  "analysis": "Adjacent layers shared over 60% of selected blocks at 32K history, yet copying the previous layer’s choices without retraining drove RULER multi-key retrieval accuracy close to zero. In a separate experiment, MiniMax introduced two-layer lookahead midway through training. After further training, RULER-128K multi-key retrieval accuracy reached 99.8%.",
+  "outline": [
+    {
+      "heading": "Gather small blocks into larger tiles",
+      "body": "MSA2 keeps the 2,048-token budget per query head while moving from 16 blocks of 128 tokens to 128 blocks of 16. At each query position, 128 heads share one KV head and the same block choices. The kernel gathers scattered blocks on chip for matrix multiplication.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "heading": "Store one vector for keys and values",
+      "body": "M3 cached four sets of separate 128-dimensional keys and values per token per layer. M4 stores one shared 256-dimensional vector, cutting main-branch KV storage to a quarter. In FP8, a 16-token block occupies one 4 KiB SSD page.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "heading": "Compress the index separately",
+      "body": "Learned Softmax Pool combines four consecutive index keys into one, cutting index-key storage and scoring matrix work to a quarter. The main branch still attends to every selected token. Shared normalization in training lets the indexer rank blocks by maxima over positions and heads at inference, skipping per-head softmax.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "heading": "Select KV blocks two layers early",
+      "body": "Layer 20’s indexer can use layer 18’s hidden state after attention and before its mixture of experts. For offloaded layers, MFlashKV keeps main-branch KV history on SSD and fetches selected blocks missing from GPU memory while earlier layers run.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "heading": "Schedule training transfers before selection",
+      "body": "MagiSparse uses document boundaries and causal masks to plan KV exchanges once per batch. This moves more data than sending only the union of selected blocks. In return, transfers can overlap index scoring because the plan is ready before each layer chooses its blocks.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "heading": "Share whole blocks across training branches",
+      "body": "Tree-MSA computes common prefixes once and masks sibling branches from each other. Sharing only complete 16-token blocks keeps tokens from separate paths out of the same block. PaperWeekly reports 1.4–2.5× the previous training step rate for M4 agent reinforcement learning at 512K–1M context, without per-workload baselines.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Peak SSD-backed decode throughput",
+      "value": 59.1,
+      "unit": "K tokens/s",
+      "baseline": "Host DRAM peak at 64 requests per rank",
+      "baseline_value": 51.2,
+      "conditions": "MiniMax M4 fixed-batch system throughput reported by PaperWeekly, panel b. SSD peaked at 128 requests per rank. The article’s roughly 15.5% gain compares unequal batches. It omits GPU model, rank count, context distribution and speculative decoding assumptions.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "label": "FP8 prefill kernel throughput relative to MSA v1",
+      "value": 4.48,
+      "unit": "×",
+      "baseline": "V4-Pro CSA, next highest prefill TFLOP/s on the same scale",
+      "baseline_value": 3.26,
+      "conditions": "PaperWeekly panel a, effective sparse attention TFLOP/s with MSA v1 set to 1. The article omits GPU model and benchmark shapes. MSA2 changes the head configuration, so these bars compare different kernels and layouts.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "label": "FP8 decode kernel throughput relative to MSA v1",
+      "value": 8,
+      "unit": "×",
+      "baseline": "V4-Pro CSA, next highest decode TFLOP/s on the same scale",
+      "baseline_value": 6.3,
+      "conditions": "PaperWeekly panel a, effective sparse attention TFLOP/s with MSA v1 set to 1. The article omits GPU model, batch size and sequence length. These ratios apply only to the attention kernel.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "label": "Main KV communication saved with causal masking",
+      "value": 68.7,
+      "unit": "%",
+      "baseline": "Union of selected blocks, savings against the same full exchange",
+      "baseline_value": 79.6,
+      "conditions": "PaperWeekly reports MiniMax’s volume comparison over 1,000 real 512K-token training microbatches with 64-way context parallelism. Both percentages use full KV AllGather as denominator. The article gives neither GPU type nor a timed comparison of these two schedules.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Panel b. MFlashKV decode throughput",
+      "description": "Circles denote SSD, squares DRAM and inverted triangles HBM. The three curves nearly coincide at small batches. At batch 40 per rank, HBM leads at 46.0K tokens/s. At 64 the SSD marker sits above DRAM. Only SSD has points at 96 and 128.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "label": "Indexer timing before key compression",
+      "description": "For a fixed 16K-token prefill chunk, the indexer took 27.5 of 165.5 ms with 64K history and 268.3 of 406.3 ms with 1008K history. The indexer’s share rose from 16.6% to 66.0% before pooling.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "label": "Two-layer lookahead timeline",
+      "description": "The diagram places layer n’s indexer alongside earlier expert computation and the ensuing KV transfer alongside layer n−1. It illustrates the available overlap window. The chart gives no measured SSD latency.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    },
+    {
+      "label": "Panel c. BF16 training communication",
+      "description": "At 1M tokens and 128-way context parallelism, the chart reports 193.9 MiB of logical main KV received per rank on average for MagiSparse versus 508 MiB for AllGather. The separate 64-rank plot uses thousands of tokens.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+    }
+  ],
+  "formulas": [],
+  "tags": [
+    "MiniMax M4",
+    "MSA2",
+    "MFlashKV",
+    "KV cache offload",
+    "MagiSparse",
+    "Tree-MSA"
+  ],
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724623&idx=1&sn=70b25a1a5d6d899b37a1050adf9df2b0"
+}
