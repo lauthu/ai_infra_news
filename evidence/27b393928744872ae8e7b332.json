@@ -1,0 +1,104 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.27662v1",
+  "analysis": "The strongest ring baseline depends on hidden size. In Figure 11 the ring with TPO edges ahead at 4096 and 8192, then falls behind at 16384. Asymmetric communication without TPO leads at all three widths. The 10.2% peak uses the slower ring configuration at 8192. Section 5 also reports 4.1% on average and 5.9% at best with TPO on, but the chart normalizes every bar to the ring with TPO off. It gives no exact bar values to reconstruct the gain over the strongest ring.",
+  "analysis_url": "https://arxiv.org/html/2612.27662v1#S5",
+  "outline": [
+    {
+      "heading": "Choose a mode as ranks arrive",
+      "body": "A persistent kernel on rank 0 records arrival order through NVSHMEM. Once all but one rank have arrived, it can start asymmetric communication immediately or wait for a timeout. If the last rank arrives within that window, the group uses the symmetric path.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.SS1"
+    },
+    {
+      "heading": "Copy one extra slice in ReduceScatter",
+      "body": "The ranks keep their roles for a ReduceScatter and its paired AllGather. ReduceScatter still waits for everyone. After the usual ring steps, the last rank sends a copy of its reduced slice to a neighbor, giving that helper two slices.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.SS3"
+    },
+    {
+      "heading": "Release ranks early in AllGather",
+      "body": "The helper now has the slice needed to gather without the straggler. Ranks outside the final exchange can resume work while the fastest rank sends the straggler its missing slices. If the straggler catches up during the subgroup gather, it must wait for that transfer to begin.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.SS3.p3"
+    },
+    {
+      "heading": "Reduce toward the first arrival",
+      "body": "For AllReduce, early ranks form a binary tree rooted at the fastest rank. The root combines their partial result with the late rank’s contribution and distributes the result. How much work this hides depends on how late that rank arrives.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.SS2"
+    },
+    {
+      "heading": "Avoid another wait at the next microbatch",
+      "body": "Rank 0 alternates between two metadata buffers. Ranks read remotely instead of waiting for a broadcast. The writer checks that every rank has read a buffer before reusing it, so faster ranks can advance without overwriting unread metadata.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.SS4"
+    },
+    {
+      "heading": "Scope of the timing",
+      "body": "The authors ran shallow, single-stage Megatron-LM models on one server for 5 to 20 iterations. They dropped the first iteration, checked for stragglers and subtracted embedding time before averaging per transformer block. The paper gives no batch size, timing uncertainty or fraction of runs that passed the filter.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S4"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Average gain in transformer block performance",
+      "value": 8.4,
+      "unit": "%",
+      "baseline": "Symmetric ring with TPO off at each width",
+      "conditions": "Author measurements on one server with 4 H100 SXM 80 GB GPUs. Shallow Megatron-LM training, TP size 4, sequence parallelism on, 2048 tokens, hidden sizes 4096, 8192 and 16384. Asymmetric collectives with TPO off. Figure 11 labels the aggregate GeoMean. Runs screened for stragglers, warmup and embedding time excluded.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S5"
+    },
+    {
+      "label": "Peak gain in transformer block performance",
+      "value": 10.2,
+      "unit": "%",
+      "baseline": "Symmetric ring with TPO off at hidden size 8192",
+      "conditions": "Author measurements on one server with 4 H100 SXM 80 GB GPUs. Shallow Megatron-LM training, TP size 4, sequence parallelism on, 2048 tokens, hidden size 8192. Asymmetric collectives with TPO off. Runs screened for stragglers, warmup and embedding time excluded. The ring with TPO on scores slightly higher than this baseline.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S5"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "SingleGatherReduce step count",
+      "expression": "H + C - 1",
+      "context": "H is the height of the tree of early ranks and C is the number of data chunks. Section 3.2 assumes one chunk per rank, counting the straggler, when reusing the ring partition. This count covers the initial tree reduction. The late rank still has to contribute before the root can distribute the final result.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.SS2.p2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 5. Overlap can lengthen a block",
+      "description": "In the four-H100 profiling comparison, turning on TPO shortens block time at hidden size 4096 but lengthens it at 8192 and 16384. At 8192 the green line rises from 4231 to 4451 on the right axis, labeled in milliseconds per block. The bars use microseconds. This 8192 trend differs from the final ring comparison in Figure 11.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S2.F5"
+    },
+    {
+      "label": "Figure 6. Extra kernel launches",
+      "description": "With TPO enabled, fewer ReduceScatter and AllGather kernels run, but many short buffer receives appear. The bars count kernel instances. The line shows mean kernel duration, so a short receive alone says little about total block time.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S2.F6"
+    },
+    {
+      "label": "Figure 7. Bandwidth depends on the collective",
+      "description": "At 8 GB, NVLink SHARP delivers higher effective bus bandwidth than the ring for AllReduce and lower bandwidth for both ReduceScatter and AllGather. At 16 MB the ring leads even for AllReduce. These are collective bandwidth tests.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S2.F7"
+    },
+    {
+      "label": "Figure 8. The slowest GPU changes",
+      "description": "Every rank arrives last at some synchronization points on four H100 SXM GPUs, both with and without TPO. Rank 3 accounts for the largest share in each case. A fixed choice would miss the other ranks.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.F8"
+    },
+    {
+      "label": "Figure 10. Four ranks, two roles for rank 0",
+      "description": "Rank 0 acts as both helper and fastest rank in this example. It takes a copy from rank 3 after ReduceScatter, then finishes AllGather with ranks 1 and 2 before sending rank 3 its three missing slices.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S3.F10"
+    },
+    {
+      "label": "Figure 11. Four configurations at each width",
+      "description": "Each group sets the symmetric ring without TPO to 1.0. The vertical axis starts at 0.9. At hidden size 16384, enabling TPO pushes the ring below 1.0 while the asymmetric method with TPO stays just above it. Disabling TPO improves the asymmetric result at every width.",
+      "source_url": "https://arxiv.org/html/2612.27662v1#S5.F11"
+    }
+  ],
+  "tags": [
+    "Megatron-LM",
+    "tensor parallelism",
+    "sequence parallelism",
+    "straggler mitigation",
+    "ReduceScatter",
+    "AllGather",
+    "NVSHMEM"
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.28002v1",
+  "analysis": "Minimizing energy per compliant token can still favor a load that fails the service target. From 1 to 2 long requests/s, this cost fell from 1.341 to 1.073 J while the share meeting both deadlines dropped from 100% to 72%. Filter by the required success rate before ranking loads by energy.",
+  "analysis_url": "https://arxiv.org/html/2612.28002v1#S4.T3",
+  "outline": [
+    {
+      "heading": "Two ways to apply load",
+      "body": "The open-loop sweep used fixed-seed Poisson arrivals. The closed-loop client replaced each finished request to keep 1, 8 or 32 in flight. Short requests used 512 random input tokens and 128 output tokens, long ones 2,048 and 256. The server ignored end-of-sequence tokens. vLLM ran with prefix caching disabled.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S3.SS2"
+    },
+    {
+      "heading": "Which requests count",
+      "body": "Failed requests count as misses. Goodput counts requests meeting the service-level objective (SLO) per second, including time to drain the queue. Among qualifying loads, the authors minimize GPU energy per output token, counting late completions. They sampled board power about every half second, starting before client launch.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S3.SS3"
+    },
+    {
+      "heading": "A narrow margin at 12 requests/s",
+      "body": "Short requests took 9.77 seconds to finish at p95. Only 74.4% met the SLO in one 25-second window. In November follow-ups excluded from the dataset, two other arrival seeds missed the 95% target at this rate.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S4.p4.1"
+    },
+    {
+      "heading": "Changing the deadline",
+      "body": "The authors rescored the same runs under 20 pairs of latency limits. Neither workload’s minimum-energy rate qualified under any pair. With 1 second to first token, extending the completion deadline to 20 seconds moved the best qualifying rate for long requests from 1 to 2 requests/s. Energy per token fell from 2.34 to 1.35 times the sweep minimum.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S5"
+    },
+    {
+      "heading": "HTTP settings changed the ranking",
+      "body": "With connection reuse and one request in flight, llama.cpp with GGUF Q4_K_M delivered 2.35 times the throughput of vLLM with AWQ int4. Fresh connections gave vLLM a 2.3% lead. The August session tested each configuration once, reuse first. Four interleaved November comparisons outside the dataset failed to reproduce the vLLM slowdown. Its cause remains unknown.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S6"
+    },
+    {
+      "heading": "Quantization under overload",
+      "body": "At 2 short requests/s, AWQ int4 saved 15.6% in energy per token versus BF16. In a repeat at 16 requests/s, AWQ lowered KV cache occupancy from 87% to 47% and avoided 239 preemptions. Only 0.8% of AWQ requests met both deadlines, against 0% for BF16. An earlier pair showed a larger AWQ throughput advantage.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S7"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "GPU energy at 12 short requests/s",
+      "value": 0.293,
+      "unit": "J/output token",
+      "baseline": "Sweep minimum at 24 requests/s, 0% attainment",
+      "baseline_value": 0.277,
+      "conditions": "Measured on one RTX 4090 (450 W limit, WSL2), vLLM 0.26.0 V1, Qwen2.5-7B-Instruct BF16. Open-loop Poisson, 512 random input tokens and 128 output tokens. One run at 12 requests/s met the 1 s first-token and 10 s completion limits for 96% of requests.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S4.T3"
+    },
+    {
+      "label": "Goodput at 12 short requests/s",
+      "value": 11.4,
+      "unit": "compliant requests/s",
+      "baseline": "24 requests/s, where output throughput peaked at 1,619 tokens/s",
+      "baseline_value": 0,
+      "conditions": "Measured on one RTX 4090 under WSL2, vLLM 0.26.0 V1, Qwen2.5-7B-Instruct BF16. Open-loop Poisson, 512 random input tokens and 128 output tokens. Counts requests meeting both the 1 s first-token and 10 s completion limits. Elapsed time includes queue drain.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S4"
+    },
+    {
+      "label": "GPU energy at 1 long request/s",
+      "value": 1.341,
+      "unit": "J/output token",
+      "baseline": "Sweep minimum at 8 requests/s, 0% attainment",
+      "baseline_value": 0.572,
+      "conditions": "Measured on one RTX 4090 (450 W limit, WSL2), vLLM 0.26.0 V1, Qwen2.5-7B-Instruct BF16. Open-loop Poisson, 2,048 random input tokens and 256 output tokens. At 1 request/s all met the 1 s first-token and 10 s completion limits. No rates between 1 and 2 requests/s were tested.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S4.T3"
+    },
+    {
+      "label": "Throughput with HTTP reuse, llama.cpp versus vLLM",
+      "value": 144.3,
+      "unit": "output tokens/s",
+      "baseline": "vLLM 0.26.0 with AWQ int4 and reused connections",
+      "baseline_value": 61.4,
+      "conditions": "Measured on one RTX 4090 under WSL2, Qwen2.5-7B-Instruct, 512 random input tokens and 128 output tokens. llama.cpp 6b4344e used GGUF Q4_K_M. Closed loop, one request in flight. Both completed 200 of 200 requests in one run each on August 15, 2026. Reuse ran first.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S6.T7"
+    },
+    {
+      "label": "Throughput with fresh connections, llama.cpp versus vLLM",
+      "value": 145.6,
+      "unit": "output tokens/s",
+      "baseline": "vLLM 0.26.0 with AWQ int4 and a new connection per request",
+      "baseline_value": 148.9,
+      "conditions": "Measured on one RTX 4090 under WSL2, Qwen2.5-7B-Instruct, 512 random input tokens and 128 output tokens. llama.cpp 6b4344e used GGUF Q4_K_M. Closed loop, one request in flight. Both completed 200 of 200 requests in one run each on August 15, 2026. Reuse ran first.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S6.T7"
+    },
+    {
+      "label": "Median inter-token latency with AWQ int4 at 16 requests/s",
+      "value": 172.3,
+      "unit": "ms",
+      "baseline": "BF16 in the same session",
+      "baseline_value": 96.7,
+      "conditions": "Measured on one RTX 4090 under WSL2, vLLM 0.26.0 V1, Qwen2.5-7B-Instruct. Open-loop Poisson, 512 random input tokens and 128 output tokens. Both formats were overloaded. The repeat delivered 1,607 output tokens/s with AWQ and 1,606 with BF16.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S7.T8"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 1. GPU energy per compliant output token",
+      "expression": "E_{c}=\\frac{E}{\\sum_{i\\in C}n_{i}}",
+      "context": "E is gross GPU energy for the entire run. C contains requests meeting both deadlines and n_i counts the output tokens of request i. The ratio is undefined when no request qualifies.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S3.E1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. Throughput and energy across offered loads",
+      "description": "The upper panels count output tokens per second, including a separate curve for compliant requests. In the long workload at 3 requests/s, energy per compliant token reaches 44.9 J, beyond the lower panel's log scale. The horizontal axis spaces tested rates equally.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S1.F1"
+    },
+    {
+      "label": "Figure 2. Queue growth over 150 seconds",
+      "description": "For short requests, median time to first token in 5-second arrival windows stays below 1 second at 12 requests/s. At 16 requests/s it climbs to about 38 seconds by the end of the trace.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S4.F2"
+    },
+    {
+      "label": "Figure 3. Connection policy at higher concurrency",
+      "description": "At 8 and 32 concurrent requests, vLLM led in throughput under both HTTP settings. The two llama.cpp bars at each concurrency look similar despite 87 failures out of 800 and 179 out of 1,600 with reuse, respectively.",
+      "source_url": "https://arxiv.org/html/2612.28002v1#S6.F3"
+    }
+  ],
+  "tags": [
+    "LLM serving",
+    "SLO attainment",
+    "goodput",
+    "GPU energy",
+    "vLLM",
+    "llama.cpp",
+    "HTTP connection reuse",
+    "AWQ"
+  ]
+}

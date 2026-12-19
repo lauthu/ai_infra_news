@@ -1,0 +1,120 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc",
+  "analysis": "The fastest kernel can still leave the service waiting on communication. EvoKernel’s 27.1× is a geometric mean over nine kernel comparisons against an unnamed reference. K-Search reaches 15.6× on the same scale. For a serving decision, EvoInfer’s decode tests give a named baseline, but they leave prefill time and the effect on whole requests unresolved.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc",
+  "outline": [
+    {
+      "heading": "Search for faster kernels",
+      "body": "EvoKernel generates, compiles and profiles candidates in isolated runs. It evaluates them asynchronously and shares prior results across tasks. The nine cases span grouped-query attention, multi-head latent attention and an FP8 mixture of experts. The separate SOL-ExecBench result counts 88 first places across 235 tasks.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "heading": "Compare search costs at the same target",
+      "body": "For one text-video cross-attention backward kernel, reaching about 10.32× speedup costs roughly $52 with DeepSeek V4-Flash versus $103 with an unnamed model. The chart labels a 49.5% saving. Its rounded amounts support a cost near half, while the prose claims less than half.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "heading": "Replay inference traffic",
+      "body": "EvoInfer records workloads, profiles the running service and tests changes to fusion, scheduling and communication overlap. The workflow calls for end-to-end A/B checks of performance and output quality. A plugin replaces decode kernels in vLLM or SGLang. The published decode comparisons use default SGLang.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "heading": "Specialize the engine",
+      "body": "EvoEngine builds for a particular model, device and task, keeping profiling and acceptance checks in place. For Clef game decisions on Apple M1 Pro, the article reports 50.9% less time per step than the official MLX implementation with the same actions. It gives no absolute latency.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "heading": "Separate platform support from performance",
+      "body": "The launch names Ascend, MetaX, Hygon and Moore Threads. Its single-request GLM-5.3-Flash range omits device models, sequence lengths and the comparison software. The article does not say which platform reached 4.2×. The GLM-5.3 decode experiment uses a different model.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "EvoKernel geometric mean speedup",
+      "value": 27.1,
+      "unit": "×",
+      "baseline": "Unnamed reference implementation for each kernel",
+      "conditions": "PaperWeekly’s nine GQA, MLA and FP8 MoE cases. The best competing geometric mean is K-Search at 15.6×, followed by ForgeKernel at 15.5× against the same references. The GPU and absolute runtimes are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoInfer peak single-request decode speedup",
+      "value": 1.86,
+      "unit": "×",
+      "baseline": "Default SGLang",
+      "conditions": "Reported GLM-5.3 decode at batch size 1 with 10k input and 2k output tokens. Highest of three plotted length pairs. Hardware, software version and absolute timing are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoInfer long-context decode speedup",
+      "value": 1.83,
+      "unit": "×",
+      "baseline": "Default SGLang",
+      "conditions": "Reported GLM-5.3 decode at batch size 1 with 100k input and 2k output tokens. The article gives no hardware, software version, absolute timing or prefill measurement.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoInfer GLM-5.3 decode throughput increase",
+      "value": 38,
+      "unit": "%",
+      "baseline": "Default SGLang",
+      "conditions": "Reported multi-request GLM-5.3 decode. The chart and prose omit hardware, version, concurrency, input and output lengths, and absolute tokens/s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoInfer Kimi-K3 decode throughput increase",
+      "value": 59,
+      "unit": "%",
+      "baseline": "Default SGLang",
+      "conditions": "Reported multi-request Kimi-K3 decode. The chart and prose omit hardware, version, concurrency, input and output lengths, and absolute tokens/s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoEngine Clef inference speedup",
+      "value": 2.04,
+      "unit": "×",
+      "baseline": "Official MLX implementation",
+      "conditions": "Reported APXInf game decision test on Apple M1 Pro. The article reports identical action decisions and a 50.9% decrease in time per step. It omits the number of decisions and absolute times.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "EvoKernel speedup by kernel",
+      "description": "EvoKernel leads all nine groups. K-Search is the closest competitor on GQA prefill. ForgeKernel is closer on GQA decode, paged MLA and FP8 MoE. Only the geometric means have numeric labels.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "Cross-attention backward search cost",
+      "description": "The unnamed model leads at low budgets. At the marked target of about 10.32×, the chart shows about $78 for GLM-5.3 and $103 for the comparator. Those rounded amounts imply about 24% savings by calculation, inconsistent with the printed 14.3%.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoInfer single-request and multi-request decode",
+      "description": "At batch size 1, GLM-5.3 decode reaches 1.65×, 1.86× and 1.83× at input/output lengths of 1k/1k, 10k/2k and 100k/2k tokens. The other panel compares throughput for multiple requests, with GLM-5.3 at 1.38× and Kimi-K3 at 1.59× relative to default SGLang.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoEngine latency by device",
+      "description": "The baselines differ. Strict BF16 Pi0.5 on Jetson AGX Orin reaches 1.75× versus PhyAI. Wall-OSS-0.5 on Jetson AGX Thor reaches 2.17× versus the initial version. The 1.16× M1 bar covers Qwen3-0.6B against a baseline labeled Pre-admission, a separate case from Clef on M1 Pro.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    },
+    {
+      "label": "EvoInf framework and release status",
+      "description": "Evaluation feeds back into the current solution. Saved experience updates the search strategy. The diagram marks Infini-Runtime and Infini-Memory as open source, with Infini-SandBox, Infini-Trace and Infini-Eval still planned.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724668&idx=1&sn=f590ca1b25f6e5ca9bc5c188a8a0aecc"
+    }
+  ],
+  "tags": [
+    "EvoInf",
+    "EvoKernel",
+    "EvoInfer",
+    "EvoEngine",
+    "SGLang",
+    "GPU kernel optimization",
+    "GLM-5.3",
+    "Kimi-K3"
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/",
+  "analysis": "In Figure 5 the largest labeled deficit, 23.9%, compares the sidecar peak with a no-sidecar point at much lower P90 interactivity. The highest no-sidecar throughput appears in the second pair, labeled 9.8% below its sidecar counterpart. The next two deficits are only 1.2% and 1.0%. Neither fixed-interactivity gains nor per-point session counts are given.",
+  "analysis_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency",
+  "outline": [
+    {
+      "heading": "Upgrade engines independently",
+      "body": "The Python worker imports engine internals. The sidecar instead talks to a versioned service in the same Kubernetes pod. Teams can keep a patched vLLM, SGLang or TensorRT-LLM image if its protocol and capabilities remain compatible. Each container has separate logs and health checks.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#why_add_a_new_deployment_option_to_nvidia_dynamo"
+    },
+    {
+      "heading": "Translate engine calls",
+      "body": "Table 1 uses TensorRT-LLM’s OpenEngine as an example. GetServerInfo and GetModelInfo describe the engine. Generate returns a stream, Abort cancels a request, and SubscribeKvEvents reports cache changes. The other engines publish their own interfaces.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#the_api_contract_between_the_sidecar_and_the_engine"
+    },
+    {
+      "heading": "Route the next prompt",
+      "body": "The sidecar registers its endpoint and model card with Dynamo Discovery. It relays generated token IDs to the frontend for decoding and publishes KV block additions and removals separately. The router can query LocalIndexerCache for a snapshot to locate reusable prefixes.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#lifecycle_of_serving_requests_with_sidecar_deployment"
+    },
+    {
+      "heading": "Parallelize token forwarding",
+      "body": "Python handlers contend for the interpreter lock when many streams produce updates together. Rust workers can forward different requests on different cores. The serving trial does not isolate how much of the gain comes from moving the worker to a separate process.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    },
+    {
+      "heading": "Account for the extra hop",
+      "body": "Loopback gRPC adds serialization and deserialization while removing Rust-to-Python crossings. NVIDIA measures 2 ms of sidecar-specific work for a 200,000-token request. The 2-second time to first token is a reference for scale. The post gives no paired latency delta.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Approximate peak token throughput per chip",
+      "value": 820000,
+      "unit": "tokens/s/chip",
+      "baseline": "In-process Dynamo, rounded ceiling in the Figure 5 image description",
+      "baseline_value": 700000,
+      "conditions": "NVIDIA’s DSV4.1 Flash serving run on GB200 NVL72 with SemiAnalysis AgentX. These are rounded ceilings for Rust sidecar plus frontend and the Python path at different P90 interactivity. The highest red marker reads closer to 685,000 by eye.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    },
+    {
+      "label": "Peak sidecar output throughput on eight serving cores with a mock engine",
+      "value": 654000,
+      "unit": "output tokens/s",
+      "baseline": "In-process Dynamo on eight serving cores",
+      "baseline_value": 59000,
+      "conditions": "Figure 4 labels for a GPU-free AgentX replay. The image description specifies 100 output tokens/s per stream. The plot says 4,096 sessions and the caption says 2,048. The post omits the CPU model and the number of streams per session, so the plotted peak cannot be reconstructed from either session count.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    },
+    {
+      "label": "Sidecar-specific work per request",
+      "value": 2,
+      "unit": "ms",
+      "baseline": "No paired in-process time reported",
+      "conditions": "NVIDIA’s 200,000-token request example. The post compares this work with a 2-second time to first token. It does not specify the model, hardware, concurrency or percentile for this timing.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Figure 1. Worker deployment",
+      "description": "Both paths use Dynamo routing. In the sidecar path a local gRPC hop carries token IDs to an engine server in the same pod.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/"
+    },
+    {
+      "label": "Figure 2. Concurrent updates",
+      "description": "Three ready updates illustrate how the Python handlers take turns under the GIL and how Rust can process them on separate cores. This is a schematic.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#why_move_request_handling_from_python_to_rust"
+    },
+    {
+      "label": "Figure 3. Streaming chat",
+      "description": "Discovery advertises the model. The request path carries token IDs back to the frontend while the event path updates the router’s view of the KV cache.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#lifecycle_of_serving_requests_with_sidecar_deployment"
+    },
+    {
+      "label": "Figure 4. Mock throughput by serving core count",
+      "description": "The sidecar labels rise from 85k to 289k, 561k and 654k output tokens/s at one, two, four and eight cores. In-process forwarding levels off near 59k. The session count conflicts with the caption.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    },
+    {
+      "label": "Figure 5. AgentX throughput and P90 interactivity",
+      "description": "The first arrow connects points at roughly 65 tokens/s/user without the sidecar and 125 with it, read from the P90 axis. The chart uses the sidecar as the denominator for each deficit. It shows only sidecar results beyond about 330 tokens/s/user.",
+      "source_url": "https://developer.nvidia.com/blog/run-any-inference-engine-in-its-own-container-with-a-more-modular-dynamo/#how_does_the_sidecar_implementation_of_dynamo_perform_under_high_concurrency"
+    }
+  ],
+  "tags": [
+    "NVIDIA Dynamo",
+    "Rust sidecar",
+    "gRPC",
+    "KV cache routing",
+    "AgentX",
+    "GB200 NVL72"
+  ]
+}

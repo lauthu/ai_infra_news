@@ -1,0 +1,32 @@
+{
+  "source_url": "https://github.com/sgl-project/sglang/releases/tag/v1.0.1",
+  "analysis": "A draft’s first layer can use the full KV pool while a later layer needs window write IDs. Checking only the first layer would miss that case. The guard checks KV routes across layers, so it also works with MLA drafts that expose attn_mqa instead of the usual attn attribute.",
+  "analysis_url": "https://github.com/sgl-project/sglang/commit/48602b700b00aab999a28a1925c8012bec4c604a",
+  "outline": [
+    {
+      "heading": "Locate the failure",
+      "body": "PR 57432 traces the startup assertion to layer 0 writing to window_2047 without the required write IDs. During decode, _append_target_hidden_decode already bypassed the auxiliary runner when swa_cache_loc was set. Initialization still tried to capture the append.",
+      "source_url": "https://github.com/sgl-project/sglang/pull/57432#issue-6959259271"
+    },
+    {
+      "heading": "Narrow the capture guard",
+      "body": "In the tagged commit, _init_aux_graph_runner calls _draft_writes_window_kv when decode graph sizes are configured. A route with both plain and owner false stops auxiliary capture for the whole draft. The CPU tests mock capture and expect a call for a plain pool and for an MLA draft using only the full pool.",
+      "source_url": "https://github.com/sgl-project/sglang/commit/48602b700b00aab999a28a1925c8012bec4c604a"
+    },
+    {
+      "heading": "Check the tested revision",
+      "body": "The PR records successful targeted reruns for CPU routing tests, the CUDA auxiliary runner on one 5090 and the Muse Spark unified-memory case on eight B300s. The linked workflows identify PR head 632057e. The release tag points to a different commit.",
+      "source_url": "https://github.com/sgl-project/sglang/pull/57432#issuecomment-7791170152"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "SGLang v1.0.1",
+    "DFlash",
+    "CUDA graphs",
+    "Sliding-window KV cache",
+    "Speculative decoding"
+  ]
+}
