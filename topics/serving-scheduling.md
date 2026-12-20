@@ -66,6 +66,10 @@ id: "serving-scheduling"
 
 - **2026-12-19.** SGLang tags v1.0.1 at 48602b7. That commit addresses a DFlash startup failure reported with Muse Spark DFlash2 and unified memory on eight B300 GPUs. The worker now skips auxiliary CUDA graph capture when any draft layer writes to a sliding-window KV pool. Those writes need batch-specific locations that the graph lacks. Serving already handled them eagerly. The release note gives no performance measurements. [Source note](../sources/2026-12/2026-12-19-3badbff6e03e6e90b8f27012-f0a0c4bd.md) · [Original source](https://github.com/sgl-project/sglang/releases/tag/v1.0.1)
 
+- **2026-12-20.** This study verifies that strict 0 bit diff forward alignment across mixed NVIDIA GPU fleets removes numerical barriers in heterogeneous reinforcement learning, enabling safe pooling of Blackwell (GB200) and Hopper (H200/H20-3e) hardware without precision loss. The benchmark, titled 'Decoupled Heterogeneous Zero-Mismatch RL Verification', uses forward bitwise parity checks on 8× H200 DP8 and 8× GB200 PCP8 configurations. [Source note](../sources/2026-12/2026-12-20-c8b0e8da07442fabcf8818b2-c4b396e7.md) · [Original source](https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41)
+
+- **2026-12-20.** This release incorporates CUDA runtime locking mechanisms and torch backend selection logic from a previous version. [Source note](../sources/2026-12/2026-12-20-2628fdf97d94628e7889e7dd-30e5088d.md) · [Original source](https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

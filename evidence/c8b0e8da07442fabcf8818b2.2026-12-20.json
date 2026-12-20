@@ -1,0 +1,68 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41",
+  "outline": [
+    {
+      "heading": "Tensor Core accumulation truncation causes bitwise divergence across architectures",
+      "body": "The bottleneck is finite precision accumulation where hardware groups G exact products, aligns exponents to accumulator C, retains only F fractional bits, truncates the remainder toward zero, sums as integers, and writes back. This mechanism ensures instructions sharing identical (G, F) parameters match bit-for-bit, but divergence occurs whenever either G or F differs between architectures. The rule applies universally across 8 shipping GPUs and 7 SM architectures, including cross-generation mismatches like Hopper's 13-bit fractional retention versus Blackwell's 25-bit retention for native FP8.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#11-why-two-gpus-disagree-on-the-same-matmul-the-g-f-model"
+    },
+    {
+      "heading": "SFU/MUFU Bitwise Consistency Across SM Architectures",
+      "body": "Exhaustive testing of 41 PTX approximation instructions, rcp.f64, and CUDA math functions across eight SM architectures (SM75–SM120) confirms bitwise-identical outputs for supported operations when toolchain flags are pinned. Hardware MUFU units produce identical results on all inputs where the instruction is available, though specific ops like ex2/tanh.bf16x2 remain unsupported on older SM75–SM89 silicon. This consistency allows safe reuse of native MUFU instructions in cross-generation NVIDIA stacks, provided CI sweeps verify the pinned environment.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#12-myth-busting-sfu--mufu-identical-across-8-sm-architectures"
+    },
+    {
+      "heading": "Symmetric Unified Protocol Bottleneck",
+      "body": "The bottleneck arises because H200 and GB200 diverge when accumulating long FP8 reductions natively, requiring Route A to break matrix multiplication into K=32 blocks. Each block computes a shared-semantics FP32 dot product, multiplies its block scale, and accumulates across blocks in fixed order using standard FP32 arithmetic. This approach ensures bit-for-bit matching on both GPUs without INT8, but cross-arch TPOT increases by +50.7% to +147.9% over baseline, causing output throughput drops up to -71.6%.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    },
+    {
+      "heading": "Asymmetric Emulation Bottleneck",
+      "body": "This approach attempts to keep H200 hardware at full speed while forcing GB200 to simulate Hopper's low-precision K32 truncation via software. Kernel optimizations achieved a 2.90×–3.48× speedup on 5-generation K256 kernels with zero BF16 diffs, yet emulation remains 3.36× slower for small-batch bs8 and 18.23× slower for large-batch prefill compared to native UMMA. Because Blackwell lacks hardware modes to replicate Hopper's coarser truncation, emulation relies on CUDA Cores and hits a silicon floor of ~12.8 ms prefill latency, making it unsuitable for RL trainer forward passes.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-b-asymmetric-emulation-keep-h200-fast-make-gb200-imitate-h200"
+    },
+    {
+      "heading": "Cross-Cluster Delta Weight Sync via sparse_disk/2",
+      "body": "Cross-cluster reinforcement learning cannot utilize on-GPU CUDA IPC, and transferring full 552B checkpoints stalls training. The sparse_disk/2 mechanism exploits the fact that nearly half of model tensors remain unchanged after an RL step, while changed weights typically flip only their lowest bits. It implements a four-stage pipeline using block-level Bitwise-XOR with adaptive dense fallback, followed by lossless SDZ1 streaming compression, two-stage background staging, and a fail-closed triple SHA-256 gate. This approach reduced the aggregate payload from 48.81 GiB to 7.71 GiB across eight EP ranks in a separate 8-GPU 552B 40-layer 2-step RL loop.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#4-cross-cluster-delta-weight-sync-sparse_disk2"
+    }
+  ],
+  "analysis": "The system pools heterogeneous GPUs by enforcing strict 0-bit forward alignment across mixed fleets to eliminate numerical drift, while using lossless delta compression for cross-cluster weight transfer. This approach fits the workload by allowing teams to run policy training on high-end Blackwell GPUs while offloading rollout generation to abundant Hopper capacity without sacrificing precision or stability against kernel mismatches.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41",
+  "figures": [
+    {
+      "label": "Overview",
+      "description": "Decoupled Heterogeneous Zero-Mismatch RL Verification",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41"
+    },
+    {
+      "label": "1.1 Why Two GPUs Disagree on the Same Matmul: The (G, F) Model",
+      "description": "Tensor Core Bitwise Equivalence Map and (G, F) Model",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#11-why-two-gpus-disagree-on-the-same-matmul-the-g-f-model"
+    },
+    {
+      "label": "Figure 3",
+      "description": "Exhaustive parity matrix across 8 public SM architectures (SM75–SM120) for 41 PTX .approx and math ops, plus the NVIDIA cross-gen vs. cross-vendor boundary (open full-screen).",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#12-myth-busting-sfu--mufu-identical-across-8-sm-architectures"
+    },
+    {
+      "label": "1.2 Myth-Busting SFU / MUFU: Identical Across 8 SM Architectures",
+      "description": "Exhaustive SFU / MUFU Bitwise Parity Across 8 Public SM Archs",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#12-myth-busting-sfu--mufu-identical-across-8-sm-architectures"
+    },
+    {
+      "label": "Route A: Symmetric Unified Protocol (Full 552B 0 bit diff Achieved)",
+      "description": "Full 552B Pure-Default DP8/EP8 Cross-Arch TPOT Overhead",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    },
+    {
+      "label": "Figure 6",
+      "description": "Route B results — (A) 5-generation K256 kernel sprint closing 76.7% of the gap to native UTCMMA; (B) Layer-6 single-EP-shard replay vs. GB200's silicon truncation floor (open full-screen).",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-b-asymmetric-emulation-keep-h200-fast-make-gb200-imitate-h200"
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling",
+    "GPU kernels"
+  ]
+}
