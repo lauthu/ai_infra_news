@@ -1,0 +1,39 @@
+{
+  "edition": "2026-12-20",
+  "source_id": "2628fdf97d94628e7889e7dd",
+  "original_url": "https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc1",
+  "reviewed_on": "2026-12-20",
+  "changes": "The archived note misread runtime locks as controls on concurrent GPU access. The tagged commit locks package versions and selects a PyTorch wheel source during Docker builds.",
+  "headline": "Backport of CUDA runtime locks and torch backend selection",
+  "summary": "vLLM v0.36.0rc1 pins Python dependencies before the release and CI images branch from vllm-runtime-base. This helps tests exercise the package versions users receive. For the default x86_64 build with CUDA 13.2 and Python 3.14, the Dockerfile at 89a179d tells uv to verify package hashes against a release lockfile. Later stages install the vLLM wheel with --no-deps to preserve those versions. The release reports no serving benchmarks.",
+  "analysis": "PR 74256 reports that a v0.35.0 image pulled urllib3 1.26.13 from the PyTorch index. CI replaced it with 2.8.0, masking a failure to parse port zero. The authors credit a separate change with fixing the parser.",
+  "analysis_url": "https://github.com/vllm-project/vllm/pull/74256",
+  "outline": [
+    {
+      "heading": "Choose the PyTorch wheel source",
+      "body": "The default CUDA 13.2 build uses --torch-backend=cu132 to restrict the PyTorch index to PyTorch packages. Other packages such as urllib3 resolve from PyPI. Custom PyTorch mirrors still use --extra-index-url.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/89a179d9749db0b58f34f7e2fc4e230d5a7051de#diff-f34da55ca08f1a30591d8b0b3e885bcc678537b2a9a4aadea4f190806b374ddc"
+    },
+    {
+      "heading": "Check where the lock applies",
+      "body": "The Dockerfile pins cuBLAS and NCCL separately. Linux arm64 and CUDA 12 builds resolve runtime dependencies without the release lockfile.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/89a179d9749db0b58f34f7e2fc4e230d5a7051de#diff-f34da55ca08f1a30591d8b0b3e885bcc678537b2a9a4aadea4f190806b374ddc"
+    },
+    {
+      "heading": "Catch changes during test setup",
+      "body": "On locked images, test-deps compares the package list before and after installing development requirements. New packages are allowed. Removing or replacing an existing version fails the build.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/89a179d9749db0b58f34f7e2fc4e230d5a7051de#diff-f34da55ca08f1a30591d8b0b3e885bcc678537b2a9a4aadea4f190806b374ddc"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "vLLM",
+    "CUDA",
+    "PyTorch",
+    "uv",
+    "Docker",
+    "Dependency locking"
+  ]
+}

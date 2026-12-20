@@ -1,0 +1,146 @@
+{
+  "edition": "2026-12-20",
+  "source_id": "c8b0e8da07442fabcf8818b2",
+  "original_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41",
+  "reviewed_on": "2026-12-20",
+  "changes": "The tests establish forward agreement on fixed histories. The delta sync test ran separately, so these results leave end-to-end mixed-GPU training stability open. Appendix B.3 identifies the replay baselines. The 3.36× and 18.23× time ratios use FP8-128. Against faster UMMA they are 4.99× and 36.37×.",
+  "headline": "Toward Zero-Mismatch RL on Any Mix of NVIDIA GPUs",
+  "summary": "Can a trainer reproduce rollout logits on a different GPU generation? With DeepSeek-V4.1-Flash 552B, the authors matched all 240 positions and 480 full-vocabulary FP32 tensors between 8× H200 DP8 rollouts and 8× GB200 PCP8 teacher-forced prefill. Route A fixes the order of scaled K=32 reductions. In separate DP8/EP8 serving tests, time per output token rose 50.7% to 147.9% over each cluster’s vLLM defaults. Independent Megatron backward and weight updates between these clusters remain untested.",
+  "analysis": "Both GPUs can agree on a result one unit in the last place away from correct rounding. Appendix A combines real layer-0 weights with synthetic BF16 activations. The quantizer preserves all 32 active encodings. The exact scaled dot product of the quantized operands rounds to −23.125 in BF16, but both GPUs return −23.0.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#appendix-a-numerical-contract-and-1-ulp-witness",
+  "outline": [
+    {
+      "heading": "Matching the arithmetic with different instructions",
+      "body": "For dense layers, H200 promotes E4M3 to FP16 and runs two passes of wgmma.f16. GB200 uses E4M3 directly. Both scale each K=32 dot product and add the results in FP32 in a fixed order. Sparse MLA uses CHUNK_KV=256, and expert outputs combine in ascending rank order.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    },
+    {
+      "heading": "What the forward check covers",
+      "body": "GB200 replays a fixed token history to stand in for trainer inference. The authors also found zero differences in 12 CP8 reorder checks. The Hopper DAPO scoring test used the same engine on each SKU, leaving external trainer validation open.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#b1-methodology-and-scope-disclosures"
+    },
+    {
+      "heading": "Why faster GEMMs alone miss the target",
+      "body": "At 64 requests per rank, the eight-rank GB200 trace averages 14.079 ms per default step and 35.404 ms with Route A. Work outside GEMMs already takes 17.49 ms. The 20% overhead target allows only 16.89 ms for the entire step, calculated from the default trace.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    },
+    {
+      "heading": "Emulating H200 truncation on GB200",
+      "body": "Route B keeps H200 on humming 0.1.20 with Stream-K disabled. GB200 uses CUDA cores to reproduce Hopper truncation. The authors estimate a lower bound of about 12.8 ms for this prefill replay. The measured time was 17.881 ms for one layer-6 expert shard.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-b-asymmetric-emulation-keep-h200-fast-make-gb200-imitate-h200"
+    },
+    {
+      "heading": "Even two Hopper models need matching backends",
+      "body": "With the same build, mode and backend, 8× H20-3e and 8× H200 matched at all 3,072 positions in each of three modes. Mixing modes or backends produced differences at every position. Validation on the standard 96 GB H20 remains open.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#3-same-generation-hopper-cross-sku-8-h20-3e--8-h200"
+    },
+    {
+      "heading": "What the compression ratio counts",
+      "body": "In a separate two-step RL run, sparse_disk/2 skipped 7,328 unchanged release tensors. It encoded 156 updates as 32-byte block deltas and 8,106 as whole-tensor XOR before Zstd compression. The reported 6.33× ratio covers only changed tensors. All eight expert-parallel ranks passed the reload checks.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#4-cross-cluster-delta-weight-sync-sparse_disk2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Route A decode TPOT on H200",
+      "value": 52.71,
+      "unit": "ms/token",
+      "baseline": "Default vLLM BI=0 on the same H200 cluster",
+      "baseline_value": 28.54,
+      "conditions": "Measured DeepSeek-V4.1-Flash 552B serving on 8× H200, DP8/EP8, pure decode at 64 requests per rank (512 total). BI=1 with cross-architecture mode raised TPOT by 84.7%. Output throughput fell 44.0%.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#b2-route-a-full-552b-pure-default-dp8ep8-cross-arch-overhead"
+    },
+    {
+      "label": "Route A decode TPOT on GB200",
+      "value": 34.14,
+      "unit": "ms/token",
+      "baseline": "Default vLLM BI=0 on the same GB200 cluster",
+      "baseline_value": 13.77,
+      "conditions": "Measured DeepSeek-V4.1-Flash 552B serving on 8× GB200, DP8/EP8, pure decode at 64 requests per rank (512 total). BI=1 with cross-architecture mode raised TPOT by 147.9%. Output throughput fell 58.9%.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#b2-route-a-full-552b-pure-default-dp8ep8-cross-arch-overhead"
+    },
+    {
+      "label": "Route B batch-8 graph replay",
+      "value": 624.9,
+      "unit": "µs",
+      "baseline": "GB200 native UMMA",
+      "baseline_value": 125.3,
+      "conditions": "Measured GB200 replay with real DeepSeek-V4.1-Flash 552B layer-6 weights and synthetic Gaussian activations. One EP shard of 48/384 experts, M=34, 18 active. Emulating H200 arithmetic on GB200 took 4.99× the UMMA time and 3.36× the native FP8-128 time (186.2 µs).",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#b3-route-b-layer-6-single-ep-shard-replay-real-weights--synthetic-gaussian-activations"
+    },
+    {
+      "label": "Route B prefill graph replay",
+      "value": 17881.0,
+      "unit": "µs",
+      "baseline": "GB200 native UMMA",
+      "baseline_value": 491.7,
+      "conditions": "Measured GB200 replay with real DeepSeek-V4.1-Flash 552B layer-6 weights and synthetic Gaussian activations. One EP shard of 48/384 experts, M=1,608, 39 active. Emulating H200 arithmetic on GB200 took 36.37× the UMMA time and 18.23× the native FP8-128 time (981.0 µs).",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#b3-route-b-layer-6-single-ep-shard-replay-real-weights--synthetic-gaussian-activations"
+    },
+    {
+      "label": "H200 end-to-end output throughput with CROSS_ARCH=1 and BI=1",
+      "value": 1215.5,
+      "unit": "tok/s",
+      "baseline": "Default vLLM BI=0 on the same cluster",
+      "baseline_value": 3849.2,
+      "conditions": "Measured DeepSeek-V4.1-Flash 552B serving on 8× H200, DP8/EP8, 8K input and 1K output tokens at aggregate concurrency 64. Native BI=1 alone reached 1,391.6 tok/s in this three-arm test. The earlier HummingIndexedExperts path was excluded.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#b4-hopper-cross-sku-8-h20-3e-and-8-h200-three-arm-serving-cost-pure-default-dp8ep8"
+    },
+    {
+      "label": "Compressed weight delta",
+      "value": 7.71,
+      "unit": "GiB",
+      "baseline": "Raw size of all 8,262 changed tensors across eight EP ranks",
+      "baseline_value": 48.81,
+      "conditions": "Measured aggregate payload of 321 sparse_disk/2 shards in a separate eight-GPU, 40-layer, 552B two-step RL run. Frozen Engram tables were excluded. The source gives no GPU model or transfer latency for this run.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#4-cross-cluster-delta-weight-sync-sparse_disk2"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Figure 4 TPOT normalization",
+      "expression": "rel = (v1 / v0) × 100",
+      "context": "Figure 4 computes each bar height as a percentage of native time per output token. v1 is Route A TPOT and v0 is default BI=0 TPOT for the same cluster and workload. A bar at 100% means zero overhead.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2 · Tensor Core accumulation",
+      "description": "The tested native FP8 instructions group 32 products but retain 13 fractional bits on Hopper and 25 on Blackwell. A difference in group size or precision permits divergence on some inputs.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#11-why-two-gpus-disagree-on-the-same-matmul-the-g-f-model"
+    },
+    {
+      "label": "Figure 3 · Special functions",
+      "description": "With CUDA, driver and floating-point flags pinned, supported operations matched across the tested SM architectures. Dashes on SM75 through SM89 mark unavailable BF16x2 ex2 and tanh operations.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#12-myth-busting-sfu--mufu-identical-across-8-sm-architectures"
+    },
+    {
+      "label": "Figure 4 · Latency and throughput",
+      "description": "The largest TPOT increase on 8× GB200 occurred in pure decode at concurrency 512. The largest measured output throughput loss, 71.6% against default BI=0, occurred at 8K input and 1K output with concurrency 64. The authors specify no TPOT percentile.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    },
+    {
+      "label": "Figure 5 · Decode step timing",
+      "description": "The H200 trace covers rank 7 only. A barrier test linked extra communication time to ranks arriving at different times after MoE computation. GB200 timings average all eight ranks.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-a-symmetric-unified-protocol-full-552b-0-bit-diff-achieved"
+    },
+    {
+      "label": "Figure 6 · Kernel tuning and layer replay",
+      "description": "Panel A times a standalone K256 kernel. In panel B the 2.90× to 3.48× speedups compare the best GB200 emulation with its initial version across four layer-6 replays. Native UMMA was faster at every point. The figure note reports 17 × 10 repetitions.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#route-b-asymmetric-emulation-keep-h200-fast-make-gb200-imitate-h200"
+    },
+    {
+      "label": "Figure 7 · Independent delta sync",
+      "description": "Workers stage the compressed updates before switching weights at a step boundary. Checks cover the base, target and GPU weights after reload. The figure reports bytes saved and reload integrity.",
+      "source_url": "https://vllm.ai/blog/2026-12-18-zero-mismatch-gb200-h200-deepseek-v41#4-cross-cluster-delta-weight-sync-sparse_disk2"
+    }
+  ],
+  "tags": [
+    "Zero-mismatch RL",
+    "DeepSeek-V4.1-Flash",
+    "Batch invariance",
+    "FP8 accumulation",
+    "sparse_disk/2"
+  ]
+}
