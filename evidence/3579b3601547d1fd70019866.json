@@ -1,0 +1,52 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.31105v1",
+  "formulas": [
+    {
+      "label": "Equation 1",
+      "expression": "\\sum_{r=1}^{B}K_{r}\\leq M-B.",
+      "context": "The authors give this equation in “2.2. Speculative Decoding under a Fixed Token Budget”.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S2.E1"
+    },
+    {
+      "label": "Equation 11",
+      "expression": "X_{r}=(u_{r},d_{r,1},\\ldots,d_{r,K_{r}})",
+      "context": "The authors give this equation in “3.4. Padding-Aware Verification Engine”.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.E11"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.F3",
+      "description": "In “3. System Design”, the authors caption this figure “Architecture of our system for cost-aware speculative…”."
+    },
+    {
+      "label": "Table 1",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.T1",
+      "description": "In “4.1. Experimental Setup”, the authors caption this table “Experimental system configuration.”."
+    }
+  ],
+  "outline": [
+    {
+      "heading": "Cost-aware draft extension",
+      "body": "The bottleneck is the trade-off between token progress and batch-wide drafting cost when increasing drafting depth beyond the initial candidate. The controller evaluates extending drafting by one step up to K_max using lookahead acceptance estimates to compare expected progress gain against opportunity cost. This mechanism matters across multiple rounds where the controller maintains and updates estimated committed-token throughput to decide whether to generate additional draft steps or proceed to verification.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.SS3.SSS0.Px3"
+    },
+    {
+      "heading": "Experimental Configuration and Baseline Comparison",
+      "body": "The evaluation uses a single-node setup with Qwen3-32B in BF16 precision, testing load levels from 1 to 5 queries per second against a fixed target of 128 token positions. Speculation depth is capped at 3 tokens globally, a value selected via offline calibration on 120 requests to balance mean end-to-end latency against tail-latency regressions. The system is compared against four baselines—BI-SD, CoRun, LLM-42, and ND-SD—all of which operate with a fixed speculation depth of 3 tokens while receiving identical offered workloads at each load level.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS1"
+    },
+    {
+      "heading": "Trade-off Between Speculative Work and Token Progress",
+      "body": "The system balances speculative drafting against committed token generation at 3 QPS. Forward execution time increases by 26.6% compared to CoRun, driven by drafting, state management, and runtime overheads rather than target-model computation. Despite this cost, the system commits 1.94× more tokens per iteration and achieves 1.53× higher decode efficiency, proving that extra progress outweighs execution costs.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS4"
+    }
+  ],
+  "analysis": "The bottleneck is inefficient speculation allocation caused by fixed candidate counts that ignore varying acceptance probabilities across requests and draft positions. Separate lightweight predictors estimate conditional acceptance probabilities using available information, such as draft-model confidence for generated candidates or request history for prospective ones. This mechanism guides per-request speculation allocation to maximize accepted tokens while ensuring verification errors only impact efficiency, not correctness.",
+  "analysis_url": "https://arxiv.org/html/2612.31105v1#S3.SS2",
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding"
+  ]
+}

@@ -70,6 +70,10 @@ id: "serving-scheduling"
 
 - **2026-12-20.** This release incorporates CUDA runtime locking mechanisms and torch backend selection logic from a previous version. [Source note](../sources/2026-12/2026-12-20-2628fdf97d94628e7889e7dd-30e5088d.md) · [Original source](https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc1)
 
+- **2026-12-21.** Perry, a KV cache restoration engine, reduces mean time to first token (TTFT) by 15%–96% and mean end-to-end latency by 5%–92% compared to state-of-the-art approaches, while achieving 95% of available PCIe bandwidth. [Source note](../sources/2026-12/2026-12-21-52aa03e9606c5fc36276b747-ba3f9aff.md) · [Original source](https://arxiv.org/abs/2612.29939v1)
+
+- **2026-12-21.** A deterministic LLM serving system reuses reserved token positions for speculative verification without altering target execution shape, reducing mean end-to-end latency by 37.9–59.6% and mean time per output token by 25.0–47.2% relative to CoRun on an NVIDIA H200 GPU with Qwen3-32B across 1–5 QPS. In a representative workload, the system improves forward-execution decode efficiency by 1.53×. [Source note](../sources/2026-12/2026-12-21-3579b3601547d1fd70019866-ba3f9aff.md) · [Original source](https://arxiv.org/abs/2612.31105v1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes
