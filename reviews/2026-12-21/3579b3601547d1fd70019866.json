@@ -1,0 +1,155 @@
+{
+  "edition": "2026-12-21",
+  "source_id": "3579b3601547d1fd70019866",
+  "original_url": "https://arxiv.org/abs/2612.31105v1",
+  "reviewed_on": "2026-12-22",
+  "changes": "Section 4.1 assigns fixed depth three only to the speculative decoding baselines. CoRun uses fixed-shape autoregressive decoding and LLM-42 runs with full verification. Section 3.2 explains why a bad acceptance prediction can waste work without changing the output. The target model still checks every candidate selected for verification. Section 4.4 measures the 1.53× gain per millisecond of forward execution at 3 QPS.",
+  "headline": "Padding-Aware Adaptive Speculative Decoding for Efficient Deterministic LLM Serving",
+  "summary": "A deterministic SGLang worker uses spare rows in a fixed 128-row target pass to verify draft tokens. It predicts how many tokens each request can accept and whether another draft step is worth its cost. Serving BF16 Qwen3-32B on one H200 at 1–5 QPS, the authors report 37.9–59.6% lower mean end-to-end latency and 25.0–47.2% lower mean time per output token than CoRun. At 1 QPS, batch-invariant speculative decoding beat the adaptive worker on both means.",
+  "analysis": "The benefit depends on how many requests are decoding together. In the ShareGPT test at 3 QPS, the adaptive worker and CoRun delivered similar throughput at 112 active requests. At 128, every row held an anchor token. CoRun won even though the adaptive worker still delivered 1.35× the throughput of batch-invariant speculative decoding (BI-SD).",
+  "analysis_url": "https://arxiv.org/html/2612.31105v1#S4.SS3",
+  "outline": [
+    {
+      "heading": "Predict acceptance before and after drafting",
+      "body": "The SGLang v0.5.21 implementation prepares the first EAGLE3 draft token in the preceding round. Separate logistic regressions predict acceptance for existing and prospective candidates at each depth. The authors trained them on 512 ShareGPT prompts outside the evaluation set and calibrated them with Platt scaling.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.SS6"
+    },
+    {
+      "heading": "Allocate rows to prefixes",
+      "body": "At a fixed draft depth, the controller allocates up to M − B spare rows, choosing the next feasible candidate with the highest predicted probability of accepting its whole prefix. This maximizes the estimated number of accepted draft tokens at that depth. Algorithm 1 separately tests whether another draft step across the batch would justify its predicted cost, then recomputes the allocation after each extension.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.SS3"
+    },
+    {
+      "heading": "Keep verification arithmetic stable",
+      "body": "Each request contributes its anchor and selected draft prefix to one fixed-size target pass. Causal masks exclude other requests, future tokens and padding. Disabling Split-KV attention during decode avoids changes in reduction order from different KV partitions.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.SS4"
+    },
+    {
+      "heading": "Resume from the committed prefix",
+      "body": "Gumbel-max noise depends on the request seed, logical output position and target token ID. The worker commits consecutive matches plus the next target token, subject to EOS and length limits. For a continuing request, the last committed token becomes the next input. The worker retains only the preceding prefix in the target KV cache and realigns the draft state.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.SS5"
+    },
+    {
+      "heading": "Separate calibration from online serving",
+      "body": "The authors chose a depth cap of three on 120 held-out requests. They checked for tail regressions during calibration but report no latency percentiles. The online test offered each system the same workload at each QPS, drawing 1,320 requests from HumanEval, GSM8K, ShareGPT and Blazedit. Non-deterministic speculative decoding (ND-SD) serves as a speed reference.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS1"
+    },
+    {
+      "heading": "Bound the reproducibility claim",
+      "body": "With each prompt and seed held fixed across runs, single-prompt and mixed-prefix tests each yielded 1,275 responses without a token-ID mismatch at batch sizes 1–50. Across 192 response pairs and 7,278 aligned positions, the maximum absolute difference in selected-token log probability was zero. Both radix caching and chunked prefix caching were off.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS5"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Mean end-to-end latency increase at 1 QPS",
+      "value": 8.7,
+      "unit": "%",
+      "baseline": "BI-SD at fixed depth three",
+      "conditions": "Measured online with BF16 Qwen3-32B, TP=1, one H200 SXM and 1,320 mixed requests. BI-SD was the fastest deterministic baseline at this load. ND-SD was faster still.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS2"
+    },
+    {
+      "label": "Mean time per output token increase at 1 QPS",
+      "value": 7.8,
+      "unit": "%",
+      "baseline": "BI-SD at fixed depth three",
+      "conditions": "Measured online with BF16 Qwen3-32B, TP=1, one H200 SXM and 1,320 mixed requests. At 2–5 QPS the adaptive worker reduced this mean by 13.9–48.1% against BI-SD.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS2.p4"
+    },
+    {
+      "label": "Mean end-to-end latency reduction at 3 QPS",
+      "value": 78.9,
+      "unit": "%",
+      "baseline": "BI-SD at fixed depth three",
+      "conditions": "Measured online with BF16 Qwen3-32B, TP=1, one H200 SXM and 1,320 mixed requests. This is the largest reduction against BI-SD. At this load CoRun was the fastest deterministic baseline and ND-SD the fastest baseline overall.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS2"
+    },
+    {
+      "label": "Output-token throughput at 32 active requests",
+      "value": 1.47,
+      "unit": "×",
+      "baseline": "CoRun at the same active batch size",
+      "conditions": "Measured on ShareGPT at 3 QPS with BF16 Qwen3-32B, TP=1 and one H200 SXM. The authors give this ratio for 32 anchor rows out of 128. Figure 6 shows throughput close to BI-SD at this point.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS3"
+    },
+    {
+      "label": "Committed tokens per millisecond of forward execution",
+      "value": 1.53,
+      "unit": "×",
+      "baseline": "CoRun at 3 QPS",
+      "conditions": "Measured with BF16 Qwen3-32B, TP=1 and one H200 SXM. Section 4.4 specifies 3 QPS without a separate dataset breakdown. Tokens per iteration rose to about 1.94× CoRun, total forward time rose 26.6% and target computation time rose 5.4%.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.SS4"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 1 · Verification budget",
+      "expression": "Σ r=1…B K_r ≤ M − B",
+      "latex": "\\sum_{r=1}^{B}K_{r}\\leq M-B",
+      "context": "Each of B active requests needs one anchor in the M target rows. K_r counts the extra rows used to verify request r. The worker can leave rows padded.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S2.E1"
+    },
+    {
+      "label": "Equation 5 · Prefix acceptance",
+      "expression": "q̂_(r,j) = ∏ ℓ=1…j ĉ_(r,ℓ)",
+      "latex": "\\hat{q}_{r,j}=\\prod_{\\ell=1}^{j}\\hat{c}_{r,\\ell}",
+      "context": "For request r, each factor estimates the chance that candidate ℓ matches given all preceding matches. The product estimates the chance of accepting the first j candidates together.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.E5"
+    },
+    {
+      "label": "Equation 8 · Predicted committed tokens per unit time",
+      "expression": "max_(D,K) (B + Ĝ(K)) / T̂(K,D)",
+      "latex": "\\max_{D,\\mathbf{K}}\\frac{B+\\hat{G}(\\mathbf{K})}{\\hat{T}(\\mathbf{K},D)}",
+      "context": "D is the batch draft depth and K lists verification lengths. B counts one target token per request before termination effects. Ĝ estimates accepted draft tokens and T̂ predicts total round time. The controller approximates this objective.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.E8"
+    },
+    {
+      "label": "Equation 10 · When to draft again",
+      "expression": "ΔĜ exceeds λ ΔT̂",
+      "latex": "\\Delta\\hat{G}\\gt\\lambda\\,\\Delta\\hat{T}",
+      "context": "Another step must add more expected accepted tokens than the estimated rate λ could deliver in the extra time ΔT̂. The initial rate assumes no speculation. Each round updates it from the selected plan’s predicted throughput.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.E10"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1 · Padding during busy periods",
+      "description": "A separate replay used about 33,000 requests with peak-window BurstGPT arrivals and ShareGPT lengths. Padding occupied 42.2% of executed decode positions at capacity 128. The worker was idle only 1.9% of the time.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S2.F1"
+    },
+    {
+      "label": "Figure 3 · Three requests in one pass",
+      "description": "The example assigns three, two and zero verification rows. The second request matches once before a mismatch, so it emits one draft token and a target correction. The third emits only its target token.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S3.F3"
+    },
+    {
+      "label": "Figure 4 · Mean end-to-end latency",
+      "description": "With BI-SD set to one at each load, ND-SD is the fastest baseline at 1–3 QPS and CoRun at 4–5 QPS. The adaptive worker beats all baselines at 3–5 QPS. At 3 QPS the bar heights imply about 52% lower latency than ND-SD. The bars read approximately 0.212 for the adaptive worker and 0.445 for ND-SD.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.F4"
+    },
+    {
+      "label": "Figure 5 · Mean time per output token",
+      "description": "ND-SD has the lowest mean among baselines at every load. It wins at 1–2 QPS. At 3–5 QPS the authors report a 21.0–33.2% reduction relative to ND-SD. Each group of bars uses BI-SD at that QPS as its denominator.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.F5"
+    },
+    {
+      "label": "Figure 6 · Throughput depends on the denominator",
+      "description": "At one active request, the plotted points are about 0.89 for the adaptive worker and 0.51 for CoRun relative to BI-SD. The ratio estimated from the curve coordinates is about 1.76× CoRun, above the “up to 1.47×” reported at 32 requests in Section 4.3.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.F6"
+    },
+    {
+      "label": "Figure 9 · Is selective allocation worthwhile?",
+      "description": "With 128 rows and a depth cap of three, the adaptive worker incurs a small penalty at 1–2 QPS. At 3 QPS both adaptive policies cut mean end-to-end latency by about 11% versus Static-K. At 4–5 QPS the reductions reach 33.9–35.2% for selective allocation and 10.3–14.0% for Dynamic-K (Uniform), each versus Static-K.",
+      "source_url": "https://arxiv.org/html/2612.31105v1#S4.F9"
+    }
+  ],
+  "tags": [
+    "Deterministic inference",
+    "Speculative decoding",
+    "SGLang",
+    "EAGLE3",
+    "Qwen3-32B",
+    "Batch invariance"
+  ]
+}

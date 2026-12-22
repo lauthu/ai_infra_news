@@ -1,0 +1,149 @@
+{
+  "edition": "2026-12-21",
+  "source_id": "52aa03e9606c5fc36276b747",
+  "original_url": "https://arxiv.org/abs/2612.29939v1",
+  "reviewed_on": "2026-12-22",
+  "changes": "The original summary of the setup implied that using two SMs avoided interference. Section III-A gives this as Strata’s default, and Figure 5c shows GEMM slowing down under load. Only the ideal reference assumes zero restoration delay. Figures 9 and 10 separate the two model and GPU setups, tie the largest latency gains to specific baselines and loads, and show where Strata still decodes faster. Section VI-B identifies the 95% PCIe figure as average KV restoration throughput across request rates.",
+  "headline": "Reducing KV Cache Restoration Stalls in LLM Serving",
+  "summary": "Restoring one request’s KV cache can delay a batch whose cache is already on the GPU. Perry extends vLLM. It copies small model inputs on one streaming multiprocessor (SM), stages whole KV blocks via DMA and scatters their pages on the GPU. On LooGLE with Phi-3 14B and two H100s, the authors report 91% lower mean end-to-end latency than Strata at 24 requests/s, where both Strata and vLLM could no longer keep up with arrivals. At 8 requests/s the reduction against Strata was 9%.",
+  "analysis": "First-token gains can hide slower decoding. On Phi-3, Strata has slightly lower mean and P99 time per output token (TPOT) than Perry at 8 and 12 requests/s. At 12, the P99 values are about 14.9 ms for Strata and 15.9 ms for Perry, estimated from the log-scale curves in Figure 10b. Perry leads on both measures from 16 requests/s onward in this sweep.",
+  "analysis_url": "https://arxiv.org/html/2612.29939v1#S6.F10.sf2",
+  "outline": [
+    {
+      "heading": "Two ways to stall a ready batch",
+      "body": "In the H100 tests, a P90 Qwen restoration covers 1.8K blocks across 28 layers. About 50K page copies exceed the roughly 29K entries the authors observed in the transfer queue. The CPU stalls during submission. Even after submission, the next batch’s inputs can queue behind KV traffic on the shared DMA engine.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S4.SS1"
+    },
+    {
+      "heading": "A small copy kernel can still slow inference",
+      "body": "Strata moves KV through a kernel that shares L2 and memory bandwidth with inference. The authors measure GEMM time with and without the copy. The slowdown stays within 4% through 96 tokens per step and reaches 36% at 384 tokens.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S4.SS2"
+    },
+    {
+      "heading": "Protect the input buffer",
+      "body": "Perry’s Triton bypass kernel reads pinned host inputs over PCIe using unified virtual addressing. The compute queue runs it before the model kernels. A completion event tells the CPU when it can safely reuse the source buffer.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S5.SS2"
+    },
+    {
+      "heading": "Trade a GPU copy for fewer submissions",
+      "body": "Each block is contiguous on the host. Perry submits one DMA copy per block and uses a destination table to scatter pages into the existing per-layer layout. KV crosses PCIe once. Two buffers let DMA fill one while the GPU scatters the other. CUDA events guard both reads and refills.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S5.SS3"
+    },
+    {
+      "heading": "Shorten the scatter",
+      "body": "In the H100 parameter sweep, restoration throughput plateaus at 54.4 GB/s with 16 SMs. Increasing the scatter allocation from 16 to 132 SMs still cuts GEMM slowdown from 15.2% to 5.7% by shortening overlap. The authors choose 128 blocks per buffer, 224 MB total in this test.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS4"
+    },
+    {
+      "heading": "Separate restoration throughput from serving latency",
+      "body": "Averaged over request rates, Perry restores 52.9 GB/s on Qwen2.5 and 52.7 GB/s on Phi-3. The authors report about 95% of the measured PCIe bandwidth of 55.4 GB/s. Perry reaches 1.11× vLLM’s restoration throughput on Qwen and 1.04× on Phi-3.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS2"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Perry mean end-to-end latency reduction",
+      "value": 5,
+      "unit": "%",
+      "baseline": "Strata at the same request rate",
+      "conditions": "Measured serving on 6K LooGLE requests, Qwen2.5 7B, one H100 80 GB, 160 GB CPU offload, 10 req/s.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS1.p6"
+    },
+    {
+      "label": "Perry P99 end-to-end latency reduction",
+      "value": 2,
+      "unit": "%",
+      "baseline": "Strata at the same request rate",
+      "conditions": "Measured serving on 6K LooGLE requests, Qwen2.5 7B, one H100 80 GB, 160 GB CPU offload, 10 req/s.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS1.p6"
+    },
+    {
+      "label": "Perry mean end-to-end latency reduction",
+      "value": 70,
+      "unit": "%",
+      "baseline": "Strata at the same request rate",
+      "conditions": "Measured serving on 6K LooGLE requests, Qwen2.5 7B, one H100 80 GB, 160 GB CPU offload, 50 req/s.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS1.p6"
+    },
+    {
+      "label": "Perry P99 end-to-end latency reduction",
+      "value": 63,
+      "unit": "%",
+      "baseline": "Strata at the same request rate",
+      "conditions": "Measured serving on 6K LooGLE requests, Qwen2.5 7B, one H100 80 GB, 160 GB CPU offload, 50 req/s.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS1.p6"
+    },
+    {
+      "label": "Perry mean end-to-end latency reduction",
+      "value": 9,
+      "unit": "%",
+      "baseline": "Strata at the same request rate",
+      "conditions": "Measured serving on 6K LooGLE requests, Phi-3 14B, two H100s, TP 2, 340 GB CPU offload, 8 req/s.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS1.p7"
+    },
+    {
+      "label": "Perry mean end-to-end latency reduction",
+      "value": 91,
+      "unit": "%",
+      "baseline": "Strata at the same request rate",
+      "conditions": "Measured serving on 6K LooGLE requests, Phi-3 14B, two H100s, TP 2, 340 GB CPU offload, 24 req/s. Strata and vLLM both fell behind arrivals.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.SS1.p7"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Per-request latency",
+      "expression": "E2E = TTFT + (N − 1) × TPOT",
+      "latex": "\\mathrm{E2E}=\\mathrm{TTFT}+(N-1)\\,\\mathrm{TPOT}",
+      "context": "Section III-A defines end-to-end time for a response of N tokens. TTFT measures arrival to first token. TPOT averages the subsequent token intervals. Compute the P99 across requests after forming each latency.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S3.SS1"
+    },
+    {
+      "label": "DMA requests for one KV block",
+      "expression": "C_vLLM = L, C_Perry = 1",
+      "latex": "C_{\\mathrm{vLLM}}=L,\\quad C_{\\mathrm{Perry}}=1",
+      "context": "For L layers, the block has L pages with separate GPU destinations. This counts only DMA submissions for KV data. Perry also launches a GPU scatter kernel.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S5.SS3.p2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3 · The zero-delay reference",
+      "description": "With Qwen2.5 7B on one H100, mean time to first token (TTFT) is 24× the ideal value for vLLM and 7.5× for Strata. Ideal assumes zero restoration delay. This experiment omits Perry and gives no arrival rate.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S3.F3"
+    },
+    {
+      "label": "Figure 9a · Qwen2.5 7B on one H100",
+      "description": "At 40 requests/s, Section VI-A reports 96% lower mean TTFT for Perry than for vLLM. Estimates from the log-scale plot are 97 ms for Perry, 161 ms for Strata and 2,214 ms for vLLM. That implies about a 40% reduction against Strata, the faster baseline at this load.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.F9.sf1"
+    },
+    {
+      "label": "Figure 9b · Small differences at light load",
+      "description": "At 10 and 30 requests/s, Perry’s mean TPOT on Qwen2.5 is slightly higher than Strata’s. The gaps estimated from the log-scale plot are under 0.1 ms, with no uncertainty intervals shown. At 50 requests/s, Section VI-A reports 59% lower mean and 56% lower P99 TPOT for Perry than for Strata.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.F9.sf2"
+    },
+    {
+      "label": "Figure 10c · Phi-3 14B on two H100s",
+      "description": "At 24 requests/s, Section VI-A reports mean end-to-end latency of 1.4× the zero-delay reference for Perry, 15.9× for Strata and 17.7× for vLLM. Both baselines are overloaded. The paper reports reductions of 91% versus Strata and 92% versus vLLM.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.F10.sf3"
+    },
+    {
+      "label": "Figure 11b · Waiting for the DMA engine",
+      "description": "When an input copy is ready at the start of restoration, vLLM’s wait reaches 155 ms at 256K copy operations. Section VI-C reports less than 0.03 ms for Perry across tested sizes. This isolates one source of delay within a step.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.F11.sf2"
+    },
+    {
+      "label": "Figure 11c · Interference depends on tokens per step",
+      "description": "Perry can cause slightly more GEMM slowdown than Strata at 16–96 tokens per step. It causes less at the tested sizes from 128 tokens onward. This microbenchmark measures kernel interference separately from request latency.",
+      "source_url": "https://arxiv.org/html/2612.29939v1#S6.F11.sf3"
+    }
+  ],
+  "tags": [
+    "KV cache restoration",
+    "vLLM",
+    "Strata",
+    "Perry",
+    "DMA head-of-line blocking",
+    "GPU scatter"
+  ]
+}
