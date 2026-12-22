@@ -1,0 +1,134 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.30452v1",
+  "analysis": "Drafting early substitutes draft outputs for missing target features, which can reduce acceptance length. On ad titles, the candidate hit rate was 73.7% and preparing chains gave a 1.06× speedup. Across the public tests, hit rates ranged from 10.9% to 42.7% and enabling the feature yielded only 0.95× to 0.98× the speed with it disabled. With it off, the authors report 1.30× to 1.42× over SGLang. The break-even hit rate remains open.",
+  "analysis_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx2",
+  "outline": [
+    {
+      "heading": "Verify one chain per step",
+      "body": "With K = 3, the target can accept zero to three draft tokens, then adds one recovery token. EAGLE3 prepares a possible next chain for each of the four stopping positions. Only one chain goes to the next verification. If the position and recovery token fail to match a candidate, the draft starts again from the target's token.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx3.SSx2"
+    },
+    {
+      "heading": "Keep the fallback on the GPU",
+      "body": "The previous step already produced the target features needed to repair the draft KV cache for accepted tokens. This repair can overlap current verification. A GPU gate skips the queued fallback on a hit or runs it in the same launch on a miss. The host still picks an input packet and launches one MegaKernel per step. Auxiliary input preparation falls outside that count.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx4"
+    },
+    {
+      "heading": "Check what ends each wait",
+      "body": "A streaming multiprocessor (SM) can run a draft slice while other SMs finish attention. Queuing the slice on an SM that must signal completion can delay the whole step. The scheduler keeps each block's reduction segments together in order and counts only producers that signal the barrier. Counting every slice could deadlock a serial queue.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx5.SSx2.SSSx3"
+    },
+    {
+      "heading": "Tune both models together",
+      "body": "In Table 5, widening DownProj from 108 to 144 SMs slightly sped up the target alone. It consumed nearly the entire interval available for drafting between UpGate operations, slowing the fused launch. The authors choose operator widths by timing both models together.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx5.SSx2.SSSx4"
+    },
+    {
+      "heading": "Read the timing denominator",
+      "body": "Table 8 times submission through output token 64, including prefill, then divides by 64. Each test uses 32 prompts and averages four interleaved rounds on an otherwise idle B200 with unlocked clocks. The paper gives relative speedups without absolute request times or latency percentiles. The public prompts use bare text for the fine-tuned model and a chat template with thinking disabled for the original weights.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx1"
+    },
+    {
+      "heading": "Check the scope of output agreement",
+      "body": "The regression threshold requires exact agreement with Hugging Face BF16 greedy decoding for the first 60 tokens on at least 16 of 32 HumanEval prompts. Each implementation matched only a subset. Changes in reduction order can affect BF16 decisions, so this test leaves token-for-token equivalence unproven.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx5.SSx4.p5.1"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Ad titles, full Spec-MK speedup over serial execution",
+      "value": 1.24,
+      "unit": "×",
+      "baseline": "Serial MK with separate target and draft launches and a host verdict",
+      "conditions": "Table 11. Measured on one B200, BF16 ad-title fine-tuned Qwen3-1.7B, same single-layer EAGLE3, greedy batch 1, K = 3. Mean of four interleaved rounds on 32 private prompts averaging 160 tokens. End-to-end latency includes prefill and 64 output tokens. Full Spec-MK reached 1.27× over SGLang 0.5.20.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx3.tab1"
+    },
+    {
+      "label": "GSM8K, full Spec-MK speedup over serial execution",
+      "value": 1.12,
+      "unit": "×",
+      "baseline": "Serial MK with separate target and draft launches and a host verdict",
+      "conditions": "Table 11. Measured on one B200, original BF16 Qwen3-1.7B, same single-layer EAGLE3, greedy batch 1, K = 3. First 32 GSM8K prompts, chat template with thinking off, mean 84 input tokens. Four interleaved rounds averaged, including prefill and 64 output tokens. The public ablations ran in separate sessions from the engine comparisons. The authors report up to 3.3% deviation between products across sessions and end-to-end ratios.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx3"
+    },
+    {
+      "label": "GSM8K, full Spec-MK end-to-end speedup over SGLang",
+      "value": 1.33,
+      "unit": "×",
+      "baseline": "SGLang 0.5.20 EAGLE3",
+      "conditions": "Table 9. Measured on one B200, original BF16 Qwen3-1.7B, same single-layer EAGLE3, greedy batch 1, K = 3. First 32 GSM8K prompts, chat template with thinking off, mean 84 input tokens. Four interleaved rounds averaged, including prefill and 64 output tokens. Serial MK reached 1.19× on the same scale. Spec-MK's separately reported speedup over vLLM 0.31.0 was 1.55×.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx2.tab1"
+    },
+    {
+      "label": "GSM8K, full Spec-MK mean acceptance length",
+      "value": 2.22,
+      "unit": "tokens per step",
+      "baseline": "SGLang 0.5.20 EAGLE3",
+      "baseline_value": 2.4,
+      "conditions": "Table 9. Measured on one B200, original BF16 Qwen3-1.7B, same single-layer EAGLE3, greedy batch 1, K = 3. First 32 GSM8K prompts, chat template with thinking off, 64 output tokens, four interleaved rounds. Acceptance length includes the target's recovery token.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx2.tab1"
+    },
+    {
+      "label": "Ad titles, incremental speedup from candidate chains",
+      "value": 1.06,
+      "unit": "×",
+      "baseline": "Spec-MK with candidate chains disabled, retaining overlapped KV repair and host pipelining",
+      "conditions": "Table 11. Measured on one B200, BF16 ad-title fine-tuned Qwen3-1.7B with single-layer EAGLE3, greedy batch 1, K = 3. Mean of four interleaved rounds on 32 private prompts averaging 160 tokens. End-to-end latency includes prefill and 64 output tokens.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx3.tab1"
+    },
+    {
+      "label": "GSM8K, incremental speedup from candidate chains",
+      "value": 0.95,
+      "unit": "×",
+      "baseline": "Spec-MK with candidate chains disabled, retaining overlapped KV repair and host pipelining",
+      "conditions": "Table 11. Measured on one B200, original BF16 Qwen3-1.7B with single-layer EAGLE3, greedy batch 1, K = 3. First 32 GSM8K prompts, chat template with thinking off, mean 84 input tokens. Four interleaved rounds averaged, including prefill and 64 output tokens. Enabling candidate chains increased latency.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx3.tab1"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Target operator time estimate",
+      "expression": "T(N) ≈ fixed overhead + f(⌈W/N⌉)",
+      "context": "For W weight blocks on N SMs, f estimates one SM's time for its assigned blocks. With 256 QKV blocks, the busiest SM handles two blocks anywhere from 128 to 148 SMs. Memory bandwidth also bounds runtime, so this estimate only narrows the search.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx5.SSx2.SSSx1.p2.1",
+      "latex": "T(N)\\approx\\text{fixed overhead}+f(\\lceil W/N\\rceil)"
+    },
+    {
+      "label": "Draft slice capacity",
+      "expression": "blocks per slice ≈ (c/S − a)/b",
+      "context": "One SM has c microseconds of free time for S reduction segments. Each segment pays a fixed cost a in microseconds and b microseconds per block. All segments for a block must fit together. Smaller slices pay the fixed cost more often.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx5.SSx2.SSSx2",
+      "latex": "\\text{blocks per slice}\\approx\\frac{c/S-a}{b}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. Host and GPU work in a speculative step",
+      "description": "The schematic shows why a miss can hide the cost of issuing the next launch. The host can enqueue it while the GPU runs fallback drafting. A hit skips that work and leaves the launch cost exposed.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx4.fig1"
+    },
+    {
+      "label": "Figure 4. When a wait can absorb draft work",
+      "description": "The schematic shows three placements of a probe. A probe can fit inside the attention wait, delay the completion signal itself or overrun the wait and delay OProj by the excess.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx5.SSx2.SSSx3.fig1"
+    },
+    {
+      "label": "Figure 6. End-to-end speedup by workload",
+      "description": "Each group normalizes four-round means to SGLang 0.5.20. Serial MK ranks above both SGLang and vLLM in every group. Full Spec-MK reaches 1.24× to 1.28× on fine-tuned Qwen3-1.7B and 1.28× to 1.33× on the original model, all relative to SGLang.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx2.fig1"
+    },
+    {
+      "label": "Figure 7. Where the ad-title speedup comes from",
+      "description": "On fine-tuned Qwen3-1.7B, the bars show four-round means relative to SGLang. Serial MK reaches 1.02×, the GPU verdict and prearranged instructions reach 1.12×, and scheduling slices around target waits brings that to 1.20×. Candidate chains take it to 1.27×, a 1.06× gain over the preceding stage.",
+      "source_url": "https://arxiv.org/html/2612.30452v1#Sx6.SSx3.fig1"
+    }
+  ],
+  "tags": [
+    "speculative decoding",
+    "EAGLE3",
+    "MegaKernel",
+    "KV cache",
+    "Qwen3-1.7B",
+    "B200"
+  ]
+}
