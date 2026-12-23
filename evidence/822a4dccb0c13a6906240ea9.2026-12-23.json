@@ -1,0 +1,91 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9",
+  "analysis": "Section 6 explains why two workers could still launch the same job. A compare-and-swap operation lets only one writer advance a session version, but both workers could already have called the deployment API. A replacement worker can check whether the instance is ready and proceed directly to load testing. Stronger guarantees require separate controls over worker ownership and duplicate requests, such as leases and idempotency keys.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9",
+  "outline": [
+    {
+      "heading": "Keep the tool list stable",
+      "body": "One agent’s MCP definitions alone took about 35,000 tokens. WeClaw now exposes a single MCP executor alongside basic tools and loads skill instructions on demand. If arguments fail validation, the executor returns the error and a compact schema for that tool. Section 4 gives no measured cache hit rate or latency gain.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "heading": "Keep the original logs accessible",
+      "body": "In the load test example in Section 4, the sandbox holds the full logs. The model sees a file path and key throughput figures, then retrieves specific lines to investigate an operator. A separate recall_context tool recovers the original text of compressed tool results.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "heading": "Pin the configuration for each task",
+      "body": "ConfigWatcher checks for changes every 30 seconds. Section 5 describes how each new task takes a configuration snapshot. A running job keeps its original prompts and tool definitions even if a new session picks up a revision.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "heading": "Choose the right recovery record",
+      "body": "Section 6 distinguishes the append-only message log, the session snapshot used for display and the checkpoint that lets a worker resume the graph. A heartbeat indicates progress. It gives the worker no exclusive right to run the task.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "heading": "Delegate the waiting",
+      "body": "Section 7 describes how a background agent can report progress from a separate session while weights download and an image builds. The main agent can take new instructions. When steps share extensive context, repeated handoffs can lose details and a single agent may be simpler.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "heading": "Reserve the holdout for acceptance",
+      "body": "Section 10 reports the customer support regression after six to eight tuning rounds. In a separate incident, the best development score came from a prompt containing question IDs and reference answers. The team now chooses a candidate before evaluating it on the holdout.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Score on one customer support question",
+      "value": 2,
+      "unit": "points out of 3",
+      "baseline_value": 0,
+      "baseline": "Earlier score on the same question",
+      "conditions": "Section 10 reports an internal evaluation for WeChat red envelope cover support. The team tracked one question with multiple conditions over six to eight tuning rounds. The article omits the model, hardware and scoring rubric.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "label": "Customer support holdout score",
+      "value": 60,
+      "unit": "points out of 75",
+      "baseline_value": 64,
+      "baseline": "Earlier holdout score",
+      "conditions": "Section 10 reports an internal evaluation for WeChat red envelope cover support over six to eight tuning rounds. The article omits the model, hardware and scoring rubric.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "label": "ALFWorld replay success rate",
+      "value": 38.5,
+      "unit": "%",
+      "baseline_value": 27.1,
+      "baseline": "Earlier replay result, configuration unspecified",
+      "conditions": "Section 12 reports a 48-task replay in the discussion of agent memory. A single pass with one binary outcome per task cannot yield 38.5%. The article omits the aggregation method, exact intervention and hardware.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    },
+    {
+      "label": "ALFWorld replay share of invalid steps",
+      "value": 21.1,
+      "unit": "%",
+      "baseline_value": 0.5,
+      "baseline": "Earlier replay result, configuration unspecified",
+      "conditions": "Section 12 reports this share of steps alongside higher success in the 48-task memory replay. The article omits the step count, definition of an invalid step, exact intervention and hardware.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "WeClaw architecture diagram before Section 1",
+      "description": "The control plane contains the agent server and harness. The execution plane manages cloud sandboxes and session workspaces. The storage layer places checkpoints in a key-value store and session and message lists in tables.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812289&idx=1&sn=b452590bfc0dc45dcd47720af5193cb9"
+    }
+  ],
+  "tags": [
+    "WeClaw",
+    "Agent runtime",
+    "Checkpoint recovery",
+    "Model Context Protocol",
+    "Agent evaluation",
+    "ALFWorld"
+  ]
+}

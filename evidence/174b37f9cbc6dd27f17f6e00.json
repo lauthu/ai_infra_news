@@ -1,0 +1,80 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.34111v1",
+  "analysis": "Accounting for KV migration matters most near saturation. At 40% background load and 9 arrivals/s, both 1 Gbps variants deliver about 8.7 qualifying requests/s. At 10 arrivals/s their curves separate, and cutting HATO’s link to 0.7 Gbps pushes goodput below one. These Figure 6 estimates count completions with a first token within 5 s and a mean interval of at most 50 ms per subsequent token. The paper gives no tail percentiles.",
+  "analysis_url": "https://arxiv.org/html/2612.34111v1#S5.F6",
+  "outline": [
+    {
+      "heading": "Update the resource split on arrivals",
+      "body": "When load drifts far enough from its level at the last allocation, HATO rebalances compute, bandwidth and storage between prefill and decode. The ratio of observed to predicted decode throughput updates the next capacity estimate.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S3"
+    },
+    {
+      "heading": "Route the accumulated prefix",
+      "body": "Each prompt chunk needs the KV cache from all earlier chunks. Changing nodes adds transfer and synchronization costs. The scheduler weighs these costs against first-token latency and the capacity left for decode. A request waits if no route qualifies.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S3"
+    },
+    {
+      "heading": "Check model compatibility",
+      "body": "Direct KV reuse assumes the same model and compatible cache layouts. The authors discuss projections and partial recomputation across model sizes. The case study leaves direct reuse between the 0.5B drafter and the 7B verifier unproven.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S2"
+    },
+    {
+      "heading": "Limit each device’s draft",
+      "body": "A virtual queue tracks energy use against the long-term budget. A growing deficit lowers the draft length cap. The device can stop earlier if token entropy crosses a threshold, saving compute and transmission.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S4"
+    },
+    {
+      "heading": "Overlap drafting with verification",
+      "body": "While the edge model verifies one batch, other devices draft for the next. Each batch waits for the last draft to arrive. The longest draft and longest context in the batch determine how much padding is needed. HATO groups requests by readiness, length and time remaining to meet the token latency target.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S4"
+    },
+    {
+      "heading": "Separate measured inputs from modeled service",
+      "body": "The authors ran Qwen2.5-0.5B-Instruct and Qwen2.5-7B-Instruct on GSM8K and profiled target prefill and verification under NVIDIA MPS on an RTX 4090. Analytical models supply device compute and communication costs for the system results.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S5"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Device energy reduction from entropy stopping",
+      "value": 7.1,
+      "unit": "%",
+      "baseline": "HATO with entropy stopping disabled",
+      "conditions": "Author-reported model estimate for GSM8K with Qwen2.5-0.5B-Instruct drafting and Qwen2.5-7B-Instruct verifying. RTX 4090 MPS profiles and inference traces feed a model of devices and links. The experiment sweeps 2–32 users at a 0.6 decode resource ratio. The authors give no per-user breakdown of the saving.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S5.SS2"
+    },
+    {
+      "label": "Mean ratio of energy used to budget",
+      "value": 0.895,
+      "unit": "×",
+      "baseline": "Device budgets of 0.2, 0.3, 0.4 or 0.5 J per round on average",
+      "conditions": "Modeled GSM8K device energy with Qwen2.5-0.5B-Instruct and Qwen2.5-7B-Instruct traces, RTX 4090 MPS profiles and a 20 MHz wireless channel. HATO uses a 0.6 decode resource ratio in the 2–32 user study. This mean leaves individual devices’ peak consumption unknown.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S5.SS2"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Figure 4. When the resource split matters",
+      "description": "With 9.26 Poisson arrivals/s, 256 prompt tokens and 128 output tokens, the modeled 1 Gbps curves nearly coincide at light load. At 60% background load the chart puts HATO near 874 verified tokens/s, slightly below the variant ignoring KV migration at about 876. The best fixed split, 50% for prefill, reaches about 752.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S5.F4"
+    },
+    {
+      "label": "Figure 5. The closest drafting policy",
+      "description": "At 32 concurrent users and a 0.6 decode resource ratio, the chart suggests roughly 1,690 verified tokens/s for HATO and 1,640 without entropy stopping. Adaptive drafting with greedy batching reaches about 1,600. These are modeled aggregate rates across devices.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S5.F5"
+    },
+    {
+      "label": "Figure 6. Goodput falls as arrivals rise",
+      "description": "At 40% background load and 10 arrivals/s, the modeled 1 Gbps results are about 6.4 qualifying requests/s for HATO, 5.5 without KV awareness and 2.1 without cross-layer feedback. By 11 arrivals/s HATO falls to about 1.7. The dashed Optimal line simply equals arrivals. All readings are chart estimates.",
+      "source_url": "https://arxiv.org/html/2612.34111v1#S5.F6"
+    }
+  ],
+  "tags": [
+    "speculative decoding",
+    "edge inference",
+    "KV cache migration",
+    "verification batching",
+    "energy-aware scheduling"
+  ]
+}

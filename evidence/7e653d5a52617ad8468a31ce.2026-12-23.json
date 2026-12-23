@@ -1,0 +1,143 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity",
+  "analysis": "How much of the gain comes from skipping rows? The GB200 ablation in Figure 5 averages two interleaved passes on two trays with TP8/EP8 and 1,024 output tokens per GSM8K prompt. At concurrency one, median time per output token fell from 6.026 ms with dense execution to 5.955 ms with sparse GEMM2 alone. Faster normalization and summation of expert outputs brought it to 5.473 ms. At 64 concurrent requests, sparse GEMM2 alone accounted for most of the reduction. The three paths took 14.463, 13.502 and 13.366 ms respectively.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results",
+  "outline": [
+    {
+      "heading": "Which rows can be skipped",
+      "body": "Across 32 GSM8K decode steps with TP8/EP8 at batch 16, 84–97% of routed GEMM2 inputs were zero across layers. Taking the union of channels used by each expert’s tokens left 76–97% of weight rows skippable. The shared expert sees every token and stays dense.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#characterizing-activation-sparsity-in-ergo"
+    },
+    {
+      "heading": "Why whole blocks save little",
+      "body": "A median route in one batch-16 step at layer 32 used just 632 of 4,096 channels. They touched 127 of 128 MXFP4 scale groups. Gathering individual rows avoids fetching an entire 32-row group for one live channel.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#kernel-design"
+    },
+    {
+      "heading": "Hopper preserves group scales",
+      "body": "A preparation kernel applies ReLU² and packs BF16 activations per expert. The GEMM pairs rows from the same MXFP4 group to share a scale in registers. For an odd count it repeats the last row with a zero activation.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#hopper"
+    },
+    {
+      "heading": "Blackwell repacks across groups",
+      "body": "At load time the prototype converts W2 to E4M3 with one scale per output column. GEMM2 can then mix rows from different groups and rescale each packed block of 32 MXFP8 activations per token. The weight conversion required rounding in two of 63 layers.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#blackwell"
+    },
+    {
+      "heading": "Where fusion matters",
+      "body": "Running sparse GEMM2 outside FlashInfer’s fused TRT-LLM runner slowed end-to-end GB200 decode by 10–13% against vLLM’s dense default. The post attributes this to extra launches for reordering, quantization and output combination. It omits the workload for that comparison. A hook after GEMM1 lets the sparse path reuse routing and run the remaining work on the same CUDA stream.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#blackwell"
+    },
+    {
+      "heading": "When to revert to dense",
+      "body": "Once enabled, the prototype switches to dense above 64 tokens per step, including draft tokens. Raising that limit on 8×H200 exposed a crossover between 96 and 128 concurrent requests on random prompts with 1,024 tokens in and 1,024 out. Request concurrency and tokens per step are different quantities.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#when-does-skipping-weights-pay-off"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Gathered down projection",
+      "expression": "Y = A W₂ = A[:, S] · W₂[S, :]",
+      "latex": "Y = A W_2 = A[:, S] \\cdot W_2[S, :]",
+      "context": "A holds one expert’s activations for a token group. S lists all channels used by any token in it. Removing zero columns of A and the matching rows of the down-projection matrix W₂ preserves the product Y in exact arithmetic.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#kernel-design"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "AgentX per-user decode speed",
+      "value": 325,
+      "unit": "tokens/s per user",
+      "baseline": "Dense decode at 16 sessions",
+      "baseline_value": 295,
+      "conditions": "Figure 5. AIPerf measured Ergo on separate 8×B200 prefill and 8×B200 decode nodes for 900 s with NIXL, DSpark K=8, a fixed seed and decode limits of 288 tokens and 32 sequences. At 16 concurrent sessions, an average of 1.9 requests were decoding on the sparse path versus 2.3 on the dense path.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "AgentX mean time to first token",
+      "value": 813,
+      "unit": "ms",
+      "baseline": "Dense decode at 32 sessions",
+      "baseline_value": 770,
+      "conditions": "Figure 5. AIPerf measured Ergo on separate 8×B200 prefill and 8×B200 decode nodes for 900 s with NIXL, DSpark K=8, a fixed seed and decode limits of 288 tokens and 32 sequences. At 32 sessions both paths averaged 7.5 requests decoding. Sparse decode reached 224.1 versus 210.1 tokens/s per user. The chart gives no p95 or p99 latency.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "Sparse median time per output token at 16 requests",
+      "value": 14.828,
+      "unit": "ms/token",
+      "baseline": "Dense GEMM2 on main",
+      "baseline_value": 17.103,
+      "conditions": "Figure 5. Measured with vllm bench serve on 8×H200, Ergo MXFP4, TP8/EP8, prefix caching and async scheduling. At concurrency 16 with 1,024 random tokens in and 1,024 out, the cutoff was 64 tokens per step. The points average three runs.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "Sparse median time per output token on random prompts",
+      "value": 34.956,
+      "unit": "ms/token",
+      "baseline": "Dense GEMM2 on main",
+      "baseline_value": 34.16,
+      "conditions": "Figure 5. Measured with vllm bench serve on 8×H200, Ergo MXFP4, TP8/EP8, prefix caching and async scheduling. With 128 concurrent requests, 1,024 random tokens in and 1,024 out, the authors raised the cutoff to 1,024 tokens per step. Dense was faster.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "Sparse median time per output token on GSM8K",
+      "value": 30.453,
+      "unit": "ms/token",
+      "baseline": "Dense GEMM2 on main",
+      "baseline_value": 33.031,
+      "conditions": "Figure 5. Measured with vllm bench serve on 8×H200, Ergo MXFP4, TP8/EP8, prefix caching and async scheduling. With 128 concurrent requests, chat-formatted GSM8K test prompts and 1,024 output tokens, sparse still led at the raised cutoff of 1,024 tokens per step.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "Sparse E4M3 down-projection stage time",
+      "value": 18.7,
+      "unit": "µs",
+      "baseline": "Sparse MXFP4 with preparation",
+      "baseline_value": 25.0,
+      "conditions": "Figure 12. Measured on B300 at Ergo layer 32, batch 16, including preparation. Dense activation quantization plus DeepGEMM took 30.0 µs. These are standalone GEMM2 timings.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#why-8-bit-rows-beat-4-bit-rows-on-blackwell"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3 · Expert coverage",
+      "description": "At layer 32 and batch 128 on GSM8K, the skippable share of W2 rows averaged 59% across active routed experts. Only 7% could be skipped on the shared expert’s per-GPU shard.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#characterizing-activation-sparsity-in-ergo"
+    },
+    {
+      "label": "Figure 5 · Random-prompt peak",
+      "description": "The post reports up to 16% faster decode on random prompts. Across the random-prompt points, the largest per-user gain calculated from median times is 15.3% on 8×H200 at concurrency 16 (17.103 / 14.828 − 1). Aggregate output rose from 913.3 to 1,054.3 tokens/s.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "Figure 5 · Prompt-dependent crossover",
+      "description": "With the cutoff raised to 1,024 tokens per step on 8×H200, sparse decode still led narrowly at concurrency 96 on random prompts and at 192 on GSM8K. Dense led on both at 256. The GSM8K sweep reused test questions beyond 1,319 requests.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#end-to-end-results"
+    },
+    {
+      "label": "Figure 10 · Different timing boundaries",
+      "description": "In a cold-L2 replay of 32 layer-8 decode steps on one GPU of eight, H200 sparse GEMM2 ran 1.66–2.11× as fast as Humming W4A8, the faster dense competitor. Both include ReLU² and preparation. Marlin W4A16 omits ReLU². The B300 panel times the whole MoE stage and includes faster normalization and summation in its 1.24–1.30× gain over TRT-LLM.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#kernel-speedup"
+    },
+    {
+      "label": "Figure 11 · Cache state and timing",
+      "description": "The layer-32 CUDA Graph replay counts dense-equivalent FLOPs and uses cold L2 on H200 and warm L2 on B300. The standalone B300 8-bit point at batch 16 reads 17.8 µs. Figure 12 reports 18.7 µs at the same layer and batch size. The post leaves the discrepancy unexplained.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#roofline-analysis"
+    },
+    {
+      "label": "Figure 12 · More bytes, less work",
+      "description": "At layer 32 and batch 16 on B300, E4M3 read 82 MB per step against 45 MB for sparse MXFP4. Packing across scale groups cut the rows sent to tensor cores from about 33,000 to 10,000. E4M3 won at all five plotted batch sizes.",
+      "source_url": "https://vllm.ai/blog/2026-12-22-ergo-activation-sparsity#why-8-bit-rows-beat-4-bit-rows-on-blackwell"
+    }
+  ],
+  "tags": [
+    "Amazon Ergo",
+    "vLLM",
+    "MoE",
+    "activation sparsity",
+    "ReLU²",
+    "MXFP4",
+    "gathered GEMM"
+  ]
+}
