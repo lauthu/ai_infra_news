@@ -1,0 +1,137 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.36934v1",
+  "analysis": "Splitting the pool can make transfers slower. With the same eight paths and relay code, keeping all data on socket 0 delivered 254.8 GB/s. Splitting the data but sending every read across sockets dropped aggregate throughput to 160.8 GB/s. Routing each half through local GPUs raised it to 428 GB/s. Table 2 isolates placement and routing. The serving comparison also changes how reloads compete with offloads.",
+  "analysis_url": "https://arxiv.org/html/2612.36934v1#S6.T2",
+  "outline": [
+    {
+      "heading": "Bind memory and routes together",
+      "body": "Sluice divides each chunk’s layers in proportion to the GPUs attached to each socket, half on each here. The same table drives mbind and path selection. If all available paths are on one socket, they must still fetch the other half remotely.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S4.SS3"
+    },
+    {
+      "heading": "Borrow a peer’s copy engines",
+      "body": "A helper reads a slice over PCIe into a staging slot, then forwards it over NVLink into the target’s paged KV blocks. Separate streams overlap those two steps across rounds. Small chunks stay on the direct link when setup would cost too much.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S4.SS2"
+    },
+    {
+      "heading": "Give one reload the available links",
+      "body": "The queue serves multi-chunk reloads in arrival order. Single chunks bypass it. Across serving runs, 11–42% of reloads waited. The authors estimate 0.8–2.6% finished later than they would have on their own link because small reloads queued behind large ones.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S4.SS4"
+    },
+    {
+      "heading": "Bound the delay to offloads",
+      "body": "An offload finishes its current chunk before yielding to a reload. The 25 ms budget starts at submission. Once it expires, the offload proceeds on its own link even if more reloads arrive. The budget limits waiting time, and the copy itself takes additional time.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S4.SS4.p1"
+    },
+    {
+      "heading": "Match the serving traffic",
+      "body": "The authors combine LongMemEval session sizes with production arrival times adjusted for about 80% engine utilization. The 82% reload regime also rotates sessions round-robin. Direct, the authors’ TurboBus-style Multipath baseline and Sluice replay identical sequences per seed. Each 15-minute run covers 7,576 requests with a median input of 53k tokens, with at least 30 runs per configuration and regime.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.SS1"
+    },
+    {
+      "heading": "Account for the cost to other engines",
+      "body": "Each GPU reserves 192 MiB for staging. In the high-reload regime, average decode time per output token rose 4.5% from Direct’s 9.4 ms. The authors observed no prefill slowdown.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.SS7"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Reloading requests, median TTFT speedup",
+      "value": 1.86,
+      "unit": "×",
+      "baseline": "Multipath median TTFT divided by Sluice median TTFT",
+      "conditions": "Authors’ measured vLLM and LMCache replay on one dual-socket node with eight B300 GPUs, one Gemma-3-27B FP8 engine per GPU and half-precision KV. At 82% reloads, Sluice recorded 152 ms for reloading requests. Multipath uses all eight links with each pool on one socket.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.SS4"
+    },
+    {
+      "label": "Reloading requests, p90 TTFT speedup",
+      "value": 1.99,
+      "unit": "×",
+      "baseline": "Multipath p90 TTFT divided by Sluice p90 TTFT",
+      "conditions": "Authors’ measured vLLM and LMCache replay on one dual-socket node with eight B300 GPUs, one Gemma-3-27B FP8 engine per GPU and half-precision KV. Only reloading requests in the 82% reload regime. Multipath uses all eight links with each pool on one socket.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.SS4.p1"
+    },
+    {
+      "label": "All requests, mean Sluice TTFT",
+      "value": 139,
+      "unit": "ms",
+      "baseline": "Direct, unmodified vLLM and LMCache using each GPU’s own link. The authors omit an all-request mean for Multipath.",
+      "baseline_value": 533,
+      "conditions": "Authors’ serving replay on one dual-socket node with eight B300 GPUs, one Gemma-3-27B FP8 engine per GPU and half-precision KV. Includes GPU hits alongside the 82% of requests that reload from host memory.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.SS4.p4"
+    },
+    {
+      "label": "Split pool with socket-local reads, aggregate host-to-GPU bandwidth",
+      "value": 428,
+      "unit": "GB/s",
+      "baseline": "Same relay, entire pool on socket 0",
+      "baseline_value": 254.8,
+      "conditions": "Authors’ placement microbenchmark on eight B300 GPUs, four PCIe paths per Xeon 6776P socket. Median of 30 timed trials after warmup, outside the serving engine. Routing all eight paths across sockets gave 160.8 GB/s.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.T2"
+    },
+    {
+      "label": "Single request on an idle node, median Sluice TTFT",
+      "value": 208,
+      "unit": "ms",
+      "baseline": "Multipath, same seven idle helpers with the pool on one socket",
+      "baseline_value": 310,
+      "conditions": "Authors’ Gemma-3-27B measurement on one B300 with seven B300 helpers. The request reloads 123k tokens and prefills 256 new tokens. Ten trials per relay configuration. Direct took 1,314 ms over 30 trials.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.T3"
+    },
+    {
+      "label": "Reload bandwidth with three offloads and a 25 ms pause budget",
+      "value": 363,
+      "unit": "GB/s",
+      "baseline": "Sluice with pausing disabled and three offloads in flight",
+      "baseline_value": 334,
+      "conditions": "Authors’ ablation on one Gemma-3-27B serving sequence on eight B300 GPUs in the 52% reload regime. One active reload, three concurrent offloads. The no-offload reference was 398 GB/s. This comparison measures transfer rate alone.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.SS6"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Aggregate reload bound for a pool on socket 0",
+      "expression": "B ≤ min(N β_p, β_mem, Σ_{p ∈ P_0} β_p + β_x)",
+      "latex": "B \\leq \\min\\left(N\\beta_p, \\beta_{\\mathrm{mem}}, \\sum_{p\\in P_0}\\beta_p + \\beta_x\\right)",
+      "context": "N counts participating PCIe paths, each sustaining β_p. P_0 contains the local paths. Socket 0 must supply every byte from DRAM at rate β_mem, and remote paths share one direction of the socket fabric at β_x.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S3.Ex1"
+    },
+    {
+      "label": "Ideal rate with balanced local reads",
+      "expression": "B_split = min(N β_p, 2 β_mem)",
+      "latex": "B_{\\text{split}} = \\min\\left(N\\beta_p, 2\\beta_{\\mathrm{mem}}\\right)",
+      "context": "For two equal sockets serving local reads in parallel, N PCIe paths of bandwidth β_p can draw on both DRAM budgets of β_mem each. This model leaves out setup and queueing.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S4.Ex2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 3. Direct reload cost",
+      "description": "On one B300 serving Gemma-3-27B, the median reload share of TTFT spans 64% at 16k stored and 2,560 fresh tokens to 95% at 123k stored and 256 fresh tokens. Each cell covers 30 trials.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S3.F3"
+    },
+    {
+      "label": "Figure 5. The fifth PCIe path",
+      "description": "Four local paths deliver 217.6 GB/s. Adding four peers attached to the other socket brings a single-socket pool to 254.8 GB/s, close to the 255.8 GB/s DRAM read rate in Table 1. Splitting the pool and reading locally restores near-linear scaling.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S3.F5"
+    },
+    {
+      "label": "Figure 8. Time to first token for reloading requests",
+      "description": "At 82% reloads, the log-scale markers put p90 at roughly 251 ms for Sluice, 499 ms for Multipath and 1,026 ms for Direct. These are chart estimates. Section 6.4 reports median speedups of 4.3–4.4× over Direct and p90 speedups over Multipath of 1.58×, 1.79× and 1.99× as the reload share rises from 27% to 52% to 82%.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.F8"
+    },
+    {
+      "label": "Figure 9. On-demand model loading",
+      "description": "In a separate PyTorch harness with eight links and a 19-token prompt, Sluice reduced median cold-start TTFT from 68.7 to 47.1 ms for Llama-3-8B and from 105.8 to 70.3 ms for Llama-2-13B against Multipath. Section 6.5 gives these values to one decimal place. The larger 6.2–6.7× gains use one direct link.",
+      "source_url": "https://arxiv.org/html/2612.36934v1#S6.F9"
+    }
+  ],
+  "tags": [
+    "KV cache reload",
+    "NUMA placement",
+    "LMCache",
+    "PCIe",
+    "NVLink",
+    "B300"
+  ]
+}

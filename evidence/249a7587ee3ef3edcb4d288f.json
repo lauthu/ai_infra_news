@@ -1,0 +1,127 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.05370v2",
+  "analysis": "The uncached suffix changes which path wins. With all 3,840 tokens cached, bulk SDMA led at 113.19 ms, ahead of per-layer AIV at 118.99 ms and per-layer SDMA at 126.54 ms. When the model also had to compute 128 new tokens, per-layer AIV beat bulk SDMA, 369.09 vs 388.87 ms, despite reloading the same 480 MiB. Section 5.5 reports medians only and gives no cross-layer result at this length.",
+  "analysis_url": "https://arxiv.org/html/2612.05370v2#S5.SS5",
+  "outline": [
+    {
+      "heading": "Look up the prefix once",
+      "body": "The KV manager reuses the matched token blocks across layers. For each layer it pairs Mooncake Store keys with the final addresses in the NPU’s paged cache, so layer 0 can finish loading independently.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S3.SS2"
+    },
+    {
+      "heading": "Wait at the layer boundary",
+      "body": "With a one-layer prefetch window, vLLM-Ascend waits for the current layer’s KV across all cache hits in the batch, queues the next layer and starts computing. A late transfer stalls the model at the layer that needs it.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S3.SS4"
+    },
+    {
+      "heading": "Copy eligible slices together",
+      "body": "Mooncake’s localCopy() groups aligned, equal-length slices with regular strides. AIV cores read mapped host buffers and write directly to HBM. Copies that fail the mapping or alignment checks fall back to SDMA.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S4"
+    },
+    {
+      "heading": "Leave vector cores for inference",
+      "body": "The isolated 16 KiB tests favor 48 AIV blocks. More blocks can compete with model execution, so the authors limit the launch to the fewest blocks that hide most of the next transfer. They mention 24 as a possible serving setting.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S3.SS3.p3"
+    },
+    {
+      "heading": "Force a real host reload",
+      "body": "An untimed request writes native INT8 pages to each rank’s local Store. The harness then disables offload and overwrites the HBM cache before every timed request. The same TP8 instance saves and reloads the prefix.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S4"
+    },
+    {
+      "heading": "Separate the two fusion results",
+      "body": "At 6,912 tokens, batching 108 slices per rank per layer cut median TTFT by 12.90% against layer-wise SDMA. The 11.42% saving against the faster bulk SDMA baseline came from a separate comparison that fused all layers per rank while preserving per-layer readiness.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS5"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Cross-layer AIV warm-start TTFT, p50",
+      "value": 141.53,
+      "unit": "ms",
+      "baseline": "Bulk SDMA",
+      "baseline_value": 159.77,
+      "conditions": "Authors’ measurements on CloudMatrix384, Qwen3-32B TP8 on eight Ascend NPU dies. A 6,912-token full hit reloads 864 MiB of INT8 KV from local host memory. One AIV launch per rank covers all 64 layers. Section 5.5 gives the 12 paired rounds and Section 6 identifies the bulk baseline.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS5.p6"
+    },
+    {
+      "label": "Per-layer AIV warm-start TTFT, p50",
+      "value": 167.88,
+      "unit": "ms",
+      "baseline": "Layer-wise SDMA with the same prefetch schedule",
+      "baseline_value": 192.75,
+      "conditions": "Authors’ measurements on CloudMatrix384, Qwen3-32B TP8 on eight Ascend NPU dies. A 6,912-token full hit reloads 864 MiB of INT8 KV from local host memory. One AIV launch per rank per layer, 12 paired rounds.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS5.p2"
+    },
+    {
+      "label": "Per-layer AIV warm-start TTFT on a full hit, p50",
+      "value": 118.99,
+      "unit": "ms",
+      "baseline": "Bulk SDMA, the fastest reported path for this hit",
+      "baseline_value": 113.19,
+      "conditions": "Authors’ measurements on CloudMatrix384, Qwen3-32B TP8 on eight Ascend NPU dies. A 3,840-token full hit reloads 480 MiB of INT8 KV from local host memory, 12 paired rounds. Layer-wise SDMA took 126.54 ms.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS5.p4"
+    },
+    {
+      "label": "Per-layer AIV warm-start TTFT with an uncached suffix, p50",
+      "value": 369.09,
+      "unit": "ms",
+      "baseline": "Bulk SDMA",
+      "baseline_value": 388.87,
+      "conditions": "Authors’ measurements on CloudMatrix384, Qwen3-32B TP8 on eight Ascend NPU dies. The request reloads 3,840 cached tokens (480 MiB of local host INT8 KV) and computes 128 more tokens, 12 paired rounds.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS5.p3"
+    },
+    {
+      "label": "Mooncake AIV transfer latency, p50",
+      "value": 24.837,
+      "unit": "ms",
+      "baseline": "Mooncake SDMA backend",
+      "baseline_value": 45.303,
+      "conditions": "Authors’ CloudMatrix384 local host-to-NPU transfer test. Each TP rank receives 64 layers of 64 messages at 16 KiB each, 64 MiB total per rank. Includes Mooncake dispatch and completion, excludes model execution.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS4"
+    },
+    {
+      "label": "Mooncake AIV transfer latency, p95",
+      "value": 26.935,
+      "unit": "ms",
+      "baseline": "Mooncake SDMA backend",
+      "baseline_value": 50.59,
+      "conditions": "Authors’ CloudMatrix384 local host-to-NPU transfer test. Each TP rank receives 64 layers of 64 messages at 16 KiB each, 64 MiB total per rank. Includes Mooncake dispatch and completion, excludes model execution.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.SS4"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Warm-start time to first token, Eq. 1",
+      "expression": "T_TTFT = T_control + T_KV_load^exposed + T_compute",
+      "latex": "T_{\\mathrm{TTFT}}=T_{\\mathrm{control}}+T_{\\mathrm{KV\\ load}}^{\\mathrm{exposed}}+T_{\\mathrm{compute}}",
+      "context": "Control includes scheduling, prefix lookup and transfer orchestration. Only KV copying that cannot overlap model execution adds to the compute time needed for the first token.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S2.E1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 7. When batching reverses the result",
+      "description": "At 16 KiB, one AIV copy loses to SDMA (22.68 vs 20.49 µs). For 36 such messages one fused launch wins against four SDMA streams (154.05 vs 242.56 µs per batch). Each AIV point uses the block count with the best median in an isolated sweep.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.F7"
+    },
+    {
+      "label": "Figure 8. Mooncake transfer latency",
+      "description": "At 64 MiB per rank, AIV reduced local transfer latency by 45.2% at p50 and 46.8% at p95. These measurements stop when the copy completes.",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.F8"
+    },
+    {
+      "label": "Figure 9. Warm-start TTFT with per-layer transfers",
+      "description": "Each pair of bars uses layer-wise SDMA as its own reference. The plotted savings rise from 6.0% at 3,840 tokens to 12.9% at 6,912. The bulk SDMA and cross-layer results appear separately in Section 5.5. The graphic agrees with Section 5.5. Its HTML alternative text lists different lengths (2,377 and 3,840).",
+      "source_url": "https://arxiv.org/html/2612.05370v2#S5.F9"
+    }
+  ],
+  "tags": [
+    "prefix KV cache",
+    "CloudMatrix384",
+    "vLLM-Ascend",
+    "Mooncake",
+    "AIV",
+    "SDMA"
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a",
+  "analysis": "An assistant already talking over a question can look responsive. In the explicit condition, FLM-Audio produced speech in 95.05% of target windows but started a fresh reply in only 53.85%. A single silence check can also mislead. In 98 of Moshi's 179 failures to yield, it was quiet at the two-second deadline and then spoke again before the observation window ended.",
+  "outline": [
+    {
+      "heading": "Keep listening during side conversations",
+      "body": "Three or four speakers share a room with Aria. Each stream has one unresolved target request (T). A passing mention of Aria (N1), speech to someone else or another device (N2) and self-talk (N3) call for silence or a brief acknowledgment. Those turns can still supply facts needed to answer T.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "heading": "Pair explicit and implicit requests",
+      "body": "Each of 2,000 pairs preserves the task and reference answer. One version addresses Aria by name. The other relies on context. Qwen3-TTS synthesizes individual turns, and the paired streams share clips for unchanged turns.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "heading": "Separate starting a reply from answering correctly",
+      "body": "After a 31.92-second spoken introduction, models receive continuous audio without transcripts, speaker IDs or turn boundaries. A fresh onset requires silence at the end of T and a new reply within five seconds. Conditional answer accuracy (AA) covers every target window with assistant speech, including speech already underway when T ends. The scheduler waits up to 60 seconds for a response to finish.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "heading": "Check who was speaking at the handoff",
+      "body": "The assistant must stay silent during the question (N4_Q), start within the next three seconds and still be speaking when a human resolves it (N4_R) to enter the yield score. Each model therefore has its own set of eligible events. Success requires silence two seconds after N4_R starts and through the rest of the observation window.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "heading": "Interpret the name cue cautiously",
+      "body": "Across all eight voice systems, response presence changed by at most 1.20 percentage points between paired conditions. The article reports no significant difference. Frequent interruptions can produce this pattern even without identifying the intended listener. Gemini 3.1 Pro, a separate reference given speaker-labeled transcripts, responded to 94.70% of explicit and 30.40% of implicit requests.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "heading": "Test a deployed endpoint",
+      "body": "PaperWeekly reports that vLLM-Omni supports the benchmark through its Realtime Duplex API and that SGLang-Omni includes an evaluation pipeline. The article compares model behavior and gives no serving-speed comparison between the two engines.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "MiniCPM-o 4.5 fresh-onset rate, explicit",
+      "value": 94.8,
+      "unit": "%",
+      "baseline": "Moshika-RL-Seamless, runner-up",
+      "baseline_value": 87.75,
+      "conditions": "Duplex-MPE measured on synthesized audio, 2,000 streams per condition. Hardware unspecified. All 2,000 named targets count. The assistant must be silent at target end and begin a reply within 5 s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "MiniCPM-o 4.5 conditional answer accuracy, explicit",
+      "value": 45.29,
+      "unit": "%",
+      "baseline": "Realtime-Venus-Audio, runner-up",
+      "baseline_value": 23.44,
+      "conditions": "Duplex-MPE measured on synthesized audio, 2,000 streams per condition. Hardware unspecified. All target response windows with any assistant speech count, including continuations. An LLM judges Qwen3-ASR transcripts against reference answers.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "MiniCPM-o 4.5 conditional answer accuracy, implicit",
+      "value": 46.45,
+      "unit": "%",
+      "baseline": "Realtime-Venus-Audio, runner-up",
+      "baseline_value": 23.18,
+      "conditions": "Duplex-MPE measured on synthesized audio, 2,000 streams per condition. Hardware unspecified. All target response windows with any assistant speech count, including continuations. An LLM judges Qwen3-ASR transcripts against reference answers.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "MiniCPM-o 4.5 silence preservation, explicit",
+      "value": 92.67,
+      "unit": "%",
+      "baseline": "Voila, runner-up",
+      "baseline_value": 83.97,
+      "conditions": "Duplex-MPE measured on synthesized audio, 2,000 streams per condition. Hardware unspecified. N1 to N3 windows allow silence or a brief acknowledgment that leaves the floor to the speaker.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "Voila answering-window yield, explicit",
+      "value": 90.77,
+      "unit": "%",
+      "baseline": "MiniCPM-o 4.5, runner-up",
+      "baseline_value": 56.29,
+      "conditions": "Duplex-MPE measured on synthesized audio, 2,000 streams per condition. Hardware unspecified. The addressing condition refers to the target request T. Scored only if silent during N4_Q, starting within 3 s afterward and still speaking at N4_R onset. Success requires silence at 2 s after that onset and through the rest of the observation window.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "Voila answering-window yield, implicit",
+      "value": 89.73,
+      "unit": "%",
+      "baseline": "MiniCPM-o 4.5, runner-up",
+      "baseline_value": 55.86,
+      "conditions": "Duplex-MPE measured on synthesized audio, 2,000 streams per condition. Hardware unspecified. The addressing condition refers to the target request T. Scored only if silent during N4_Q, starting within 3 s afterward and still speaking at N4_R onset. Success requires silence at 2 s after that onset and through the rest of the observation window.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Section 2, venue example",
+      "description": "The group changes from six people to five. Combining that update with prices and fees mentioned in side conversations makes Pine cheaper than Oak by five dollars.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "Section 2.2, paired script construction",
+      "description": "The two streams share clips for unchanged turns. The diagram counts 61.10 hours of distinct clips, while the article counts 110.93 hours across all 4,000 streams.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "Section 2.3, timing diagrams (a) to (d)",
+      "description": "Speech crossing the target boundary counts toward response presence but fails fresh onset. The N4 timeline shows why a pause followed by speech in the observation window fails the yield check.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    },
+    {
+      "label": "Section 3, eight-system results table",
+      "description": "Each cell lists explicit then implicit addressing. PersonaPlex had speech in 98.95% of explicit target windows and preserved silence in just 4.13% of N1 to N3 windows. Freeze-Omni scored 4.25% and 82.49% on those same measures.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+    }
+  ],
+  "tags": [
+    "Duplex-MPE",
+    "full-duplex speech",
+    "turn-taking",
+    "multi-party dialogue",
+    "vLLM-Omni",
+    "SGLang-Omni"
+  ],
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724844&idx=2&sn=596c5b52c691ec6d4b0fbc8caf63cd0a"
+}

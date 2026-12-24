@@ -1,0 +1,134 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0",
+  "analysis": "Among the labeled AgentX points, a target of at least 120 tokens/s/user allows 60.4K tokens/s/GPU at 120.2 per user. Raising the target to 125 excludes even the 54.2K point at 123.9, leaving 12.9K at 129 as the best qualifying result. The chart pools eight layouts and leaves the intermediate configurations unspecified.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#performance",
+  "outline": [
+    {
+      "heading": "Shared weights, separate attention state",
+      "body": "vLLM maps 78 stored decoder layers to 106 execution slots. Paired slots share weights, so vLLM handles quantization and expert load balancing once. Each slot owns its attention and KV state.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#vllm-integration--optimization"
+    },
+    {
+      "heading": "One softmax over two KV banks",
+      "body": "The second pass skips indexing. It reads up to 2,048 positions selected on the first pass and its own latest 128 tokens. Merging the two attention states in 512 dimensions lets vLLM apply W_UV once.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#model-architecture"
+    },
+    {
+      "heading": "Small batches on Blackwell",
+      "body": "A CuTe DSL kernel combines all-reduce, residual addition, RMSNorm, quantization and any loop update. Automatic selection requires TP of at least two with DP, EP and PP disabled. Above 128 tokens per step, vLLM uses stock decode.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#vllm-integration--optimization"
+    },
+    {
+      "heading": "Speculation after disaggregated prefill",
+      "body": "DFlash2 reads five execution slots, including slot 106. Prefill builds the drafter’s KV cache and sends it with the model cache over NIXL, so speculation can start on the first decode token.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#vllm-integration--optimization"
+    },
+    {
+      "heading": "KV placement on Ascend",
+      "body": "HiSparse keeps the main first-pass cache on the host and the window on device. On Ascend 950, QSMLA reads both banks in one call and combines their softmax statistics in FP32.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#huawei-ascend"
+    },
+    {
+      "heading": "Rollout and trainer agreement",
+      "body": "With VLLM_BATCH_INVARIANT=1, the team compares vLLM rollout log probabilities with Megatron-LM’s forward pass. After each step it merges rank-32 LoRA updates, requantizes to MXFP8 and sends the weights to vLLM over CUDA IPC.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#zero-mismatch-rl-on-day-0"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "P50 decode step, one session",
+      "value": 8.9,
+      "unit": "ms",
+      "baseline": "Stock decode at one session",
+      "baseline_value": 12.8,
+      "conditions": "GLM-5.4 MXFP8 on GB300, aggregated TP8 across two trays, NVFP4 KV, 32K prompts, DFlash2 K=5. Specialized decode, six tokens per step.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#vllm-integration--optimization"
+    },
+    {
+      "label": "P50 decode step, 16 sessions",
+      "value": 24.69,
+      "unit": "ms",
+      "baseline": "Stock decode at 16 sessions",
+      "baseline_value": 28.64,
+      "conditions": "GLM-5.4 MXFP8 on GB300, aggregated TP8 across two trays, NVFP4 KV, 32K prompts, DFlash2 K=5. Specialized decode, 96 tokens per step.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#vllm-integration--optimization"
+    },
+    {
+      "label": "Single-session interactivity, 1/P90 inter-token latency",
+      "value": 465.1,
+      "unit": "tokens/s/user",
+      "baseline": "Highest labeled interactivity, no matched control",
+      "conditions": "Unofficial AgentX replay on GB300 NVL72, Dynamo + vLLM, GLM-5.4 MXFP8, roughly 300K input and 2K output tokens, about 97% prefix hits. One PCP4×DCP4 prefill plus TP8 decode on 12 GPUs. DFlash2 K=7, synthetic acceptance length 5.02 from SPEED-Bench coding. P90 time to first token was 1.19 s.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#performance"
+    },
+    {
+      "label": "Input plus output throughput, 512 sessions",
+      "value": 65.6,
+      "unit": "K tokens/s/GPU",
+      "baseline": "Highest labeled throughput, no matched control",
+      "conditions": "Unofficial AgentX replay on GB300 NVL72, Dynamo + vLLM, GLM-5.4 MXFP8, roughly 300K input and 2K output tokens, about 97% prefix hits. Five prefill instances feed DEP16 decode. DFlash2 K=5, synthetic acceptance length 4.34 from SPEED-Bench coding. Interactivity (1/P90 inter-token latency) reaches 109.9 tokens/s/user.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#performance"
+    },
+    {
+      "label": "Fused dual-bank decode kernel per layer",
+      "value": 23.1,
+      "unit": "µs",
+      "baseline": "Reported reference, exact kernel unspecified",
+      "baseline_value": 28.6,
+      "conditions": "GLM-5.4 on AMD Instinct MI350 (gfx950), AITER with FP8 KV, C=16. The post omits the timing percentile and prompt length.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#amd-instinct-mi350-rocm-gfx950"
+    },
+    {
+      "label": "Generated tokens with unequal log probabilities",
+      "value": 0,
+      "unit": "tokens",
+      "baseline": "Megatron-LM (mLite) trainer compared with vLLM rollout",
+      "conditions": "18.6M generated tokens over the first 41 LoRA RL steps on 32 GB200 GPUs. GLM-5.4 MXFP8, rank 32, VLLM_BATCH_INVARIANT=1, DAPO-Math-17K, 256 responses per step.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#zero-mismatch-rl-on-day-0"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Gated residual update",
+      "expression": "x_{k+1} = x_k + \\beta_k \\, (z_k - x_k)",
+      "context": "Cycle k starts with x_k and produces raw output z_k. The gate β_k = σ(gate(RMSNorm(x_k))) sets how much of the change enters the next residual state.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#model-architecture"
+    },
+    {
+      "label": "AgentX interactivity",
+      "expression": "I = \\frac{1}{\\mathrm{P90}(\\mathrm{ITL})}",
+      "context": "ITL is inter-token latency in seconds. The authors invert its 90th percentile to obtain I in tokens per second per user.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#performance"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1, looped decoder",
+      "description": "Layers 26–53 repeat between a 26-layer prelude and a 24-layer coda. The first pass runs one full indexer per four layers.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#model-architecture"
+    },
+    {
+      "label": "PCP4 × DCP4 prefill",
+      "description": "The same four GB300 GPUs share prompt computation and hold KV in 64-token stripes. The layout requires disabling loop_kv_cache_swa.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#vllm-integration--optimization"
+    },
+    {
+      "label": "AgentX frontier, December 13",
+      "description": "The authors replayed 393 Claude Code sessions and excluded points above 1% request errors. Of 26 points across eight layouts, ten appear on the plotted frontier. At 465.1 tokens/s/user, throughput is 2.1K tokens/s/GPU.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#performance"
+    },
+    {
+      "label": "Log probabilities and training reward",
+      "description": "The mismatch count stays at zero for all 41 steps while batch reward fluctuates. This checks numerical agreement over the reported run.",
+      "source_url": "https://vllm.ai/blog/2026-12-23-glm54-day0#zero-mismatch-rl-on-day-0"
+    }
+  ],
+  "tags": [
+    "GLM-5.4",
+    "vLLM",
+    "dual-bank attention",
+    "DFlash2",
+    "AgentX",
+    "LoRA"
+  ]
+}

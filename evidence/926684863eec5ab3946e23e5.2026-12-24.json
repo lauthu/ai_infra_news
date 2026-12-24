@@ -1,0 +1,125 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88",
+  "analysis": "The 90% service target changes which throughput counts. DeepInfer completed 5.88 qualifying requests/s at 10 QPS, but only 60.9% passed. Its highest passing load was 3.8 QPS, with 3.64 qualifying completions/s. The specialized engine reached 12.22 at 13 QPS. Linear interpolation between measured loads gives a smaller 2.56× ratio for arrival capacity. The two engines perform similarly at light load, and both miss the target at 14 QPS.",
+  "outline": [
+    {
+      "heading": "Specialize prefill for Flash",
+      "body": "The first 20 layers build a global cache that the last 20 reuse. Prefill cards load only the first 20 layers. All eight cards share a sparsely accessed 189 GB table in host memory. The team trades away compatibility with DeepSeek Pro to exploit this layout.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "heading": "Keep long prompts from stalling decode",
+      "body": "Separate card groups handle prefill and decode within one server. The scheduler uses queue depth to decide when to release short requests and when to group long prompts for parallel processing. This reduces the time short jobs spend waiting for slower peers.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "heading": "Move state directly between cards",
+      "body": "Tiered device memory allocation and vocabulary sharding raise the reported cache budget from 1 GB to over 5 GB per card. Direct transfers over the Ascend interconnect cut the reported prefill-to-decode handoff from about 7 ms to 0.75 ms. The article gives no separate end-to-end gain for that change.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "heading": "Check which DeepInfer ran",
+      "body": "Both engines used identical weights on CANN 9.2.1 with 28 Cube cores, 56 Vector cores and 96 GB HBM per card. The team adapted open-source DeepInfer from its 32-core, 140 GB configuration while retaining its default 70/100 scheduling policy, ZOS and inference logic. The comparison covers the full set of changes.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "heading": "Time requests from scheduled arrival",
+      "body": "Each load used 32 warmup requests and zero prefix-cache hits. Online time to first token includes engine queues and excludes public network transfer and client rendering. At 10 QPS, the specialized engine missed zero first-token deadlines versus 391 for DeepInfer across 1,000 requests each. Other latency criteria still matter.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "heading": "Change table placement on B200",
+      "body": "KernelCAT produced a separate design for eight B200 GPUs. It shards the FP8 table across GPU memory and uses NVLink for remote reads and asynchronous state transfers. The team reports 26.1% higher peak online goodput and 40.4% higher offline net throughput per GPU against a tuned DeepInfer baseline.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Specialized engine service target pass rate at 10 QPS",
+      "value": 99.5,
+      "unit": "%",
+      "baseline": "Open-source DeepInfer with hardware adaptations and default 70/100 scheduling",
+      "baseline_value": 60.9,
+      "conditions": "DeepSeek-V4.1-Flash-1017 on one 8-card Ascend 950DT server. 75% short ShareGPT and 25% long LongBench inputs, zero prefix hits. Simulated arrivals. Short/long TTFT ≤ 2/4 s, TPOT ≤ 35 ms and p95 step interval ≤ 120 ms. Measured at 1,000 requests per engine.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Specialized engine online goodput",
+      "value": 12.22,
+      "unit": "qualifying requests/s",
+      "baseline": "Open-source DeepInfer with hardware adaptations and default 70/100 scheduling",
+      "baseline_value": 3.64,
+      "conditions": "DeepSeek-V4.1-Flash-1017 on one 8-card Ascend 950DT server. 75% short ShareGPT and 25% long LongBench inputs, zero prefix hits. Simulated arrivals. Short/long TTFT ≤ 2/4 s, TPOT ≤ 35 ms and p95 step interval ≤ 120 ms. Highest measured loads passing the 90% requirement, 13 vs 3.8 QPS with 97.0% vs 97.2% passing.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Specialized engine estimated arrival capacity",
+      "value": 13.14,
+      "unit": "QPS",
+      "baseline": "Open-source DeepInfer with hardware adaptations and default 70/100 scheduling",
+      "baseline_value": 5.14,
+      "conditions": "DeepSeek-V4.1-Flash-1017 on one 8-card Ascend 950DT server. 75% short ShareGPT and 25% long LongBench inputs, zero prefix hits. Simulated arrivals. Short/long TTFT ≤ 2/4 s, TPOT ≤ 35 ms and p95 step interval ≤ 120 ms. The authors linearly interpolated the arrival rate at 90% compliance between tested loads.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Specialized engine peak output per card",
+      "value": 188.3,
+      "unit": "tokens/s",
+      "baseline": "Open-source DeepInfer with hardware adaptations and default 70/100 scheduling",
+      "baseline_value": 149.21,
+      "conditions": "DeepSeek-V4.1-Flash-1017 on one 8-card Ascend 950DT server. 75% short ShareGPT and 25% long LongBench inputs, zero prefix hits. Offline stress test at each engine's highest passing concurrency, 39 vs 23 streams. Median per-request decode rate ≥ 55 tokens/s and short/long p90 TTFT ≤ 2/4 s. Rates average all eight cards.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Specialized engine full-load input per card",
+      "value": 6241.94,
+      "unit": "tokens/s",
+      "baseline": "Open-source DeepInfer with hardware adaptations and default 70/100 scheduling",
+      "baseline_value": 4945.99,
+      "conditions": "DeepSeek-V4.1-Flash-1017 on one 8-card Ascend 950DT server. 75% short ShareGPT and 25% long LongBench inputs, zero prefix hits. Offline stress test at each engine's highest passing concurrency, 39 vs 23 streams. Median per-request decode rate ≥ 55 tokens/s and short/long p90 TTFT ≤ 2/4 s. Rates average all eight cards.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "B200 peak online goodput index",
+      "value": 126.1,
+      "unit": "index",
+      "baseline": "Tuned DeepInfer on the same B200 server",
+      "baseline_value": 100,
+      "conditions": "Separate eight-GPU DeepSeek-V4.1-Flash benchmark with mixed short and long requests. The B200 table normalizes qualifying completions per second to DeepInfer. The article gives no absolute rates or live traffic measurements.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Ascend 950DT performance table and test notes",
+      "description": "Online tests score each request against first-token, per-token and streaming deadlines. The matched 10 QPS result differs by 38.6 percentage points. Offline tests instead use median decode speed and p90 first-token latency, allowing 39 versus 23 concurrent streams.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Service target attainment versus scheduled arrivals",
+      "description": "DeepInfer falls from 97.2% at 3.8 QPS to 89.7% at 5.2 QPS. The specialized engine passes at 13 QPS, then drops to roughly 47% at 14 QPS by visual estimate. Neither interpolated capacity is a tested point.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Qualifying completions versus scheduled arrivals",
+      "description": "The curves nearly coincide through 3 QPS. DeepInfer's labeled 5.88 qualifying requests/s at 10 QPS lies above its 3.64 qualifying requests/s at 3.8 QPS, but the higher load fails the overall service target.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    },
+    {
+      "label": "Eight-GPU B200 comparison",
+      "description": "With tuned DeepInfer set to 100 for each row, the specialized engine scores 126.1 for peak online goodput, 138.7 for arrival capacity, 140.4 for offline net throughput per GPU and 140.0 for maximum qualifying concurrency.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+    }
+  ],
+  "tags": [
+    "DeepSeek-V4.1-Flash",
+    "Ascend 950DT",
+    "DeepInfer",
+    "KernelCAT",
+    "prefill-decode disaggregation",
+    "goodput",
+    "B200"
+  ],
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88"
+}
