@@ -1,0 +1,49 @@
+{
+  "edition": "2026-12-25",
+  "source_id": "c65fdced01abb5267a566f1d",
+  "original_url": "https://github.com/vllm-project/vllm/releases/tag/v0.36.0",
+  "reviewed_on": "2026-12-25",
+  "changes": "The feed excerpt mentioned only release images and left availability unclear. The two commits also cover nightly tags and show how mirroring can be skipped or fail while the release job succeeds. The reported release test used an earlier version in a test namespace.",
+  "headline": "Mirror release images to Hugging Face container registries",
+  "summary": "A successful Docker Hub release can still leave the Hugging Face mirror empty or stale. The two commits between vLLM v0.36.0rc2 and v0.36.0 add optional mirroring for nightly and release images. Release jobs copy a versioned Docker Hub image first, then create aliases such as latest on Hugging Face. The helper skips the copy if it cannot obtain a token. A mirror failure or timeout only triggers a warning, so deployments should check the specific tag and platform they need.",
+  "analysis": "Using the versioned source prevents a concurrent update to latest from changing which image the job copies. The release wrapper gives each mirror invocation 20 minutes before sending a termination signal. A slow mirror can therefore delay the job even though its failure does not block publication.",
+  "analysis_url": "https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94#diff-78d7c3487f449ec063a3b5d48bba922c149f2d195b8680e6df3e7c523cefb0b6",
+  "outline": [
+    {
+      "heading": "Release image families",
+      "body": "The release script calls the mirror after publishing each enabled image family. It covers default CUDA, optional EFA, ROCm including base images, XPU and CPU. The ROCm image and its base have separate mirror calls.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94#diff-78d7c3487f449ec063a3b5d48bba922c149f2d195b8680e6df3e7c523cefb0b6"
+    },
+    {
+      "heading": "One upload per image",
+      "body": "The helper pushes the versioned image once. It creates the remaining tags from that destination image with Docker Buildx, avoiding another upload for each alias.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/770a0d5eab903ce8c34f7fd24334cb190dabae94#diff-6e3863377e29a4fed4196e14bef9038ae4f645660255387a588ef209f8edf4d4"
+    },
+    {
+      "heading": "Platforms and layer compression",
+      "body": "The helper inspects the source platforms and asks BuildKit to emit uncompressed layers for deduplication on the Xet backend. It exits successfully if neither the environment nor Buildkite supplies a registry token.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/99a0ba60f2263e7ebbc1a441f771ec79035efaee#diff-6e3863377e29a4fed4196e14bef9038ae4f645660255387a588ef209f8edf4d4"
+    },
+    {
+      "heading": "Nightly retention",
+      "body": "The CUDA, CPU and XPU nightly jobs mirror the moving nightly tags. Commit-specific nightly tags stay on Docker Hub because the Hugging Face side lacks a cleanup policy, according to the nightly PR.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/71251#issue-6739775034"
+    },
+    {
+      "heading": "What the release test covered",
+      "body": "The release PR reports testing latest and v0.34.0 in a test namespace. That check leaves the availability of any particular v0.36.0 image in the public registry unverified.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/71253#issue-6739809621"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "vLLM",
+    "Buildkite",
+    "Docker Hub",
+    "Hugging Face",
+    "BuildKit",
+    "container images"
+  ]
+}

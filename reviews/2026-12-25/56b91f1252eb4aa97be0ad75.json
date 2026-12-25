@@ -1,0 +1,80 @@
+{
+  "edition": "2026-12-25",
+  "source_id": "56b91f1252eb4aa97be0ad75",
+  "original_url": "https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc2",
+  "reviewed_on": "2026-12-25",
+  "changes": "The archived comparison left the DeepEP installation scope and memory limit open. The Dockerfile ties this wheel to CI. The tagged code uses 65,536 patches, twice the threshold in the original PR description, and permits an oversized segment. The B300 measurements cover the PR revision with the same vision code as rc2 and show the cost in tower time.",
+  "headline": "ROCm DeepEP update and MiniMax-M3 memory optimization",
+  "summary": "Two fixes landed between vLLM v0.36.0rc1 and v0.36.0rc2. The ROCm test image picks up a DeepEP fix for an intranode combine deadlock under skewed routing. MiniMax-M3 now processes large eager vision batches in groups of independent segments. In a pre-merge test on eight B300 GPUs at TP8, the PR reports that peak vision tower memory including inputs fell from 6.66 to 2.76 GiB for ten videos, while tower time rose from 235 to 262 ms versus main.",
+  "analysis": "On the same ten videos, the 32,768-patch prototype used less tower memory than the 65,536-patch version (2.12 vs 2.76 GiB) but took longer (313 vs 262 ms). Both brought startup peak activation memory from 6.47 to 3.57 GiB because the tower no longer set that peak. The comparison supplies no H200 retest or end-to-end serving latency for this change.",
+  "analysis_url": "https://github.com/vllm-project/vllm/pull/77106#issuecomment-7987204390",
+  "outline": [
+    {
+      "heading": "Which ROCm builds pick up the fix",
+      "body": "The ROCm Dockerfile changes DEEPEP_BRANCH from 0f63d3e9 to e38ca42b. In the full Dockerfile, lines 385–393 install the wheel in test-deps for CI. The vllm-openai serving stage at line 614 inherits runtime directly, so operators should check their installed DeepEP revision.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/452a79aa358b36db10e29bd7b6698d81c4bba8c6#diff-b80b2afad91699c5bec91d39292cb90f4045b4dd4badd2feba3b7a4640d9be4a"
+    },
+    {
+      "heading": "Why skewed routing could hang",
+      "body": "A full queue for one destination could block senders for another at a block-wide barrier. DeepEP restores a per-rank barrier. In the PR author’s local two-rank MI355X test, the old build hung on the first iteration and the new build passed all 100.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/76844#issue-7183707065"
+    },
+    {
+      "heading": "When the patch budget can be exceeded",
+      "body": "MiniMax-M3 chunks only when encoder_metadata is absent and the input exceeds 65,536 unmerged patches. A larger individual segment runs alone because attention spans the segment. The projector can still split the resulting hidden states. Encoder CUDA graphs retain their existing path.",
+      "source_url": "https://github.com/vllm-project/vllm/commit/a0c6a959be5875d0f62c08537dc24b8fc2412b84#diff-bf04f5f7477c508c395c3caec6283963cc82739f1340b1e9641fbf20d1006022"
+    },
+    {
+      "heading": "Numerical limits",
+      "body": "The PR reports bitwise agreement with main at TP1. At TP8 the differences were at most 0.44% of the largest output value. Dynamic FP8 attention can also update its scales on each pass, so changing the number of passes may affect outputs.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/77106#issuecomment-7987204390"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Vision tower peak memory including inputs",
+      "value": 2.76,
+      "unit": "GiB",
+      "baseline": "Unchunked main in the same PR comparison, revision unspecified",
+      "baseline_value": 6.66,
+      "conditions": "PR measurement of MiniMax-M3 at 1feecfb1a2 on eight B300 GPUs, TP8, 65,536-patch threshold. Ten-video startup batch with real vision weights.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/77106#issuecomment-7987204390"
+    },
+    {
+      "label": "Vision tower time",
+      "value": 262,
+      "unit": "ms",
+      "baseline": "Unchunked main in the same PR comparison, revision unspecified",
+      "baseline_value": 235,
+      "conditions": "PR measurement of MiniMax-M3 at 1feecfb1a2 on eight B300 GPUs, TP8, 65,536-patch threshold. Ten-video startup batch with real vision weights. Timing statistic unspecified.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/77106#issuecomment-7987204390"
+    },
+    {
+      "label": "Peak activation memory at startup",
+      "value": 3.57,
+      "unit": "GiB",
+      "baseline": "Unchunked main in the same PR comparison, revision unspecified",
+      "baseline_value": 6.47,
+      "conditions": "PR measurement of MiniMax-M3 at 1feecfb1a2 on eight B300 GPUs, TP8, 65,536-patch threshold. Startup profiling across the model, distinct from the tower measurement including inputs.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/77106#issuecomment-7987204390"
+    },
+    {
+      "label": "DeepEP combine test iterations passed",
+      "value": 100,
+      "unit": "iterations",
+      "baseline": "0f63d3e9 hung on iteration zero in the same container",
+      "conditions": "PR author’s local reproducer on MI355X at e38ca42b. Two ranks, 16,384 tokens, hidden size 2,048, 60 experts, top 4, 20 SMs. The first half of each channel routed locally. All 100 iterations passed.",
+      "source_url": "https://github.com/vllm-project/vllm/pull/76844#issue-7183707065"
+    }
+  ],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "vLLM",
+    "ROCm",
+    "DeepEP",
+    "MiniMax-M3",
+    "vision encoder",
+    "activation memory"
+  ]
+}

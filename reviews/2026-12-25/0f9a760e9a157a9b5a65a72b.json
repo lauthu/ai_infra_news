@@ -1,0 +1,136 @@
+{
+  "edition": "2026-12-25",
+  "source_id": "0f9a760e9a157a9b5a65a72b",
+  "original_url": "https://arxiv.org/abs/2612.40458v1",
+  "reviewed_on": "2026-12-25",
+  "changes": "The original outline assigned the 3.0–19.9× TTFT reduction to DeepSeek and Llama. Section 5.2 reports it for GLM-5.3 on RAG at matched input throughput. The separate 3.13× peak compares DeepSeek-V4-Pro RAG throughput at matched mean TTFT. Figure 9 shows a much smaller gap to FlexKV. The near-GPU result measures GLM prefill without metadata lookup, and short suffixes leave far less compute to hide the transfer. The colocated TPOT results concern GLM Agent, a separate workload.",
+  "headline": "Rivus: Out of HBM? Serving Infinite Remote CPU KV Cache at Local GPU Speed",
+  "summary": "Rivus lets a GPU reuse prefixes held in another server’s DRAM. The source CPU packs scattered KV pages by layer and streams them directly into GPU memory as prefill runs. On GLM-5.3 with H200s, the authors measured just 0.3–4.8% extra prefill latency over GPU-resident prefixes of 16K–128K tokens when computing 2,048–8,192 new tokens. That test excludes metadata lookup. With a 16K prefix and only 128 new tokens, the penalty reached 52%. In four-node Agent serving, Rivus sustained up to 1.46× Mooncake’s input throughput at matched mean time to first token.",
+  "analysis": "Section 5.2 reports throughput ratios of 1.22–3.13× for DeepSeek-V4-Pro on RAG at 0.4–0.6 s mean time to first token (TTFT). At 0.6 s, linear interpolation in Figure 9 gives roughly 910K input tokens/s for Rivus, 800K for FlexKV, 750K for Mooncake and 290K for LMCache. That implies about 1.14× the throughput of FlexKV, the fastest baseline there, and 3.13× that of LMCache. At 0.4 s, the same method gives about 1.22× against FlexKV. These are chart estimates.",
+  "analysis_url": "https://arxiv.org/html/2612.40458v1#S5.F9",
+  "outline": [
+    {
+      "heading": "Overlap transfers with the request that needs them",
+      "body": "Fetching each layer’s scattered pages separately can exhaust NIC operation capacity. Fetching all layers into the receiver’s DRAM first leaves only queue time to hide that network transfer. A lightly loaded worker has little queue time to spare.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S2.SS4"
+    },
+    {
+      "heading": "Pack on the source CPU and restore on the GPU",
+      "body": "Workers gather each layer’s slices into a ring sized to stay in the CPU’s last-level cache. GPUDirect RDMA writes the chunks to a small GPU ring. Each source signals readiness after all its writes for the layer complete. RestoreKVLayer scatters the data into GPU pages inside the existing KV write kernel and frees the slot.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S3.SS2"
+    },
+    {
+      "heading": "Budget bandwidth against layer deadlines",
+      "body": "The prefill worker estimates one rate for the batch and divides the load budget among sources by matched block count. The planner checks prefix loads in forward layer order and prefill-to-decode transfers in reverse order. Both stream forward. Senders give background offloads spare capacity and scale urgent flows proportionally if they alone exceed link capacity.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S3.SS3"
+    },
+    {
+      "heading": "Protect prefixes split across nodes",
+      "body": "While a request waits, the metadata master pins its longest cached prefix and the requester calls OpenStream on each source. Bypassing destination DRAM can leave a new suffix on a different host from its parent. The master can evict the last copy of a block only if it is unpinned and has no cached descendants anywhere in the pool. Section 5.4 allows extra replicas to be evicted freely.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S3.SS4"
+    },
+    {
+      "heading": "Compare three cache systems on warm workloads",
+      "body": "The authors preloaded CPU caches and varied Poisson arrival rates. Each of four nodes had eight H200s and eight 400 Gb/s InfiniBand NICs. All models used TP=8 and FP8 KV. The three SGLang v0.5.22 baselines used wait_complete remote prefetching and Strata for local loads. Mooncake is the KV store for Kimi. LMCache and FlexKV ran in peer-to-peer mode.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.SS1"
+    },
+    {
+      "heading": "Account for routing and the throughput denominator",
+      "body": "In disaggregated Agent and RAG serving, two nodes handled prefill and two handled decode. Rivus used a load-balancing threshold of 1.0 and the baselines used 1.5 to favor cache affinity. The comparison includes this routing difference. Input throughput counts cached tokens. Conversation used one prefill node and three decode nodes.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.SS2.p1"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Peak relative input throughput at matched mean TTFT",
+      "value": 1.46,
+      "unit": "×",
+      "baseline": "Mooncake, the strongest GLM-5.3 Agent baseline in this comparison",
+      "conditions": "Author-reported peak ratio from a measured Open-SWE-Traces sweep with GLM-5.3, FP8 KV and TP=8. Two prefill and two decode nodes each had eight H200s. The authors matched mean TTFT within 1.0–1.2 s and counted cached inputs. They do not identify the exact TTFT for this peak. Routing thresholds were 1.0 for Rivus and 1.5 for Mooncake.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.SS2.p2"
+    },
+    {
+      "label": "P99 TTFT at each system’s best routing threshold",
+      "value": 0.62,
+      "unit": "s",
+      "baseline": "Mooncake at threshold 1.5",
+      "baseline_value": 1.3,
+      "conditions": "Measured on GLM-5.3 with FP8 KV and TP=8 at moderate Agent load across four colocated nodes with eight H200s each. The sweep covered 1.0–3.0. At Rivus’s optimum of 1.0, Mooncake took 1.85 s. The paper does not specify the arrival rate for this sweep.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F12.fig1"
+    },
+    {
+      "label": "Remote prefill overhead over local HBM with 2K new tokens",
+      "value": 4.8,
+      "unit": "%",
+      "baseline": "Mooncake remote prefill overhead over local HBM",
+      "baseline_value": 289,
+      "conditions": "Measured on GLM-5.3 with FP8 KV and TP=8 on eight H200s per node. The entire 128K-token prefix was in a remote host’s DRAM or in local GPU memory. Both percentages exclude the metadata lookup.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F12.sf2"
+    },
+    {
+      "label": "Remote prefill overhead over local HBM with 128 new tokens",
+      "value": 52,
+      "unit": "%",
+      "baseline": "Mooncake remote prefill overhead over local HBM",
+      "baseline_value": 105,
+      "conditions": "Measured on GLM-5.3 with FP8 KV and TP=8 on eight H200s per node. The entire 16K-token prefix was in a remote host’s DRAM or in local GPU memory. Figure 12b rounds both percentages and excludes metadata lookup.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F12.sf2"
+    },
+    {
+      "label": "Simulated P99 egress demand on the busiest node after replication",
+      "value": 246,
+      "unit": "GB/s",
+      "baseline": "RAG without hot-document replication",
+      "baseline_value": 388,
+      "conditions": "A 64-node simulation replayed four-node H200 transfer traces in 200 ms intervals. RAG document popularity followed a Zipf distribution with exponent 1.0. Replicating the hottest 5% of documents in prefill hosts’ DRAM still left P99 demand above the 200 GB/s capacity. This simulation assesses bandwidth demand only.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.SS4.p5"
+    },
+    {
+      "label": "Mean TTFT with local CPU cache on Ascend",
+      "value": 0.94,
+      "unit": "s",
+      "baseline": "SGLang HiCache with NPU-assisted loading",
+      "baseline_value": 1.23,
+      "conditions": "Measured at 94K input tokens/s on the Agent workload with BF16 Qwen3-235B-A22B, TP=8 and eight Ascend 950DT NPUs on one Atlas 850E. Prefill and decode shared the node. All host hits were local.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.SS6.p7"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Predicted execution time for layer ℓ",
+      "expression": "t̂_ℓ = α_ℓ + β_ℓ Q + γ_ℓ H + δ_ℓ Q²",
+      "context": "For request i, p_i counts cached prefix tokens and q_i counts new tokens. Q sums q_i across the batch and H sums p_i q_i. At startup Rivus fits four coefficients per layer by least squares on synthetic batches. These predictions determine how much time each transfer can overlap with compute.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S3.Ex1",
+      "latex": "\\widehat{t}_{\\ell}=\\alpha_{\\ell}+\\beta_{\\ell}Q+\\gamma_{\\ell}H+\\delta_{\\ell}Q^{2}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 9 · GLM-5.3 on RAG",
+      "description": "At about 261K input tokens/s, the plotted markers indicate roughly 0.18 s mean TTFT for Rivus and 1.07 s for Mooncake, the fastest baseline at that load. The paper’s 3.0–19.9× TTFT range spans comparisons across the sweep.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F9"
+    },
+    {
+      "label": "Figure 12b · What prefill can hide",
+      "description": "For a fixed 16K prefix, Rivus’s overhead over local GPU hits falls from 52% at 128 new tokens to 0.3% at 8K. A short suffix exposes the fixed cost of coordinating and scattering KV data across 78 layers. Section 5.3 excludes 9.4–23.2 ms of metadata lookup across the prefix sweep. End-to-end TTFT includes it.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F12.sf2"
+    },
+    {
+      "label": "Figure 13b · Shared documents concentrate traffic",
+      "description": "In the simulation, the busiest node’s P99 egress demand stays below capacity for Agent through 64 nodes. RAG requests can converge on the same source. Section 5.4 reports that replicating popular documents reduces the frequency of overload at 64 nodes from 21.7% to 2.6% of intervals.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F13.sf2"
+    },
+    {
+      "label": "Figure 15a · Idle accelerator bandwidth",
+      "description": "On an idle Ascend 950DT node, NPU-assisted reads beat Rivus at 16–256 KiB per fragment but consume vector cores. Section 5.6 reports that Rivus wins on mean TTFT when the same node also runs inference.",
+      "source_url": "https://arxiv.org/html/2612.40458v1#S5.F15.sf1"
+    }
+  ],
+  "tags": [
+    "Prefix caching",
+    "GPUDirect RDMA",
+    "KV offloading",
+    "Prefill scheduling",
+    "SGLang"
+  ]
+}

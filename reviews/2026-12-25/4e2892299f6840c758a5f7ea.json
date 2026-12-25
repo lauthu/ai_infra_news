@@ -1,0 +1,162 @@
+{
+  "edition": "2026-12-25",
+  "source_id": "4e2892299f6840c758a5f7ea",
+  "original_url": "https://arxiv.org/abs/2612.40521v1",
+  "reviewed_on": "2026-12-25",
+  "changes": "The archived note describes an acceptance gain. Tables 5 and 7 show when that gain translates into serving throughput and when it reverses. Table 4 separates active replay memory from allocated memory and compares both RecoverSSM variants. Algorithm 1 optimizes the acceptance estimate in Equation 2. Section 3.3 reports its gains only in trace simulations.",
+  "headline": "PlateauTree: Hardware-Tile-Aligned Draft-Tree Speculative Decoding on Ascend NPUs",
+  "summary": "PlateauTree spends spare verification slots on alternative tokens while preserving long draft chains on confident steps. On Ascend 950DT, BF16 Muse Glimmer 1.5 30B has no Gated DeltaNet (GDN) layers and already verifies 16 positions per request with linear DFlash2. Reusing that budget in FULL_DECODE_ONLY, the authors report 15.7% higher throughput on sampled MT-Bench at concurrency one and 14.9% on greedy GSM8K at 16. On Qwen4-35B-A3B at concurrency 16, branching raised acceptance by 2.2% on MMMU but cut throughput by 39.5% versus linear MTP-5.",
+  "analysis": "Equal retrieval scores can hide differences in generation. Beyond 2,048 prefix tokens, Glimmer shares one prefix window across draft queries. In a test on 16 prompts of about 2,900 tokens, both methods retrieved early and recent tags on all 16, yet exact greedy prefix match was 65.7% across 512-token continuations. Section 4.3 labels this run active branching with CONF_GATE=0.0. It does not explain how that setting enables branching under the threshold rule in Section 3.2. The authors report a bit-exact match for a separate high-confidence 3K retrieval test with CONF_GATE=0.85.",
+  "analysis_url": "https://arxiv.org/html/2612.40521v1#S4.SS3.p2",
+  "outline": [
+    {
+      "heading": "Fit the captured graph",
+      "body": "The projection benchmark leaves room for 56 verified positions at batch eight and 108 at batch 16. Uniform per-request sizes and 16-row alignment push the captured Qwen buckets to 64 and 112. The first crosses a sharp latency increase at 60 positions, explaining part of the loss at concurrency eight.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S4.SS2.p2"
+    },
+    {
+      "heading": "Choose between depth and branches",
+      "body": "With DFlash2 and a 16-position budget, a maximum top-1 probability above 0.85 selects a full chain of depth 15. Otherwise a Triton kernel scores 150 candidate trees using pairwise transition probabilities and chooses the one with the highest predicted acceptance.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S3.SS2.p1"
+    },
+    {
+      "heading": "Delay writes to the paged KV cache",
+      "body": "Ascend’s fused paged attention rejects custom tree masks in sparse_mode=0. FAV3 reads the committed prefix while a separate kernel applies the tree mask to local draft keys and values. The runtime merges the outputs and writes only the accepted path across all attention layers in one launch.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S4.SS3"
+    },
+    {
+      "heading": "Recover recurrent state when switching branches",
+      "body": "The BV=128 GDN verifier keeps a 128 × 128 FP32 state and an 8 KB correction buffer on chip. When traversal changes branches, it reloads the root checkpoint and replays the relevant ancestor updates. A 257-float record per token and head lets the commit kernel reconstruct the winning state.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S4.SS4"
+    },
+    {
+      "heading": "Fall back when recurrence or routing dominates",
+      "body": "Section 5.4 reports that TREE_MODE=auto limits GDN trees to batch one and disables them for fine-grained MoE. Sequential GDN verification grows with batch size. Even at batch one, expanding from six to 16 positions on Qwen4-35B-A3B touches about 2.3 times as many distinct experts per layer.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.SS4"
+    },
+    {
+      "heading": "Check what a shorter chain costs",
+      "body": "On 40 greedy HumanEval prompts with Qwen3.8-27B, concurrency one and a 1,024-token cap, linear DFlash2-8 was the fastest listed method at 214.0 tokens/s. Fixed Comb-16 with that drafter dropped to 151.7 tokens/s as mean accepted tokens per step fell from 7.105 to 5.840. Linear MTP-5 reached 164.0 tokens/s.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#A1.T11"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "MT-Bench end-to-end throughput at concurrency one",
+      "value": 130.64,
+      "unit": "tokens/s",
+      "baseline": "Stock linear DFlash2 with block size 16",
+      "baseline_value": 112.95,
+      "conditions": "Live FULL_DECODE_ONLY on Ascend 950DT, TP=1, BF16 Muse Glimmer 1.5 30B, CONF_GATE=0.85, 20 prompts, temperature 0.6 and top_p=0.95. Throughput rose 15.7% and p50 time per output token fell from 8.83 to 7.58 ms. The caption’s 15.8% refers to three separate greedy runs.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T5"
+    },
+    {
+      "label": "Greedy GSM8K end-to-end throughput at concurrency 16",
+      "value": 1306.6,
+      "unit": "tokens/s",
+      "baseline": "Stock linear DFlash2 with block size 16",
+      "baseline_value": 1137.19,
+      "conditions": "Live FULL_DECODE_ONLY on Ascend 950DT, TP=1, BF16 Muse Glimmer 1.5 30B, CONF_GATE=0.85, 32 prompts and a 1,024-token cap. Throughput rose 14.9% and p50 time per output token fell from 10.81 to 10.04 ms. At temperature 0.6 and top_p=0.95 the throughput gain was 11.5%.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T5"
+    },
+    {
+      "label": "MMMU end-to-end throughput at concurrency one",
+      "value": 135.5,
+      "unit": "tokens/s",
+      "baseline": "Stock linear MTP-5",
+      "baseline_value": 127.8,
+      "conditions": "Live FULL_DECODE_ONLY on Ascend 950DT, TP=1, BF16 Qwen3.8-27B with asynchronous drafting, 49 prompts and a 1,024-token cap. The 6.0% gain came with 5 ms longer time to first token. Reported accuracy was 0.408 versus 0.429 for stock. On DocVQA with 50 prompts, throughput fell 1.3%.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T6"
+    },
+    {
+      "label": "Dense MMMU throughput at concurrency eight",
+      "value": 437.6,
+      "unit": "tokens/s",
+      "baseline": "Stock linear speculation with K=5",
+      "baseline_value": 544.9,
+      "conditions": "Live FULL_DECODE_ONLY on Ascend 950DT, TP=1, Qwen3.8-27B, 256-token cap. Mean accepted tokens per step rose from 3.88 to 4.04, yet throughput fell 19.7%. Table 7 omits weight precision and prompt count.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T7"
+    },
+    {
+      "label": "MoE MMMU throughput at concurrency 16",
+      "value": 440.5,
+      "unit": "tokens/s",
+      "baseline": "Stock linear speculation with K=5",
+      "baseline_value": 727.7,
+      "conditions": "Live FULL_DECODE_ONLY on Ascend 950DT, TP=1, Qwen4-35B-A3B, 256-token cap. Mean accepted tokens per step rose from 2.71 to 2.77 while time per output token rose from 13.5 to 23.2 ms. Table 7 omits weight precision and prompt count.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T7"
+    },
+    {
+      "label": "Time to verify 48 GDN layers",
+      "value": 9.47,
+      "unit": "ms",
+      "baseline": "RecoverSSM-Tree Walk, the faster variant at this shape",
+      "baseline_value": 10.78,
+      "conditions": "Standalone NPUGraph measurement on Ascend 950DT for Qwen3.8-27B, FP32 state, BV=128, batch 16 and seven positions per comb tree, 112 total. The authors report 1.14× against Walk and 1.31× against Snap at 12.44 ms. These ratios cover the verifier alone.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T4"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 1 · When a tree pays for itself",
+      "expression": "τ_tree / τ_lin exceeds 1 + (Δt_MatMul(M) + Δt_MoE(M) + Δt_GDN(B,T) + Δt_Attn+Host) / t_step_lin",
+      "latex": "\\frac{\\tau_{\\rm tree}}{\\tau_{\\rm lin}}\\gt 1+\\frac{\\Delta t_{\\rm MatMul}(M)+\\Delta t_{\\rm MoE}(M)+\\Delta t_{\\rm GDN}(B,T)+\\Delta t_{\\rm Attn+Host}}{t_{\\rm step}^{\\rm lin}}",
+      "context": "The relative increase in mean accepted tokens per step, τ, must exceed the extra step time divided by the linear baseline’s step time. M counts all verified positions, B counts requests and T denotes tree size. This model concerns decode steps.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S3.E1"
+    },
+    {
+      "label": "Equation 2 · Predicted acceptance across requests",
+      "expression": "Ê(Σ_b τ_b(S_b)) = B + Σ_b Σ_{u in S_b except root_b} ∏_{v in path(u)} p_draft(v)",
+      "latex": "\\widehat{\\mathbb E}\\!\\left[\\sum_{b=0}^{B-1}\\tau_b(S_b)\\right]=B+\\sum_{b=0}^{B-1}\\sum_{u\\in S_b\\setminus\\{\\mathrm{root}_b\\}}\\prod_{v\\in\\mathrm{path}(u)}p_{\\mathrm{draft}}(v)",
+      "context": "Each of B requests contributes one root. Each other node in its prefix-closed tree S_b contributes the product of draft probabilities along its path. Section 3.3 reports 1.9–5.3% simulated throughput gains from reallocating 192 positions at concurrency 32 across traces with 14,067 multimodal anchors. Live graphs use uniform buckets.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S3.E2"
+    },
+    {
+      "label": "Equation 3 · Merge prefix and tree attention",
+      "expression": "m = max(ℓ_p, ℓ_t), o = (exp(ℓ_p − m) o_p + exp(ℓ_t − m) o_t) / (exp(ℓ_p − m) + exp(ℓ_t − m))",
+      "latex": "m=\\max(\\ell_p,\\ell_t),\\quad\\mathbf{o}=\\frac{e^{\\ell_p-m}\\mathbf{o}_p+e^{\\ell_t-m}\\mathbf{o}_t}{e^{\\ell_p-m}+e^{\\ell_t-m}}",
+      "context": "The prefix and masked local tree produce attention outputs o_p and o_t and log-sum-exp values ℓ_p and ℓ_t. The FP32 merge weights each output by its share of the total softmax mass.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S4.E3"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1 · Projection costs change in steps",
+      "description": "On Ascend 950DT at TP=1, the 64-layer BF16 Qwen3.8-27B projection sweep labels a 48% latency jump from 56 to 60 verified positions and a 7.74 ms drop from 176 to 192. It excludes GDN and MoE routing.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S2.F1"
+    },
+    {
+      "label": "Figure 2 · Branches at multiple depths",
+      "description": "The MTP-5 tree adds side branches of lengths 3, 3, 2 and 2 at depths zero through three. Across 14,067 offline multimodal anchors, mean accepted tokens per step reached 3.921 versus 3.606 for root-only branching and 3.408 for a chain. The parallel DFlash2 path selects its shape dynamically.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S3.F2"
+    },
+    {
+      "label": "Table 3 · Execution mode can reverse the result",
+      "description": "For Muse Glimmer 1.5 30B with DFlash2-16 at concurrency one on Ascend 950DT, the MT test reports 42.0% lower throughput than stock in eager mode and 15.4% higher throughput in PIECEWISE mode. Each comparison uses its own execution mode’s baseline.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.T3"
+    },
+    {
+      "label": "Figure 4 · Active and allocated replay memory",
+      "description": "Against full GDN state snapshots, the authors report a 63.8× reduction in active replay memory. The corresponding reduction in allocated replay memory ranges from 28.5× to 62.8×. These ratios apply to the replay buffers alone.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S4.F4"
+    },
+    {
+      "label": "Figure 6 · Faster throughput with a slower step",
+      "description": "For BF16 Qwen3.8-27B at concurrency one, capturing commit and eliminating synchronization in Pass-0 bring tree step time from 37.7 to 33.4 ms. That still costs 8.8% more than the 30.7 ms linear step, so the tree must accept more tokens to win.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.F6"
+    },
+    {
+      "label": "Figure 7 · The fastest isolated verifier loses in serving",
+      "description": "At batch one and 16 positions, the MIX-core Tree-WY prototype verifies 48 GDN layers in 1.62 ms versus 1.75 ms for Triton BV=128. The figure reports 122.5 versus 138.6 tokens/s in live serving, with fewer accepted tokens per step for MIX-core. It does not name the live workload.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S5.F7"
+    }
+  ],
+  "tags": [
+    "Speculative decoding",
+    "Ascend 950DT",
+    "vllm-ascend",
+    "DFlash2",
+    "Gated DeltaNet",
+    "Split-KV"
+  ]
+}
