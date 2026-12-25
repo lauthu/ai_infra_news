@@ -98,6 +98,14 @@ id: "serving-scheduling"
 
 - **2026-12-24.** Zhizi Xinyuan separated prefill and decode on an eight-card Ascend 950DT server and moved a 189 GB lookup table to host memory. Synced reports 188.30 versus 149.21 output tokens/s per card at each engine's highest qualifying offline concurrency. With simulated mixed-length arrivals at 10 requests/s, 99.5% of requests met all latency targets versus 60.9% for DeepInfer. The reported 3.36× gain in qualifying completions compares different arrival rates, 13 versus 3.8 requests/s. [Source note](../sources/2026-12/2026-12-24-926684863eec5ab3946e23e5-2af2dc9b.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651082444&idx=1&sn=4be6e683a50e7ccef37051740c871d88)
 
+- **2026-12-25.** Rivus, a distributed KV caching framework, delivers near-GPU performance by eliminating RDMA fragmentation and overlapping remote transfers with prefill computation, achieving 95.4–99.7% of local-GPU performance across 16K–128K prefixes and 2K–8K extends with a 66.7–98.5% cache hit rate when the KV cache resides in remote CPU memory. Rivus achieves up to 19.9× lower time-to-first-token (TTFT) and up to 3.13× higher prefill-heavy throughput at matched TTFT compared to Mooncake, LMCache, and FlexKV baselines. [Source note](../sources/2026-12/2026-12-25-0f9a760e9a157a9b5a65a72b-08d78a1f.md) · [Original source](https://arxiv.org/abs/2612.40458v1)
+
+- **2026-12-25.** This work introduces a speculative decoding method that aligns draft-tree expansion with hardware tile boundaries to improve token acceptance in hybrid-attention LLMs. [Source note](../sources/2026-12/2026-12-25-4e2892299f6840c758a5f7ea-08d78a1f.md) · [Original source](https://arxiv.org/abs/2612.40521v1)
+
+- **2026-12-25.** The release process now includes mirroring container images to the Hugging Face container registries. [Source note](../sources/2026-12/2026-12-25-c65fdced01abb5267a566f1d-49d29e0c.md) · [Original source](https://github.com/vllm-project/vllm/releases/tag/v0.36.0)
+
+- **2026-12-25.** The release bumps the DeepEP library to include a deadlock fix and modifies the MiniMax-M3 vision tower to limit peak activation memory usage. [Source note](../sources/2026-12/2026-12-25-56b91f1252eb4aa97be0ad75-fd205060.md) · [Original source](https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc2)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

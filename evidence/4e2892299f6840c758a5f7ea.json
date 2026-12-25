@@ -1,0 +1,33 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.40521v1",
+  "formulas": [
+    {
+      "label": "Equation 1",
+      "expression": "\\frac{\\tau_{\\text{tree}}}{\\tau_{\\text{lin}}}>1+\\frac{\\Delta t_{\\text{MatMul}}(M)+\\Delta t_{\\text{MoE}}(M)+\\Delta t_{\\text{GDN}}(B,T)+\\Delta t_{\\text{Attn+Host}}}{t_{\\text{step}}^{\\text{lin}}}.",
+      "context": "The authors give this equation in “Unified Hardware Breakeven Law.”.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S3.E1"
+    },
+    {
+      "label": "Equation 2",
+      "expression": "\\widehat{\\mathbb{E}}\\!\\left[\\sum_{b=0}^{B-1}\\tau_{b}(S_{b})\\right]=B+\\sum_{b=0}^{B-1}\\sum_{u\\in S_{b}\\setminus\\{\\text{root}_{b}\\}}\\underbrace{\\prod_{v\\in\\text{path}(u)}p_{\\text{draft}}(v)}_{w(u)}.",
+      "context": "The authors give this equation in “3.3 Extension: High-Concurrency Zero-Extra-Token Reallocation”.",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S3.E2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S2.F1",
+      "description": "In “Definition (Hardware Tile Plateau).”, the authors caption this figure “Measured 64-layer dense BF16 MatMulV3 linear projection…”."
+    },
+    {
+      "label": "Table 2",
+      "source_url": "https://arxiv.org/html/2612.40521v1#S2.T2",
+      "description": "In “Why NVIDIA GPU Tree Solutions Do Not Port Directly to Ascend NPUs.”, the authors caption this table “Architectural comparison between PlateauTree and closely related…”."
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding"
+  ]
+}
