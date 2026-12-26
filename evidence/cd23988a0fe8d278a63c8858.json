@@ -1,0 +1,35 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.40502v1",
+  "formulas": [
+    {
+      "label": "Equation 5",
+      "expression": "s_{t}\\;=\\;\\frac{\\log_{2}e}{\\sqrt{d}}\\,q^{\\top}\\hat{k}_{t,\\ell}\\;=\\;\\underbrace{\\big(q^{\\top}W_{K,\\ell,h}\\big)}_{\\tilde{q}\\in\\mathbb{R}^{r_{\\mathrm{layer}}}}z_{t,I_{\\ell}}^{\\top}\\;+\\;q^{\\top}c_{K,\\ell,h}^{\\mathrm{f}}\\;+\\;\\sum_{j=0}^{d/2-1}\\Big(A_{j}\\cos(p_{t}\\omega_{j})+B_{j}\\sin(p_{t}\\omega_{j})\\Big),",
+      "context": "The authors give this equation in “2.3 Attending Directly to Codes: Folded Projections and Kernel”.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.E5"
+    },
+    {
+      "label": "Display equation",
+      "expression": "q^{\\top}\\hat{k}_{t}=(q^{\\top}D_{K}^{\\top})\\,z_{t}^{\\top}\\qquad\\text{and}\\qquad\\sum_{t}p_{t}\\hat{v}_{t}=\\Big(\\sum_{t}p_{t}z_{t}\\Big)D_{V}.",
+      "context": "The authors give this equation in “2.3 Attending Directly to Codes: Folded Projections and Kernel”.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.Ex1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.F2",
+      "description": "In “Why attending directly in code space matters.”, the authors caption this figure “Systems performance on Qwen3-4B at on a…”."
+    },
+    {
+      "label": "Table 3",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T3",
+      "description": "In “Why attending directly in code space matters.”, the authors caption this table “Qwen3-4B batched 32k decode on one 24…”."
+    }
+  ],
+  "analysis": "The publisher writes, “Long-context LLM inference is bottlenecked by the KV cache.”",
+  "analysis_url": "https://arxiv.org/abs/2612.40502v1",
+  "tags": [
+    "KV cache and decoding",
+    "GPU kernels"
+  ]
+}

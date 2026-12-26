@@ -18,6 +18,8 @@ id: "gpu-kernels"
 
 - **2026-12-16.** FlashInfer v0.7.8rc4 adds parallel precompilation for sparse MLA decode and revises Blackwell MoE tile scheduling. On a B200, the authors cut cold planning and compilation across 15 batch sizes from 91.5 to 40.7 seconds with one process and 128 heads. In a separate B300 benchmark, the MoE changes delivered a 3.02% geometric mean speedup across 418 cases with simulated parallelism. These tests measure startup work and local operators. Neither measures serving throughput. [Source note](../sources/2026-12/2026-12-16-0885fd178291fa0eb1f15722-39145b1c.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8rc4)
 
+- **2026-12-26.** The Tensor-Core Beamformer library accelerates beamforming computations on GPU tensor cores, achieving over 600 TeraOps/s in 16-bit mode on an AMD MI300X GPU and exceeding 3 PetaOps/s in 1-bit mode on an NVIDIA A100 GPU. [Source note](../sources/2026-12/2026-12-26-1cb62e55e9cbaba2eaa5e706-08d78a1f.md) · [Original source](https://arxiv.org/abs/2505.03269v2)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

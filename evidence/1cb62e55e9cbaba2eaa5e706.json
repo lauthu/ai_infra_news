@@ -1,0 +1,46 @@
+{
+  "source_url": "https://arxiv.org/abs/2505.03269v2",
+  "formulas": [
+    {
+      "label": "Equation 4",
+      "expression": "K-2\\,\\mathrm{popc}(A\\oplus B),",
+      "context": "The authors give this equation in “III-D 1-bit arithmetic on tensor cores”.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.E4"
+    },
+    {
+      "label": "Equation 5",
+      "expression": "(A\\times B)_{\\mathrm{r}}=2\\Bigl(K-\\bigl(\\mathrm{popc}(A_{\\mathrm{r}}\\oplus B_{\\mathrm{r}})+\\mathrm{popc}(A_{\\mathrm{i}}\\oplus\\overline{B_{\\mathrm{i}}})\\bigr)\\Bigr)",
+      "context": "The authors give this equation in “III-D 1-bit arithmetic on tensor cores”.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.E5"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Fig. 4",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.F4",
+      "description": "In “IV-C Benchmarking”, the authors caption this figure “Complex matrix-matrix multiplication benchmark results for 16-bit…”."
+    }
+  ],
+  "outline": [
+    {
+      "heading": "Tensor-Core Beamformer Implementation",
+      "body": "The bottleneck is the complex-valued matrix-matrix multiplication required for beamforming, which ccglib optimizes using NVIDIA WMMA or AMD rocWMMA interfaces. Users provide input and output matrices with specified shapes and types, while ccglib hides backend details and compiles kernels at runtime based on GPU models and parameters like receiver and beam counts. This approach supports batch processing and offers significant speedups over standard cores through 16-bit float or 1-bit integer precision, reducing memory bandwidth and increasing arithmetic intensity.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3"
+    },
+    {
+      "heading": "1-bit tensor core arithmetic limitations",
+      "body": "Tensor cores perform 1-bit matrix multiplication via bitwise XOR or AND followed by population counting, but this representation excludes zero. Complex output requires two separate real multiplications, doubling the summation terms from K to 2K per part. When matrix dimensions mismatch core support, padding regions set to binary 0 (decimal -1) introduce an erroneous additive term in the imaginary result, while the real result cancels this effect. This padding artifact specifically affects complex multiplication where the imaginary component sums the padded values without cancellation.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.SS4"
+    },
+    {
+      "heading": "Auto-tuning via Kernel Tuner",
+      "body": "GPU kernels accept multiple thread block dimensions that yield identical results but produce vastly different performance outcomes. The ccglib framework compiles these kernels at runtime to select optimal parameters for specific GPU architectures and input data sizes. Kernel Tuner explores this vast search space by measuring execution time, while the Power Measurement Toolkit tracks energy consumption to calculate operations per Joule.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.SS1"
+    }
+  ],
+  "analysis": "The Tensor-Core Beamformer library accelerates signal combination by offloading computations to GPU tensor cores while abstracting their complexity for users. This approach fits the workload by leveraging high-throughput hardware to achieve massive throughput and energy efficiency for medical ultrasound and radio-astronomy applications.",
+  "analysis_url": "https://arxiv.org/html/2505.03269v2#abstract1",
+  "tags": [
+    "GPU kernels"
+  ]
+}
