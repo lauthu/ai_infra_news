@@ -1,0 +1,18 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.37815v2",
+  "outline": [
+    {
+      "heading": "5.4 Recommendations for load tests",
+      "body": "Include a burst-and-recovery run beside a no-burst control on the same schedule.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx5.SSx4"
+    },
+    {
+      "heading": "3.3 Experiments",
+      "body": "The publisher writes, “An automatic update changed the host’s Linux kernel partway through the study.”",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx3.SSx3"
+    }
+  ],
+  "tags": [
+    "Inference serving and scheduling"
+  ]
+}

@@ -106,6 +106,8 @@ id: "serving-scheduling"
 
 - **2026-12-25.** The release bumps the DeepEP library to include a deadlock fix and modifies the MiniMax-M3 vision tower to limit peak activation memory usage. [Source note](../sources/2026-12/2026-12-25-56b91f1252eb4aa97be0ad75-fd205060.md) · [Original source](https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc2)
 
+- **2026-12-27.** Include a burst-and-recovery run beside a no-burst control on the same schedule. The publisher writes, “An automatic update changed the host’s Linux kernel partway through the study.” [Source note](../sources/2026-12/2026-12-27-c3eb10ef5be95d085d4bd94d-08d78a1f.md) · [Original source](https://arxiv.org/abs/2612.37815v2)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

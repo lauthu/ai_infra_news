@@ -1,0 +1,61 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.39995v1",
+  "figures": [
+    {
+      "label": "Figure 2",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S3.F2",
+      "description": "In “3. Kernel Generation Framework”, the authors caption this figure “The optimization loop. Starting from an initial…”."
+    },
+    {
+      "label": "Table 1",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.T1",
+      "description": "In “4.3. RQ1: Representation and Model Capability”, the authors caption this table “Performance across programming representations and hardware-profiling regimes…”."
+    }
+  ],
+  "result_tables": [
+    {
+      "label": "Table 14.",
+      "columns": [
+        "Case",
+        "Rep.",
+        "LOC",
+        "Effect",
+        "Transformation"
+      ],
+      "rows": [
+        [
+          "C1a",
+          "Triton",
+          "4",
+          "25× faster",
+          "Split-K factor and atomic accumulation"
+        ],
+        [
+          "C1b",
+          "CUDA",
+          "29",
+          "29.5× faster",
+          "Explicit split-K partition and accumulation"
+        ],
+        [
+          "C1c",
+          "Triton",
+          "2",
+          "54× slower",
+          "Increases BLOCK_K from 64 to 128"
+        ],
+        [
+          "C2a",
+          "Triton",
+          "2",
+          "59.7× faster",
+          "Replaces broadcast reduction with tl.dot"
+        ]
+      ],
+      "source_url": "https://arxiv.org/html/2612.39995v1#A3.T14"
+    }
+  ],
+  "tags": [
+    "GPU kernels"
+  ]
+}

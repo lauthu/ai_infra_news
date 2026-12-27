@@ -20,6 +20,8 @@ id: "gpu-kernels"
 
 - **2026-12-26.** The Tensor-Core Beamformer library accelerates beamforming computations on GPU tensor cores, achieving over 600 TeraOps/s in 16-bit mode on an AMD MI300X GPU and exceeding 3 PetaOps/s in 1-bit mode on an NVIDIA A100 GPU. [Source note](../sources/2026-12/2026-12-26-1cb62e55e9cbaba2eaa5e706-08d78a1f.md) · [Original source](https://arxiv.org/abs/2505.03269v2)
 
+- **2026-12-27.** The study demonstrates that the choice of programming language fundamentally shapes which implementation decisions large language models make or delegate to compilers. [Source note](../sources/2026-12/2026-12-27-26528c4c01103bf0572d38f2-08d78a1f.md) · [Original source](https://arxiv.org/abs/2612.39995v1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes
