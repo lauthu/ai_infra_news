@@ -108,6 +108,8 @@ id: "serving-scheduling"
 
 - **2026-12-27.** Include a burst-and-recovery run beside a no-burst control on the same schedule. The publisher writes, “An automatic update changed the host’s Linux kernel partway through the study.” [Source note](../sources/2026-12/2026-12-27-c3eb10ef5be95d085d4bd94d-08d78a1f.md) · [Original source](https://arxiv.org/abs/2612.37815v2)
 
+- **2026-12-28.** Ant’s Ling-3.3-flash retains 560B total parameters and 25B active parameters. Synced reports that changes to the architecture and inference engine let it handle 2.75× the previous generation’s peak request rate on code generation with 128K to 256K input tokens. Both systems used the same hardware and latency target, though Synced specifies neither. In a separate test with 32 images per request, the article links visual token compression to a drop in mean time to first token from 25.11 to 12.34 seconds. [Source note](../sources/2026-12/2026-12-28-4faa59a4dccdc274a0eddf37-40ba39cf.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

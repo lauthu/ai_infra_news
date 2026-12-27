@@ -1,0 +1,85 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c",
+  "analysis": "A server can handle more requests at a given latency target without finishing any one request faster. The code generation test leaves individual completion times and throughput at the advertised 1M-token context limit unknown. Synced mentions support for Zhenwu accelerators separately and does not identify the chips used in either test.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c",
+  "outline": [
+    {
+      "heading": "Long prompts under a latency constraint",
+      "body": "Synced attributes the throughput gain to joint changes in the model and inference engine. Without absolute request rates, output lengths or a latency percentile, operators cannot use the ratio alone to size a deployment.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "heading": "Visual token compression",
+      "body": "With 32 images in one input, Synced reports a 50.9% reduction in mean time to first token. It gives no image resolution, compression ratio or comparison that isolates the effect of compression.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "heading": "Coding results depend on the task",
+      "body": "On Terminal-Bench 4.1, Ling scored 61.1, ahead of GPT 6.2 Sol (max) at 60.1 and Claude Opus 5.5 (max) at 59.1. Kimi K3.1 Pro (max) led at 69.2. On FrontierCode-AA 2.0, Claude led at 46.9 and Ling scored 23.9, the lowest of the nine entries.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "heading": "Cross-application tasks",
+      "body": "Synced reports that average goal completion rose from 54.5% to 78.7% over the previous generation. The AutomationBench-AA v1.5 row puts Ling second to Gemini 4 Neon (xhigh) at 89.3.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Peak request throughput relative to the previous generation",
+      "value": 2.75,
+      "unit": "×",
+      "baseline": "Previous Ling Flash generation",
+      "conditions": "Synced reports a Ling-3.3-flash code generation test with 128K to 256K input tokens. The hardware configuration and latency requirement were held constant. The article omits the accelerator, latency threshold and absolute rates.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "label": "Mean time to first token",
+      "value": 12.34,
+      "unit": "s",
+      "baseline": "Earlier result in the 32-image test, model version unspecified",
+      "baseline_value": 25.11,
+      "conditions": "Synced reports a test of Ling-3.3-flash with visual token compression and 32 images per request. Hardware, resolution and the baseline compression setting are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "label": "Terminal-Bench 4.1",
+      "value": 61.1,
+      "unit": "points",
+      "baseline": "Kimi K3.1 Pro (max)",
+      "baseline_value": 69.2,
+      "conditions": "The Coding section lists Ling-3.3-flash and eight peers on terminal tasks. Kimi earned the highest score. The table gives no common inference budget or hardware.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "label": "FrontierCode-AA 2.0",
+      "value": 23.9,
+      "unit": "points",
+      "baseline": "Claude Opus 5.5 (max)",
+      "baseline_value": 46.9,
+      "conditions": "The Coding section reports scores for code changes in open-source projects. Ling-3.3-flash ranks last and Claude first among nine entries. Hardware and inference budgets are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Artificial Analysis Intelligence Index v5.1.1",
+      "description": "The chart combines nine evaluations. Ling 3.3 Flash scores 41, up from 30 for Ling 3.2 Flash. Claude Opus 5.6 (max) has the highest displayed score at 65.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    },
+    {
+      "label": "Benchmark table, Coding and Agentic rows",
+      "description": "Ling-3.3-flash ranks second on AutomationBench-AA v1.5 and ninth on FrontierCode-AA 2.0. Both rows include scores for all nine models. The table uses Claude Opus 5.5 (max), a different version from the index leader.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c"
+    }
+  ],
+  "tags": [
+    "Ling-3.3-flash",
+    "long-context inference",
+    "request throughput",
+    "visual token compression",
+    "time to first token",
+    "Terminal-Bench"
+  ]
+}
