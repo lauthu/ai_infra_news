@@ -1,0 +1,149 @@
+{
+  "edition": "2026-12-26",
+  "source_id": "cd23988a0fe8d278a63c8858",
+  "original_url": "https://arxiv.org/abs/2612.40502v1",
+  "reviewed_on": "2026-12-28",
+  "changes": "The excerpt identified a KV memory bottleneck. The full paper separates raw code size from total cache storage, and attention timing from measured decode throughput. The largest throughput gain requires a larger batch. A separate Qwen3-0.6B-Base copying test shows a loss of verbatim recall.",
+  "headline": "The 2KB Token: Attending Directly to a Shared Cross-Layer KV Cache",
+  "summary": "KVBits reduces KV cache memory for long prompts by storing one 2,048-byte int4 code per older token across all layers. Each layer attends directly to a slice of that code. On one 24 GB NVIDIA L4 with 32,000 tokens per sequence, the paper reports 5.25× the peak decode throughput of bf16 FlashDecoding on Llama-3.1-8B-Instruct. That compares batch 32 with batch 1. At batch 1, the speedup was 1.05×. Compression can still hurt verbatim recall.",
+  "analysis": "A smaller cache can slow attention if every layer reads the whole code twice. On Qwen3-0.6B-Base at 32k, batch 1 on an L4, dense codes took 19.48 ms across 28 attention layers versus 14.67 ms for bf16. With the same 2,048 bytes stored per coded token, cyclic slices of 1,024 and 1,536 coordinates took 5.87 and 7.12 ms. The wider of the two cyclic slices copied more spans perfectly (68.3% vs. 60.0% on 20 paired development prompts after 600 training steps at different learning rates). Both trailed bf16 at 80%.",
+  "analysis_url": "https://arxiv.org/html/2612.40502v1#S4.T8",
+  "outline": [
+    {
+      "heading": "Count the exact tokens",
+      "body": "Qwen3-4B compresses each coded token 72×. The first four tokens and the latest 128 stay in bf16. Including those tokens, a 32k cache takes 84.7 MB versus 4.72 GB, about 56× smaller. This counts cache storage alone.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.SS1"
+    },
+    {
+      "heading": "Remove predictable key structure",
+      "body": "The encoder subtracts a calibrated key mean rotated to each token's position. Query statistics weight key errors and output projections weight value errors. Scaling each block to unit variance keeps high-energy layers from dominating the shared code.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.SS1"
+    },
+    {
+      "heading": "Limit the bytes each layer reads",
+      "body": "Each layer uses 256 global coordinates and a local sector of 1,280 that wraps around the remaining coordinates. Two passes read 1,536 bytes per coded token per layer. Scanning all 4,096 int4 coordinates twice would read 4,096 bytes, the same as Qwen3 bf16.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.SS2"
+    },
+    {
+      "heading": "Separate the kernel from the codec",
+      "body": "The Triton kernel scores codes with a projected query, merges the exact tokens into the softmax and projects the weighted code sum once. This rearrangement preserves attention on decoded approximations. The kernel tests use fp32 attention on decoded keys and values as the reference, so they do not measure compression loss.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.SS3"
+    },
+    {
+      "heading": "Train for copying beyond the recent window",
+      "body": "With the base model frozen, the codec learns to match next-token distributions from the exact cache. Training sequences repeat earlier spans in their final quarter. Random gaps in position IDs expose the codec to long retrieval distances.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.SS4"
+    },
+    {
+      "heading": "Check the deployment limits",
+      "body": "The Qwen3-4B codec adds 453.8 MB of fixed weights, offset by cache savings after roughly 3,100 tokens. Prefill still uses exact attention. Accuracy depends on the positions covered during training. The paper extrapolates to A100 and H100 without reporting serving measurements on either GPU.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S6"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Llama-3.1-8B-Instruct decode latency at batch 1",
+      "value": 73.38,
+      "unit": "ms/step",
+      "baseline": "Exact bf16 FlashDecoding at batch 1",
+      "baseline_value": 76.8,
+      "conditions": "Author measurements on one 24 GB L4 with a 32k context and CUDA graph replay. KVBits includes amortized encoding in 16-token blocks. Batch 1 was the only tested batch size that fit both caches.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T6"
+    },
+    {
+      "label": "Llama-3.1-8B-Instruct peak aggregate decode throughput",
+      "value": 68.2,
+      "unit": "tokens/s",
+      "baseline": "Exact bf16 FlashDecoding at batch 1, out of memory at batch 2",
+      "baseline_value": 13,
+      "conditions": "Author measurements on one 24 GB L4 with 32k tokens per sequence and CUDA graph replay. KVBits at batch 32 took 469.41 ms per step including amortized encoding. The reported 5.25× compares each method's best tested throughput.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T6"
+    },
+    {
+      "label": "Qwen3-4B decode latency at batch 3",
+      "value": 80.26,
+      "unit": "ms/step",
+      "baseline": "Mask-free bf16 FlashDecoding at batch 3",
+      "baseline_value": 90.67,
+      "conditions": "Author measurements on one 24 GB L4 with 32k tokens per sequence and CUDA graph replay. KVBits includes amortized 16-token encoding. At this largest common batch, throughput was 37.4 versus 33.1 tokens/s.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T3"
+    },
+    {
+      "label": "Qwen3-4B peak aggregate decode throughput",
+      "value": 66.6,
+      "unit": "tokens/s",
+      "baseline": "Mask-free bf16 FlashDecoding at batch 3, out of memory at batch 4",
+      "baseline_value": 33.1,
+      "conditions": "Author measurements on one 24 GB L4 with 32k tokens per sequence and CUDA graph replay. KVBits at batch 64 used 19.02 GB and took 961.07 ms per step including amortized encoding. The 2.05 million cached tokens span 64 sequences.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T3"
+    },
+    {
+      "label": "Qwen3-4B mean LongBench score",
+      "value": 56.92,
+      "unit": "points",
+      "baseline": "Exact bf16 at 147,456 bytes per token",
+      "baseline_value": 57.31,
+      "conditions": "Author evaluation in non-thinking mode with middle truncation at 31,500 tokens. The paper does not specify the GPU for this accuracy test. Each method saw 50 prompts per task across eight tasks. KVBits at 2,048 bytes per coded token retained 99.32% of the bf16 mean. The strongest standalone eviction baseline near this budget was SnapKV at 54.87 with 2,064 bytes per token. KIVI-2 scored 56.62 with 27,648 bytes per token.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T1"
+    },
+    {
+      "label": "Qwen3-0.6B-Base perfect copies in Phase B",
+      "value": 45,
+      "unit": "%",
+      "baseline": "Exact bf16 on the same held-out gen2 set",
+      "baseline_value": 95,
+      "conditions": "Author evaluation on one L4, batch 1, with 40 prompts and 120 arXiv spans in this phase. The model recalls new spans past position 32,000 after they leave the exact window. The frozen MSE row used a different 20-prompt set.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T4"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 3. Shared encoding",
+      "expression": "h_t=\\sum_{\\ell=0}^{L-1}\\mathrm{scatter}_{I_\\ell}((y_{t,\\ell}-c_\\ell)E_\\ell),\\quad z_t=\\mathrm{quant}_{\\mathcal Q_M}(h_t),\\quad \\hat y_{t,\\ell}=z_{t,I_\\ell}D_\\ell+c_\\ell",
+      "context": "For token t, each of L layers centers its normalized KV vector y by c and projects it through E into active indices I. The sum h is quantized to M = 16 odd levels. Decoder D uses only that layer's slice of z.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.E3"
+    },
+    {
+      "label": "Equation 5. Score a coded key",
+      "expression": "s_t=(q^\\top W_{K,\\ell,h})z_{t,I_\\ell}^\\top+q^\\top c^{\\mathrm f}_{K,\\ell,h}+\\sum_{j=0}^{d/2-1}(A_j\\cos(p_t\\omega_j)+B_j\\sin(p_t\\omega_j))",
+      "context": "For layer ℓ and head h of width d, W projects query q into code space and c is the folded bias. In this base-2 score, p is the token position. The sine and cosine terms restore the rotated key mean using frequencies ω and coefficients A and B determined by the query and mean.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.E5"
+    },
+    {
+      "label": "Equation 6. Project the weighted sum",
+      "expression": "o_{\\mathrm{code}}=\\left(\\sum_t p_t z_{t,I_\\ell}\\right)W_{V,\\ell,h}+\\left(\\sum_t p_t\\right)c^{\\mathrm f}_{V,\\ell,h}",
+      "context": "Here p denotes attention probability normalized across exact and coded tokens. Only coded tokens enter these sums. Their total probability scales the value bias c, and the folded value matrix W acts once on their weighted code sum.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.E6"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. Two passes over one layer's slice",
+      "description": "The score and value passes each scan the same 768 bytes. A log-sum-exp merge includes exact tokens before value aggregation. Projecting the query and the weighted code sum avoids reconstructing every cached key and value.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S2.F1"
+    },
+    {
+      "label": "Figure 2. Two distinct speed comparisons",
+      "description": "On Qwen3-4B at 32k on one 24 GB L4, panel a shows a modest lead over bf16 at batches 1–3. Most of the 2.01× peak gain comes from larger batches. Panel b's 7.9–9.0× compares 36-layer attention against reconstructing K/V at the same 2,048 bytes per token.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.F2"
+    },
+    {
+      "label": "Figure 2b and Table 3. Attention versus the full decode step",
+      "description": "At batch 1 on Qwen3-4B at 32k on one 24 GB L4, direct attention took 13.21 ms versus 115.9 ms for cuBLAS reconstruction of a 1,024-dimensional bf16 latent followed by FlashDecoding. With the full model, KVBits took 49.49 ms per step versus 53.73 ms for ordinary bf16 FlashDecoding (Table 3).",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.SS3"
+    },
+    {
+      "label": "Table 1. What 1 KB per token buys",
+      "description": "Evicting half the prompt with SnapKV leaves 2,048 bytes per retained code and averages 1,024 raw bytes per original prompt token. The eight-task Qwen3-4B mean reaches 56.95 versus 56.92 for KVBits alone, while MultiFieldQA remains below bf16 at 54.51 versus 58.68.",
+      "source_url": "https://arxiv.org/html/2612.40502v1#S3.T1"
+    }
+  ],
+  "tags": [
+    "KVBits",
+    "cross-layer KV cache compression",
+    "int4",
+    "FlashDecoding",
+    "Triton",
+    "SnapKV"
+  ]
+}

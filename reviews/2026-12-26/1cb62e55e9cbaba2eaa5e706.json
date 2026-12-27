@@ -1,0 +1,170 @@
+{
+  "edition": "2026-12-26",
+  "source_id": "1cb62e55e9cbaba2eaa5e706",
+  "original_url": "https://arxiv.org/abs/2505.03269v2",
+  "reviewed_on": "2026-12-28",
+  "changes": "The archived rates describe two different matrix shapes and precisions. Table III places GH200 first for 1-bit throughput and A100 first for efficiency at the fastest settings. The revised comparison separates those measurements from raw tensor-core peaks, identifies the FP16 efficiency discrepancy and specifies where ultrasound misses its frame-rate target.",
+  "headline": "The Tensor-Core Beamformer: A High-Speed Signal-Processing Library for Multidisciplinary Use",
+  "summary": "When several beams share sensor samples and steering weights stay fixed across time steps, ccglib can turn beamforming into a complex matrix multiply on GPU tensor cores. For a large 1-bit multiply, the authors measured 3,780 useful TOPs/s on GH200 and 3,080 on A100. A100 delivered 12.3 TOPs/J against GH200’s 6.0. These rates cover the tuned kernel alone. In the ultrasound test, all three GPUs sustained 1,000 frames/s for three planes, but none did for the full 128³ volume.",
+  "analysis": "Section IV-A calls MI300X the most energy-efficient FP16 GPU. Table III gives a different ranking for each GPU’s fastest kernel at M = N = K = 8,192. MI300X leads throughput at 603 TOPs/s, but MI210 delivers 1.3 TOPs/J against MI300X’s 0.9. The table reports efficiency at the fastest setting on each device. Optimizing for energy could select a different setting.",
+  "analysis_url": "https://arxiv.org/html/2505.03269v2#S4.SS1.p5",
+  "outline": [
+    {
+      "heading": "Reuse the steering weights",
+      "body": "Each beam uses one row of weights. When those weights hold across several samples, one matrix product can form all the beams from the same input streams. Weights that change every sample remove this reuse.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S1.p3"
+    },
+    {
+      "heading": "Map complex products to real hardware",
+      "body": "ccglib uses NVIDIA WMMA or AMD rocWMMA to compute four real matrix products, two per complex output component. Negating the second input’s imaginary part in registers lets the kernel subtract through accumulation without changing the input in device memory.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3"
+    },
+    {
+      "heading": "Tune how much data each warp reuses",
+      "body": "Work per block controls reuse in shared memory. Work per warp controls register reuse. On NVIDIA Ampere and later, ccglib can overlap asynchronous copies into one buffer with computation from another. The AMD path uses a single buffer.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.SS3"
+    },
+    {
+      "heading": "Account for padding in the sign bits",
+      "body": "In NVIDIA’s 1-bit mode each real and imaginary component has its own sign bit. A zero bit represents −1. Padding both operands along K cancels in the real difference, but the imaginary sum needs an explicit correction for both cross terms.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.SS4"
+    },
+    {
+      "heading": "Count matching bits on Hopper",
+      "body": "On Hopper, ccglib replaces a slow XOR population count with two AND population counts. One counts pairs of ones and the other counts pairs of zeros. This doubles the tensor-core instruction count for the same useful work.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.SS5"
+    },
+    {
+      "heading": "Compare useful work per second and per joule",
+      "body": "Kernel Tuner times the multiply separately from packing and transposition. The authors count 8MNK useful operations per complex product of two matrices, with four real fused multiply-adds per term and two operations each. They divide throughput by average GPU power during the kernel to obtain TOPs/J.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.SS1"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "MI300X FP16 throughput",
+      "value": 603,
+      "unit": "TOPs/s",
+      "baseline": "MI300A, the next fastest FP16 GPU",
+      "conditions": "Table III. Measured ccglib complex multiply only, M = N = K = 8,192. Each GPU uses its fastest tuned kernel. Throughput counts 8MNK useful operations per multiply.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.T3",
+      "baseline_value": 518
+    },
+    {
+      "label": "MI210 FP16 efficiency",
+      "value": 1.3,
+      "unit": "TOPs/J",
+      "baseline": "MI300X, second in FP16 efficiency and first in throughput",
+      "conditions": "Table III. Measured ccglib complex multiply only, M = N = K = 8,192. Useful operations per joule of GPU energy at each GPU’s fastest setting. Section IV-A gives a conflicting ranking.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.T3",
+      "baseline_value": 0.9
+    },
+    {
+      "label": "GH200 1-bit throughput",
+      "value": 3780,
+      "unit": "TOPs/s",
+      "baseline": "A100, the next fastest 1-bit GPU",
+      "conditions": "Table III. Measured ccglib complex multiply only, M = 32,768, N = 8,192, K = 524,288. Each GPU uses its fastest tuned kernel. The 8MNK count excludes the extra AND instructions on GH200.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.T3",
+      "baseline_value": 3080
+    },
+    {
+      "label": "A100 1-bit efficiency",
+      "value": 12.3,
+      "unit": "TOPs/J",
+      "baseline": "RTX 4000 Ada, second in 1-bit efficiency",
+      "conditions": "Table III. Measured ccglib complex multiply only, M = 32,768, N = 8,192, K = 524,288. Useful operations per GPU joule at each GPU’s fastest setting. GH200, the throughput leader, delivers 6.0 TOPs/J.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.T3",
+      "baseline_value": 10.7
+    },
+    {
+      "label": "GH200 raw AND throughput",
+      "value": 10276,
+      "unit": "TOPs/s",
+      "baseline": "XOR on GH200 with the same 16 × 8 × 256 fragment",
+      "conditions": "Table I. Measured cudapeak microbenchmark with 1-bit inputs, int32 output and no global memory loads. The 15,800 TOPs/s ceiling is an extrapolation. The raw operation rate excludes the cost of combining two AND results into one signed dot product.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.T1",
+      "baseline_value": 2361
+    },
+    {
+      "label": "GH200 share of ultrasound voxels at 1,000 frames/s",
+      "value": 85,
+      "unit": "%",
+      "baseline": "The full 128³ volume at 128 temporal frequencies",
+      "conditions": "Approximate share reported for the measured 1-bit beamforming test. Timing includes packing and transposing the measurement matrix and excludes those steps for the model matrix. Full coverage at 64 frequencies is a projection.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S5.SS1.p5"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 3 · One beam at time t",
+      "expression": "y(t)=\\sum_{k=1}^{K}w_{k}x_{k}(t)",
+      "context": "Each complex weight w_k steers the contribution of receiver k with signal x_k(t). Stacking M beams and N time samples gives an M × K weight matrix times a K × N signal matrix.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S2.E3"
+    },
+    {
+      "label": "Equation 4 · XOR counts mismatches",
+      "expression": "K-2\\,\\mathrm{popc}(A\\oplus B)",
+      "context": "A and B encode K real signs as bits. Each set bit in their XOR counts one opposite-sign pair, lowering the dot product by two from its maximum of K.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.E4"
+    },
+    {
+      "label": "Equation 5 · Real component",
+      "expression": "(A\\times B)_{\\mathrm{r}}=2\\Bigl(K-\\bigl(\\mathrm{popc}(A_{\\mathrm{r}}\\oplus B_{\\mathrm{r}})+\\mathrm{popc}(A_{\\mathrm{i}}\\oplus\\overline{B_{\\mathrm{i}}})\\bigr)\\Bigr)",
+      "context": "Subscripts r and i select the real and imaginary sign vectors. Complementing the bits of B_i changes the sign of the imaginary product, so its contribution is subtracted.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.E5"
+    },
+    {
+      "label": "Imaginary component following Equation 5",
+      "expression": "(A\\times B)_{\\mathrm{i}}=2\\Bigl(K-K_{\\mathrm{pad}}-\\bigl(\\mathrm{popc}(A_{\\mathrm{r}}\\oplus B_{\\mathrm{i}})+\\mathrm{popc}(A_{\\mathrm{i}}\\oplus B_{\\mathrm{r}})\\bigr)\\Bigr)",
+      "context": "Here K counts positions including padding and K_pad counts the added positions. Each padded position adds one to each cross product. The correction removes both contributions.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.Ex3"
+    },
+    {
+      "label": "Equation 6 · AND counts matches",
+      "expression": "2\\bigl(\\mathrm{popc}(A\\,\\land\\,B)+\\mathrm{popc}(\\overline{A}\\,\\land\\,\\overline{B})\\bigr)-K",
+      "context": "For two K-bit sign vectors, the bars complement the bits. The two population counts add up to the number of matching pairs. Twice that number minus K recovers the same signed dot product as Equation 4.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S3.E6"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2 · GPU tuning trials",
+      "description": "Each point represents one measured kernel configuration. GH200’s 1-bit points span a wide range of TOPs/J even at similar throughput. Timing alone can miss a lower-power configuration.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.F2"
+    },
+    {
+      "label": "Figure 3 · Where memory bandwidth matters",
+      "description": "On A100 the small FP16 multiply sits near the bandwidth slope. The large case falls under the flat compute ceiling. The model combines theoretical bandwidth with measured microbenchmark throughput. The FP32 line is a ceiling for comparison.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.F3"
+    },
+    {
+      "label": "Figure 4 · Fixed tuning across matrix sizes",
+      "description": "The authors reuse Table III settings. Padding causes sawtooth dips when dimensions miss block boundaries. In panel b, A100 leads 1-bit energy efficiency near the middle of the sweep, but RTX 4000 Ada overtakes it at the largest sizes. GH200 still leads throughput there.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S4.F4"
+    },
+    {
+      "label": "Figure 5 · Ultrasound coverage",
+      "description": "At 128 temporal frequencies, GH200, A100 and RTX 4000 Ada all clear 1,000 frames/s on three 128 × 128 planes. Each curve drops below that threshold by the full 128³ volume.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S5.F5"
+    },
+    {
+      "label": "Figure 6 · Recorded mouse brain data",
+      "description": "The 1-bit projections average signal magnitudes over 8,041 frames. The authors report lower contrast. The 1.2 s subvolume run excludes disk reads and leaves the GPU unspecified. Only the roughly 15-minute FP32 Octave/OpenCL comparison names A100. The stated 36 × 30 × 30 voxels imply 32,400, which differs from the reported M of 38,880.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S5.SS1.p6"
+    },
+    {
+      "label": "Figure 7 · LOFAR beamforming",
+      "description": "The A100 comparison changes precision from FP32 on regular cores to FP16 on tensor cores. The authors report up to 20× throughput over 8–512 stations and only severalfold at the usual 48. At eight stations the GH200 curve beats its FP32 reference on throughput but trails on energy efficiency. Section V-B describes the test of GPU-resident multiplication for 1,024 beams, 1,024 samples and batch 256, with reference weight generation removed.",
+      "source_url": "https://arxiv.org/html/2505.03269v2#S5.SS2"
+    }
+  ],
+  "tags": [
+    "Beamforming",
+    "ccglib",
+    "Tensor cores",
+    "Complex GEMM",
+    "1-bit quantization",
+    "GPU energy efficiency"
+  ]
+}
