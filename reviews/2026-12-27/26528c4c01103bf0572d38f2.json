@@ -1,0 +1,153 @@
+{
+  "edition": "2026-12-27",
+  "source_id": "26528c4c01103bf0572d38f2",
+  "original_url": "https://arxiv.org/abs/2612.39995v1",
+  "reviewed_on": "2026-12-28",
+  "changes": "The original card described what models delegate to compilers. The full study shows how counting failures changes the winner, separates hindsight selection from upfront choices, and clarifies that the large speedups in Table 14 compare individual edits with their parent kernels.",
+  "headline": "Programming representation acts as an optimization prior for LLM-driven GPU kernel generation",
+  "summary": "CuTe gives an LLM explicit control over tensor layouts. Triton leaves more of that work to the compiler. On 25 KernelBench Level 1 operators on one RTX 4090, the authors found that CuTe led for Kimi K3 and GPT-5.6 Sol when averaging geometric mean (GM) speedups across profiling schedules. Triton led for the other three models. With immediate profiling, Kimi K3 reached 2.060× over eager PyTorch in CuTe versus 1.842× in PTX, the runner-up. Both solved all 25 tasks. The main GM excludes unsolved tasks.",
+  "analysis": "How certain is CuTe’s lead over Triton? On tasks both solved, the authors pooled log speedup ratios across profiling schedules. The CuTe/Triton GM ratio was 1.103 for Kimi K3 and 1.028 for GPT-5.6 Sol. Both 95% intervals include parity (0.976–1.245 and 0.920–1.157). The intervals favor Triton for Claude Sonnet 5, GPT-5 and GPT-5.6 Luna. These exploratory intervals reflect 10,000 paired task resamples and leave variation across independent searches unresolved.",
+  "analysis_url": "https://arxiv.org/html/2612.39995v1#A1",
+  "outline": [
+    {
+      "heading": "What the compiler handles",
+      "body": "Triton’s dot product delegates instruction selection and operand mapping to the compiler. CuTe exposes tiles, layouts and copies. CUDA’s WMMA abstracts register fragments while leaving staging and synchronization explicit. PTX requires the model to specify the matrix instruction and its register operands.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S2"
+    },
+    {
+      "heading": "Search and precision limits",
+      "body": "Each search follows one sequence of kernels. Repairs must stay in the chosen representation. For FP32 tasks the authors reject FP16 and BF16 intermediate arithmetic even if the output passes tolerance checks. They permit TF32 Tensor Core execution.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S3"
+    },
+    {
+      "heading": "When counters become available",
+      "body": "Search starts at depth 0 and stops by depth 10, with up to three attempts per depth and five repairs per proposal. Profiling feedback is absent, available from depth 1, or delayed until after depth 2 for activation, 3 for loss, 5 for reduction and normalization, and 6 for matrix multiplication, convolution and attention.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS2"
+    },
+    {
+      "heading": "Which kernels count",
+      "body": "The fastest valid kernel per task must match shape and dtype and pass 10 randomized trials with atol = rtol = 0.01. Correct counts tasks solved at least once. GM uses those tasks. The fast1 rate counts wins over PyTorch across all 25 tasks, and the arithmetic mean gives failures zero.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS2"
+    },
+    {
+      "heading": "Choosing before generation",
+      "body": "Without profiling, picking the fastest measured representation per operator in hindsight raised GM by 6.8–26.3% over each model’s best fixed choice. In 125 upfront decisions, models chose CUDA 88 times and Triton 37 times. Only GPT-5 improved over its best fixed choice (+3.2%).",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS4"
+    },
+    {
+      "heading": "How much a small edit can change",
+      "body": "In a large-K matrix multiplication, GPT-5’s unprofiled Triton edit raised SPLIT_K from 1 to 32 and used atomic accumulation, cutting mean runtime from 33.4 to 1.32 ms. Separately, doubling BLOCK_K from 64 to 128 raised runtime from 2.23 to 121 ms. Each comparison uses the preceding kernel.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#A3.SS4"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Kimi K3 CuTe GM with immediate profiling",
+      "value": 2.06,
+      "unit": "×",
+      "baseline": "PTX, second by GM with immediate profiling",
+      "baseline_value": 1.842,
+      "conditions": "Measured on one RTX 4090 over 25 KernelBench Level 1 operators versus eager PyTorch 2.8.0. Both solved 25/25. CuTe beat PyTorch on 92% and PTX on 76%. PTX led by arithmetic mean, 3.24× to 3.07×.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.T1"
+    },
+    {
+      "label": "Kimi K3 CuTe GM on solved tasks without profiling",
+      "value": 1.926,
+      "unit": "×",
+      "baseline": "CUDA, second by GM without profiling",
+      "baseline_value": 1.85,
+      "conditions": "Measured on one RTX 4090 over 25 KernelBench Level 1 operators versus eager PyTorch 2.8.0. CuTe solved 23/25 and CUDA solved 25/25. Both beat PyTorch on 72% of all 25 tasks.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.T1"
+    },
+    {
+      "label": "Kimi K3 CuTe GM with fallback and no profiling",
+      "value": 1.828,
+      "unit": "×",
+      "baseline": "CUDA, now first with 25/25 solved",
+      "baseline_value": 1.85,
+      "conditions": "The authors reconstructed GM from rounded RTX 4090 measurements on 25 KernelBench Level 1 operators versus eager PyTorch 2.8.0. The two CuTe failures receive 1×. Valid slowdowns remain. Both beat PyTorch on 72% of all tasks.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#A1.T10"
+    },
+    {
+      "label": "GPT-5.6 Luna GM with a per-operator oracle",
+      "value": 1.413,
+      "unit": "×",
+      "baseline": "Fixed Triton, Luna’s best unprofiled GM",
+      "baseline_value": 1.119,
+      "conditions": "The oracle picked the fastest valid result across four unprofiled searches per task on one RTX 4090. Over 25 KernelBench Level 1 operators versus eager PyTorch, the oracle solved 25/25 and Triton 23/25. Their win rates were 56% and 36%. The reported 26.3% GM gain compares different solved sets.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS4"
+    },
+    {
+      "label": "GPT-5.6 Luna GM with upfront selection",
+      "value": 0.908,
+      "unit": "×",
+      "baseline": "Fixed Triton, Luna’s best unprofiled GM",
+      "baseline_value": 1.119,
+      "conditions": "Measured on one RTX 4090 without profiling versus eager PyTorch. Luna chose CUDA for all 25 KernelBench Level 1 operators. It solved two more tasks than Triton, yet the authors report an 18.8% drop in GM over solved tasks.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS4"
+    },
+    {
+      "label": "PTX token use per kernel",
+      "value": 270000,
+      "unit": "tokens",
+      "baseline": "Triton, the lowest token cost",
+      "baseline_value": 160000,
+      "conditions": "Rounded search costs pooled over five models and three profiling schedules for 25 KernelBench Level 1 operators on one RTX 4090. The shares of encountered errors left unresolved were 28.0% for PTX and 9.7% for Triton. CUDA had the lowest share at 4.4%.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.T6"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Speedup of operator i",
+      "expression": "S_{i}=T_{\\mathrm{PyTorch},i}/T_{\\mathrm{kernel},i}",
+      "context": "Each T is mean warm-cache execution time over 100 timed trials after five warmups, using CUDA events and device synchronization. The reference runs with torch.compile disabled. A valid kernel wins when S_i exceeds 1.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS2.SSS0.Px6"
+    },
+    {
+      "label": "GM with PyTorch fallback",
+      "expression": "\\mathrm{GM}_{\\mathrm{fallback}}=\\mathrm{GM}_{\\mathrm{valid}}^{c/25}",
+      "context": "GM_valid covers the c tasks with a correct kernel. Assigning each remaining task 1× preserves measured slowdowns on solved tasks and reverses the unprofiled Kimi K3 ranking of CuTe and CUDA.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#A1.SS0.SSS0.Px1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 2. Search and repair",
+      "description": "The search validates each proposal and allows repairs before advancing. It can stop early if the model exhausts its attempts and repair calls. The model uses Nsight Compute output when the schedule permits.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S3.F2"
+    },
+    {
+      "label": "Table 2. Speedups averaged across schedules",
+      "description": "For Kimi K3, CuTe leads at 1.91× over PyTorch, followed by CUDA at 1.72×. For GPT-5.6 Sol, CuTe narrowly leads Triton, 1.73× to 1.68×. PTX ranks last for every model.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.T2"
+    },
+    {
+      "label": "Figure 3. Workload reversals",
+      "description": "PTX leads for Kimi K3 and GPT-5.6 Sol by GM across the two reduction tasks. Triton leads for four of five models by GM across the ten convolutions. Attention and loss have only one task each and are omitted.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.F3"
+    },
+    {
+      "label": "Figure 4. Timing of profiling feedback",
+      "description": "Section 4.5 reports the mean of five models’ percentage changes in GM relative to no profiling. Immediate feedback raised PTX by 26.6% and lowered Triton by 8.7%. GPT-5.6 Luna lost 9.8% in PTX. Its 42.9% gain in Triton accounts for much of Triton’s +8.8% mean with delayed feedback.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS5"
+    },
+    {
+      "label": "Figure 7. Which edits appear at the extremes",
+      "description": "Layout and staging accounted for 11% of decisive PTX wins and 36% of worst PTX regressions. These shares describe selected extremes. They cannot predict the chance that a new layout edit will succeed.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.F7"
+    },
+    {
+      "label": "Table 8. Tensor Core access",
+      "description": "The authors found Tensor Core constructs in 75.4% of the fastest passing Triton matrix multiplication and convolution kernels and 3.1% of their PTX counterparts. This source audit leaves the executed instructions unverified.",
+      "source_url": "https://arxiv.org/html/2612.39995v1#S4.SS7"
+    }
+  ],
+  "tags": [
+    "KernelBench",
+    "Triton",
+    "CuTe",
+    "CUDA",
+    "PTX",
+    "Nsight Compute"
+  ]
+}

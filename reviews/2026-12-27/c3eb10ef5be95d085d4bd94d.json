@@ -1,0 +1,134 @@
+{
+  "edition": "2026-12-27",
+  "source_id": "c3eb10ef5be95d085d4bd94d",
+  "original_url": "https://arxiv.org/abs/2612.37815v2",
+  "reviewed_on": "2026-12-28",
+  "changes": "The excerpt mentioned a Linux update and recommended running a control. The paired tests show why the control matters. Without the burst all four test schedules stayed warm. Changing when turns could start reversed the outcome on five other schedules, even when the authors repeated the comparison on the newer kernel.",
+  "headline": "Short Prompts, Still Trapped: A Metastable Prefix-Cache Failure in vLLM",
+  "summary": "A three-minute burst left vLLM 0.32.0 recomputing prompts and falling behind for all 75 minutes observed at 2 requests/s. The authors served Qwen3-4B on one RTX 3090 with synthetic prompts of 2,176–3,968 tokens. All four schedules that passed screening for the main test lost prefix reuse when turns waited for replies. All four controls stayed warm. Halving the load drained the backlog in 40–50 minutes, and reuse returned within 40 seconds of the drain. In a separate test, all five open-loop runs recovered. These allowed turns to overlap.",
+  "analysis": "On the same schedule a warm engine kept up, while a cold one fell further behind. The authors call this metastability under Bronson’s definition. Their stricter test failed because the signals appeared out of order and preemptions exceeded the limit. Ordinary overload can also produce a full KV pool, large batches and repeated prompt computation. The runs leave the cause of sustained cache loss open.",
+  "analysis_url": "https://arxiv.org/html/2612.37815v2#Sx5.SSx1",
+  "outline": [
+    {
+      "heading": "A burst of unrelated prompts",
+      "body": "One BF16 replica had a 96,656-token KV pool and used --max-num-batched-tokens 2048. Each eight-turn session had a private system prompt, 128-token outputs, placeholders for earlier replies and a mean think time of 5 s. From 900 to 1,080 s, unrelated 2,944-token prompts added 2.4 requests/s. The client had no retries or timeouts.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx3.SSx1.tab1"
+    },
+    {
+      "heading": "What the 1.11× load ratio measures",
+      "body": "At 2 planned requests/s the load was 1.11 times seed 0’s mean throughput across saturated cache-off runs, 1.798 requests/s. The cache-off run at the study load completed 1.706 requests/s and missed the saturation criterion. Cold burst runs completed about 1.75 requests/s. With caching on, closed-loop capacity estimates ranged from 2.2 to 2.8 requests/s across 900 s trials at the same batch budget.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#A2.SSx1"
+    },
+    {
+      "heading": "Which schedules qualified",
+      "body": "After seed 43, only 4 of 38 schedules passed screening. The authors required planned rates within 5% of target in the tested windows, a 120 s peak below 3.2 requests/s and a load cut long enough for the predicted drain. All 34 exclusions failed the rate check. The five-seed replication used no screen.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#A1.SSx3"
+    },
+    {
+      "heading": "What latency misses",
+      "body": "The client times the first token from the planned start for first turns and burst requests, and from release for follow-ups. This omits time spent waiting to send a follow-up. Count unfinished planned session turns, including those the client has yet to release. The server queue sees only requests that have arrived.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx3.SSx4"
+    },
+    {
+      "heading": "Why fixed times can hide the failure",
+      "body": "In the first 300 s after the burst at 2 requests/s, 88–96% of open-loop follow-ups received a first token before the previous reply ended. A still-active prefix could be reused. An agent that needs the reply cannot do this. The authors never varied overlap independently, so its contribution to recovery remains unknown.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx3"
+    },
+    {
+      "heading": "Which runs had controls",
+      "body": "After a Linux kernel update the authors repeated the release comparison with all burst runs on the newer kernel. The closed-loop repeat reused the earlier replication’s no-burst controls. The open-loop repeat and held runs had their own controls. The first open-loop runs at 2.0 and 2.5 requests/s had none.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx3.SSx3"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Closed-loop runs still cold 75 minutes after the burst",
+      "value": 4,
+      "unit": "of 4 schedules",
+      "baseline": "No burst on the same four schedules. All stayed warm.",
+      "baseline_value": 0,
+      "conditions": "The authors ran Qwen3-4B BF16 on vLLM 0.32.0, one RTX 3090, synthetic eight-turn sessions at 2 planned requests/s and a 2,048-token batch budget. A 180 s burst added 2.4 requests/s. Seeds 61, 68, 72 and 79 passed screening. Seed 43 set the design and is counted separately. At 1 request/s the backlog drained in 2,380–2,950 s across the five runs. All recovered when the original load returned.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx2"
+    },
+    {
+      "label": "Lowest per-run median time to first token after the burst",
+      "value": 159,
+      "unit": "s",
+      "baseline": "Same-seed controls without the burst, each with a median of 0.10 s",
+      "baseline_value": 0.1,
+      "conditions": "The authors measured Qwen3-4B BF16 on vLLM 0.32.0, one RTX 3090, synthetic eight-turn closed-loop sessions at 2 planned requests/s. In the final 600 s of the 4,500 s after a 180 s burst, medians spanned 159–211 s across five runs including seed 43. Table 6 reports this post hoc. Section 3.4 starts the clock at the planned time for first turns and at release for follow-ups. Missing first tokens count as infinite latency.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx2.tab2"
+    },
+    {
+      "label": "Goodput within the one-second first-token target",
+      "value": 0,
+      "unit": "requests/s",
+      "baseline": "Same-seed controls without the burst delivered 2.0–2.1 requests/s within target",
+      "conditions": "The authors measured Qwen3-4B BF16 on vLLM 0.32.0, one RTX 3090, synthetic eight-turn closed-loop sessions at 2 planned requests/s. All five runs including seed 43 missed the target on every request in the last 600 s of the 4,500 s after a 180 s burst. This post hoc measure excludes waiting before follow-up release.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx2.tab2"
+    },
+    {
+      "label": "Closed-loop runs cold after 50 minutes",
+      "value": 5,
+      "unit": "of 5 schedules",
+      "baseline": "Open-loop turns with the same sessions and burst on the newer kernel. All five recovered.",
+      "baseline_value": 0,
+      "conditions": "The authors ran Qwen3-4B BF16 on vLLM 0.32.0, one RTX 3090, synthetic eight-turn sessions at 2 planned requests/s and a 2,048-token batch budget. On seeds 15–19 after a 180 s burst, held turns also ended cold in 5 of 5. Table 4 identifies cold runs by follow-up reuse, server queue and KV usage in the final 600 s.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx2.tab1"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Session prefill work when every turn misses",
+      "expression": "6.2 = 24,576 / (2176 + 7 × 256)",
+      "context": "The authors round the ratio of prompt tokens processed across eight misses to the work of a first turn and seven hits. Each hit still processes a 128-token reply placeholder and a 128-token message. This ratio counts tokens and does not predict a latency multiplier.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx3.SSx2"
+    },
+    {
+      "label": "Idle time in turnovers of the free KV pool",
+      "expression": "x = A / F",
+      "context": "A counts newly allocated tokens between the previous reply’s end and the next first token. F counts free token slots at that reply’s end. This retrospective measure describes pressure on idle prefixes.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx5.SSx2.fig1"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. How misses could persist",
+      "description": "Running requests occupy about 95% of the cold KV pool. The authors estimate that idle prefixes then last about 0.9 s against a mean think time of 5 s. The bars are schematic and the lifetime is a post hoc estimate.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx1.fig1"
+    },
+    {
+      "label": "Figure 2. Recovery on seed 61",
+      "description": "The backlog drained 43 minutes after the cut to 1 request/s. Reuse returned 20 s later and held at 2 requests/s. The traces show trailing 30 s means. The queue counts released requests only.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx1.fig2"
+    },
+    {
+      "label": "Figure 3. Three ways to start the next turn",
+      "description": "Closed loop adds think time after the reply. Open loop sends at the planned time even if the reply is unfinished. Held turns wait for the later of the planned time and reply completion. The timeline is illustrative.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx3.SSx2.fig1"
+    },
+    {
+      "label": "Figure 4. Planned load and measured completions",
+      "description": "On this schedule, 2 requests/s falls between the closed-loop all-miss estimate of 1.80 and the warm estimate of 2.4. The open-loop cache-off run at 1.5 requests/s fell near the diagonal but failed the combined test of completion rate and queue growth.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx1.fig1"
+    },
+    {
+      "label": "Figure 5. A higher peak queue still clears",
+      "description": "On seed 15 at 2 requests/s the open-loop queue peaks higher but empties after reuse returns. The closed-loop queue grows overall after the burst traffic clears, with KV usage above 90%.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx4.SSx3.fig1"
+    },
+    {
+      "label": "Figure 6. Reuse falls as idle time grows",
+      "description": "After the burst at 2 requests/s, uncapped closed-loop follow-ups waited at least eight turnovers. Only the 40-session cap contributes a plotted point between one and two. The plot omits buckets under 20 turns, 12,887 of 27,177 open-loop turns whose prefixes were still in use and 786 turns with negative allocation estimates.",
+      "source_url": "https://arxiv.org/html/2612.37815v2#Sx5.SSx2.fig1"
+    }
+  ],
+  "tags": [
+    "vLLM",
+    "prefix caching",
+    "KV cache eviction",
+    "multi-turn load testing",
+    "metastable failures",
+    "time to first token"
+  ]
+}
