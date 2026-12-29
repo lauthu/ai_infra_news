@@ -110,6 +110,10 @@ id: "serving-scheduling"
 
 - **2026-12-28.** Ant’s Ling-3.3-flash retains 560B total parameters and 25B active parameters. Synced reports that changes to the architecture and inference engine let it handle 2.75× the previous generation’s peak request rate on code generation with 128K to 256K input tokens. Both systems used the same hardware and latency target, though Synced specifies neither. In a separate test with 32 images per request, the article links visual token compression to a drop in mean time to first token from 25.11 to 12.34 seconds. [Source note](../sources/2026-12/2026-12-28-4faa59a4dccdc274a0eddf37-40ba39cf.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651083307&idx=1&sn=58efcf89e78d914fbd00e7e7a9b6427c)
 
+- **2026-12-29.** MAGI-2 denoises video and stereo audio together. On eight B300s, the vLLM-Omni team cut the highest per-GPU PyTorch allocation from 173.42 to 89.41 GiB by switching FlashInfer routed experts from BF16 to NVFP4. The ten-second café clip took 113.36 versus 111.58 seconds offline, excluding loading, conversion, MP4 encoding and writes. Each format ran once. Sol-Attn sped up all three four-second requests on eight RTX PRO 6000 GPUs, but mixed references made it slower than dense attention on eight H100s, H200s or B200s. [Source note](../sources/2026-12/2026-12-29-3ee7af849234569cd4211206-45b24cfa.md) · [Original source](https://vllm.ai/blog/2026-12-29-magi2-day0)
+
+- **2026-12-29.** An attention backend can be too late to fuse operations. In DeepSeek MLA, the default vLLM wrapper has already split and transformed the KV projection by the time the backend sees it. Ascend replaces the outer layer so one NPU kernel can normalize latent keys and values, rotate the positional key and write the cache. The team traces this design through vLLM Ascend cf929ec and upstream vLLM a29e776. It gives no matched throughput or latency benchmark. [Source note](../sources/2026-12/2026-12-29-c4a5622fce6812745f51d23f-29145e19.md) · [Original source](https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

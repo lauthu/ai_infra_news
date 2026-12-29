@@ -1,0 +1,134 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0",
+  "analysis": "An image, a video and a separate audio track raised the sequence length from 93,795 to 123,145 tokens. Reference blocks still use dense attention. With FlashInfer BF16 experts and all 40 layers resident on eight B200s, Sol-Attn cut text-only server time from 31.72 to 25.12 s but raised mixed-input time from 54.48 to 79.76 s. The same mixed workload favored Sol-Attn by 1.27× on eight RTX PRO 6000 GPUs. Expert precision and residency also varied across systems, so attributing the reversal to GPU type alone would be premature.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#video-generation-on-eight-gpus",
+  "outline": [
+    {
+      "heading": "Route locally between two exchanges",
+      "body": "With eight-way Ulysses, each worker receives the whole sequence for two of the 16 routing heads. For each token, each head runs eight of its 256 experts and combines their outputs locally. Each exchange carries a single 512-element vector per token and head, independent of how many experts contribute.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#all-to-all-communication-on-eight-gpus"
+    },
+    {
+      "heading": "Trade memory for frame differences",
+      "body": "FlashInfer MXFP8 came closest to NVFP4 on peak allocation at 114.73 GiB, while FlashInfer BF16 was the next fastest. Against native BF16 frames, mean absolute RGB error on a 0–255 scale was 1.44 for FlashInfer BF16, 2.37 for MXFP8 and 7.23 for NVFP4. The authors did not score audio quality or lip sync.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#expert-precision-on-b300"
+    },
+    {
+      "heading": "Keep mixed blocks dense",
+      "body": "Sol-Attn scores 64-token blocks separately for each head. It computes full attention for nearby and high-scoring blocks, using mean keys and summed values for the rest. A single audio, text or reference token keeps a block dense in both directions. Video changes can still propagate to the soundtrack during later steps.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#sol-attn-on-rtx"
+    },
+    {
+      "heading": "Time the entire request",
+      "body": "On eight RTX PRO 6000 GPUs with NVFP4 experts and eight resident layers, Sol-Attn cut text-only server time from 128.97 to 79.32 s through MP4 save. That 1.63× gain came with a mean frame SSIM of 0.677 over 102 decoded frames against dense output. The authors also heard quieter audio, which SSIM cannot capture. They timed each pair once.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#video-generation-on-eight-gpus"
+    },
+    {
+      "heading": "Check when prefetched weights arrive",
+      "body": "In a separate four-second forest diagnostic on eight H100s with FP8 experts and eight resident layers, Sol-Attn left 256 of 4,096 transfers unfinished at the wait. Dense attention missed none. Server time still fell from 62.16 to 39.81 s. At ten seconds all copies finished before their waits with either backend. Each setting ran once.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#prefetch-stalls-on-h100"
+    },
+    {
+      "heading": "Account for initial copies",
+      "body": "On eight B200s with dense attention and FP8 experts, keeping 22 layers resident instead of eight cut per-GPU traffic by 43.6% per step. A 40-layer pass saved 16.9 ms while initial copies cost an extra 608.7 ms per GPU. The authors averaged the last two of three profiled steps on a four-second request, leaving total latency unresolved.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#layer-residency-on-b200"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Maximum per-GPU PyTorch allocation with NVFP4 experts",
+      "value": 89.41,
+      "unit": "GiB",
+      "baseline": "FlashInfer BF16 routed experts",
+      "baseline_value": 173.42,
+      "conditions": "Eight B300s, FlashInfer NVFP4 routed experts, dense attention, development weights, same encoded café prompt, 10 s at 720p and 25 fps, seed 42. One offline 16-step run per format after two warmup steps. Highest single-GPU peak, excluding non-PyTorch memory. The next lowest peak was FlashInfer MXFP8 at 114.73 GiB.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#expert-precision-on-b300"
+    },
+    {
+      "label": "Sol-Attn median operator latency",
+      "value": 27.78,
+      "unit": "ms",
+      "baseline": "Dense FlashAttention-2 on identical tensors",
+      "baseline_value": 98.55,
+      "conditions": "One RTX PRO 6000, synthetic random BF16 input, 93,795 tokens including 89,887 video rows, eight query heads, one KV head, width 128. Median of eight CUDA event timings after three warmups, including preprocessing and excluding projections, experts, communication and codecs.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#single-gpu-attention-latency"
+    },
+    {
+      "label": "Sol-Attn server time with a locked first frame",
+      "value": 84.33,
+      "unit": "s",
+      "baseline": "Dense attention on the same input and expert configuration",
+      "baseline_value": 145.56,
+      "conditions": "Eight RTX PRO 6000 Blackwell Server Edition GPUs with FlashInfer NVFP4 experts and eight resident layers. Ulysses 8, tiled decoding, development weights, 4 s requested at 720p and 25 fps, seed 42, 16 steps. One request per backend after warmup through MP4 save, excluding startup and download. Hosts could differ.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#video-generation-on-eight-gpus"
+    },
+    {
+      "label": "Sol-Attn server time with mixed references",
+      "value": 79.76,
+      "unit": "s",
+      "baseline": "Dense attention on the same input and expert configuration",
+      "baseline_value": 54.48,
+      "conditions": "Eight B200s with FlashInfer BF16 experts and all 40 layers resident. Image, video and separate audio references. Ulysses 8, tiled decoding, development weights, 4 s requested at 720p and 25 fps, seed 42, 16 steps. One request per backend after warmup through MP4 save, excluding startup and download. Hosts could differ.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#video-generation-on-eight-gpus"
+    },
+    {
+      "label": "Optimized offline latency with a resident transformer",
+      "value": 120.572,
+      "unit": "s",
+      "baseline": "Eight-B300 baseline build with the same resident layout",
+      "baseline_value": 131.122,
+      "conditions": "Eight B300s, one text worker and eight-way decoding. Changes span expert kernels, attention scheduling and decoding. Native BF16, dense attention, pre-release weights, seed 42, 16 steps, 10 s at 720p and 25 fps with stereo audio. Mean of three input medians across text, mixed references and mixed references with a locked first frame. Three serial runs per input after warmup. Conditioning through final host transfer excludes HTTP, encoding the MP4 and file writes.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#offline-generation-latency-on-b300"
+    },
+    {
+      "label": "Optimized offline latency with all layers streamed",
+      "value": 246.029,
+      "unit": "s",
+      "baseline": "Four-B300 baseline build with the same offload layout",
+      "baseline_value": 306.865,
+      "conditions": "Four B300s streaming all 40 layers, one GPU decoding. The optimized build selects kernels and transfers automatically and stages weights on the host. Native BF16, dense attention, pre-release weights, seed 42, 16 steps, 10 s at 720p and 25 fps with stereo audio. Mean of three input medians across text, mixed references and mixed references with a locked first frame. Three serial runs per input after warmup. Conditioning through final host transfer excludes HTTP, encoding the MP4 and file writes.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#offline-generation-latency-on-b300"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "BF16 routed weights across the transformer",
+      "expression": "36 × 4,096 × 6 MiB = 864 GiB",
+      "context": "Each of 36 MoE layers stores 4,096 experts at 6 MiB each. Splitting all resident routed weights evenly across eight workers costs 108 GiB each before other weights and activations.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#expert-precision-on-b300",
+      "latex": "36 \\times 4096 \\times 6\\,\\mathrm{MiB} = 864\\,\\mathrm{GiB}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. Joint denoising",
+      "description": "The 40-layer transformer updates video and audio over 16 Euler steps with different noise schedules. Prompt and reference features stay fixed. Separate decoders produce video and stereo audio.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#joint-video-and-audio-denoising"
+    },
+    {
+      "label": "Figure 2. Expert placement",
+      "description": "Each of eight B300s holds two routing heads per MoE layer. Four B300s need four heads each, or 6 GiB of BF16 routed weights per GPU for every MoE layer fetched from the host.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#expert-placement-and-routing"
+    },
+    {
+      "label": "Figure 3. Weight prefetch on GPU 0",
+      "description": "On four B300s with 28 layers resident, the layer 11 copy finished 992.7 ms early for a ten-second clip and 56.6 ms early for a three-second clip. The traces use different time scales and different reference inputs.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#overlapping-weight-transfers-with-compute"
+    },
+    {
+      "label": "Figure 4. Separate B300 baselines",
+      "description": "Mean offline latency across the three input medians fell 8.0% with the transformer kept resident across eight GPUs and 19.8% with four GPUs streaming weights. The decoder layout changed too, so the bars cannot isolate GPU scaling. The authors found exact matches in the arrays they checked within each dense BF16 comparison.",
+      "source_url": "https://vllm.ai/blog/2026-12-29-magi2-day0#offline-generation-latency-on-b300"
+    }
+  ],
+  "tags": [
+    "MAGI-2",
+    "vLLM-Omni",
+    "multi-head latent MoE",
+    "FlashInfer",
+    "NVFP4",
+    "Sol-Attn",
+    "Ulysses",
+    "layerwise offload"
+  ]
+}

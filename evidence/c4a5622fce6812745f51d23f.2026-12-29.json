@@ -1,0 +1,70 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin",
+  "analysis": "A compatibility property can protect readers while leaving writers exposed. When vLLM packed new requests’ KV block IDs into int32 arrays, code reading block_ids still worked. Ascend schedulers constructing requests had to handle the new representation. Signature checks alone may miss this distinction.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#32-cross-repository-ci-guardrails",
+  "outline": [
+    {
+      "heading": "Discover the platform before touching the device",
+      "body": "The API process gets a class path for NPUPlatform without opening an NPU context. General plugins register model classes, weight loaders and KV connectors in spawned EngineCore and worker processes. HardwareProfile selects implementations by capability, including alternatives for 310P devices without Triton.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#21-platform--multi-process-runtime-layer"
+    },
+    {
+      "heading": "Replace operators at construction",
+      "body": "CustomOp uses register_oot to substitute a subclass early enough to allocate RoPE buffers and repack quantized weights into FRACTAL_NZ after loading. Once upstream exposed vision RoPE and MMEncoderAttention as operators, Ascend could drop a patch covering the entire Qwen2.5-VL vision attention forward pass.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#221-operator-replacement-customopregister_oot"
+    },
+    {
+      "heading": "Preserve the projection for fusion",
+      "body": "PluggableLayer replaces MultiHeadLatentAttentionWrapper before it separates kv_c from k_pe. The npu_kv_rmsnorm_rope_cache kernel receives both slices together, performs RMS normalization and rotation on their respective slices and writes the result to the assigned cache slots.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#222-composite-layer-fusion-pluggablelayer"
+    },
+    {
+      "heading": "Separate block IDs from physical storage",
+      "body": "Upstream vLLM budgets blocks across workers. AscendKVCacheConfigBuilder groups layers and places tensors. Sparse indexer keys and scales can share block IDs with MLA while occupying separate memory replicated across tensor parallel ranks. Page size must match for DSpark draft windows to reuse target pages.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#23-customized-kv-cache-pluggable-dtypes-specs-and-placement"
+    },
+    {
+      "heading": "Refresh attention during graph replay",
+      "body": "BreakableACLGraphWrapper captures static NPU segments around eager callbacks at runtime. For full graphs, UpdatableGraph changes attention task parameters on a dedicated stream so new metadata can take effect without another capture.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#24-static-graph-layer-compilation-free-aclgraph-replay"
+    },
+    {
+      "heading": "Specify when a length becomes exact",
+      "body": "The team is still designing Model Runner V2 contracts for speculative decoding. CPU work that needs only an upper bound can proceed before draft rejections are known. Consumers needing exact lengths must wait for NPU synchronization and read them in the new batch order.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#33-next-up-data-readiness-contracts-in-model-runner-v2"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Figure 1. Plugin architecture",
+      "description": "The runtime diagram separates lazy platform discovery from worker setup. New model architectures can register dedicated classes through ModelRegistry while shared models use operator hooks.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#2-inside-the-architecture-how-vllm-ascend-plugs-in-across-the-stack"
+    },
+    {
+      "label": "Figure 2. Three ways to replace computation",
+      "description": "The tabs show where a composite layer preserves intact tensors, where a subclass can initialize buffers and where the Triton Dispatcher rebinds kernel references by identity in loaded modules and warmup caches.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#22-model--operator-layer-scoped-hooks-and-governed-day-0-patches"
+    },
+    {
+      "label": "Figure 3. ACLGraph replay",
+      "description": "The schematic groups eager launches into one replay and marks the attention task that changes in place. It supplies no time scale for the illustrated CPU launch savings.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#24-static-graph-layer-compilation-free-aclgraph-replay"
+    },
+    {
+      "label": "Figure 4. Retiring a temporary patch",
+      "description": "The team tracks shims until supported releases include a shared upstream hook. Static checks on relevant pull requests compare interfaces. In main2main mode the full NPU suite targets both a pinned release and a verified upstream main commit.",
+      "source_url": "https://vllm.ai/blog/2026-12-28-vllm-ascend-hardware-plugin#3-how-vllm-ascend-stays-lockstep-with-upstream-and-what-comes-next"
+    }
+  ],
+  "tags": [
+    "vLLM Ascend",
+    "PluggableLayer",
+    "CustomOp",
+    "Triton Dispatcher",
+    "KVCacheSpec",
+    "ACLGraph",
+    "Model Runner V2"
+  ]
+}

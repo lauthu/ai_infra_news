@@ -1,0 +1,100 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7",
+  "analysis": "The authors’ rebuttal tests two different costs. A single request still reads history at every layer. With 16 sessions at 128K, the Transformer evicts sessions and has to prefill their prompts again on follow-up turns. Every concurrency setting in the multi-session table exceeded its cache capacity. The table leaves open how much throughput LastKV would gain if both models could keep all sessions resident.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7",
+  "outline": [
+    {
+      "heading": "Which comparison supports the claim",
+      "body": "The original post named no project. PaperWeekly matched the context length and memory figures to LastKV. Hanwen Jiang endorsed the memory result and questioned the choice of a standard Transformer as the baseline. The article gives no matched cache measurement against YOCO.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "heading": "How layers read old tokens",
+      "body": "Within a chunk, each layer uses causal attention with its own keys and values. For the previous chunk, learned gates blend that layer’s states with the final layer’s. Earlier chunks retain only final-layer states. All past tokens remain available, and long-term storage approaches 1/L of the standard cache for L layers.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "heading": "What smaller chunks cost",
+      "body": "Later chunks depend on earlier ones, so training proceeds one chunk at a time. The 760M chart at batch size one and 32K context shows LastKV taking 6.227 seconds per step with 1K chunks versus 2.952 for the Transformer. With 4K chunks the gap narrows to 3.283 versus 2.911 seconds.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "heading": "How much quality changed",
+      "body": "In a separate 8B continued-pretraining comparison, LastKV scored higher on 10 benchmarks and lower on seven. The reported mean rose from 46.21 to 48.62. PaperWeekly attributes nearly 70% of the net point gain to two closely related coding tests, HumanEval and HumanEval+. Zefan Cai’s note, linked as reference 3 in PaperWeekly, explains the dagger beside MMLU-Redux. Formatting issues left 16.5% of the Transformer’s answers blank, inflating LastKV’s lead on that test and in the reported mean.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "heading": "When one request slows down",
+      "body": "In the authors’ single-stream vLLM test, LastKV took 10.56 seconds to return the first token at 128K versus 10.40 for Llama-3.1-8B. At 32K even decode throughput favored the Transformer, at 124.2 versus 121.7 tokens/s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "LastKV cache after prefill",
+      "value": 3.75,
+      "unit": "GiB",
+      "baseline": "Standard 3B Transformer",
+      "baseline_value": 36,
+      "conditions": "Authors’ cache test with randomly initialized 3B models on an 80 GB A100, 128K-token prompt and 4K LastKV chunks. Measures KV storage only. Total GPU memory and model quality require separate tests.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "label": "LastKV single-stream decode throughput",
+      "value": 81.0,
+      "unit": "tokens/s",
+      "baseline": "Llama-3.1-8B Transformer",
+      "baseline_value": 80.7,
+      "conditions": "Authors’ vLLM 0.25 test on one H100, same 8B backbone, one 128K-token prompt followed by 4,096 generated tokens. Median of three runs.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "label": "LastKV single-stream end-to-end throughput",
+      "value": 67.0,
+      "unit": "tokens/s",
+      "baseline": "Llama-3.1-8B Transformer",
+      "baseline_value": 67.0,
+      "conditions": "Authors’ vLLM 0.25 test on one H100, same 8B backbone, one 128K-token prompt followed by 4,096 generated tokens. Median of three runs.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "label": "LastKV aggregate output throughput",
+      "value": 141,
+      "unit": "tokens/s",
+      "baseline": "Llama-3.1-8B Transformer with session evictions",
+      "baseline_value": 11.3,
+      "conditions": "Authors’ vLLM 0.25 test on one H100 with 16 concurrent 128K sessions, same 8B backbone and default prefix caching. Output tokens across all sessions divided by wall time over three follow-up turns of 128 tokens per session per turn. The Transformer had to repeat prefill for evicted sessions.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    }
+  ],
+  "formulas": [],
+  "figures": [
+    {
+      "label": "Transformer and LastKV cache diagram",
+      "description": "The arrows show the final layer feeding earlier tokens’ states back to shallow layers in later chunks. The text explains the extra layer-local states kept near a chunk boundary.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "label": "Training time and cache size, panels a–d",
+      "description": "Panel a shows the cost of small chunks at 760M. Panels c and d report KV storage in GiB after prefill and decode. The decode bars measure memory usage, so they cannot establish a speedup.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "label": "8B benchmark differences",
+      "description": "LastKV gained 13.84 points on HumanEval and 14.24 on HumanEval+ over the Transformer, while WinoGrande fell by 1.95 points. The bars show differences after continued pretraining.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    },
+    {
+      "label": "Authors’ November 13 rebuttal tables",
+      "description": "The upper table times a single completion. The lower table measures output across follow-up turns when the Transformer cannot keep all sessions in memory. Only the 16-session row reports results at 128K and 256K.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7"
+    }
+  ],
+  "tags": [
+    "LastKV",
+    "KV cache sharing",
+    "chunk recurrence",
+    "vLLM",
+    "prefix caching"
+  ]
+}

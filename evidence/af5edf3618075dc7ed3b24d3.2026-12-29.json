@@ -1,0 +1,132 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27",
+  "analysis": "Section 7.2.1 says daily ID reassignment improved both purchase hit rates at 1,000. The tables show opposite effects against the same one-item-per-path insertion baseline. Item search_pay rose 10.9% and SKU search_pay fell 7.0%. Allowing up to ten items per path gave +7.8% and −1.2%, respectively. Even the item result reverses at 20, where daily reassignment fell 20.3% below the baseline. The preferred update depends on which entity and cutoff the next stage needs.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27",
+  "outline": [
+    {
+      "heading": "Decode the item before choosing its variants",
+      "body": "Sections 2 and 3 describe a four-level semantic ID. Tbstar-0.5B generates two semantic cluster codes and an item’s rank within the cluster. The fourth level indexes SKUs under that item. Daily reranking can change an item’s code, so Taobao updates the model daily and lets a scorer decide which candidates survive.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "heading": "Share the user representation",
+      "body": "In Section 5.1, the scorer fetches item embeddings and item, seller and SKU statistics. Item and SKU features query the prompt hidden states through cross-attention. The SKU branch reuses item features. Both branches predict exposure on all valid examples and clicks only on exposed examples.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "heading": "Compare orders on the same candidates",
+      "body": "In Section 7.2.2, exposure scores beat both click scores and beam order on search_pay at 1,000. The authors report about 1.2% higher item and 6.5% higher SKU hit rates against the same model’s beam order. Against the separate baseline model, those rows show +11.2% and +13.9%. At 5,000, beam order narrowly wins for items, +11.7% versus +11.4% against that baseline.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "heading": "Reserve coverage before filling the remaining slots",
+      "body": "Section 5.2 ranks items by predicted exposure and reserves a slot for the highest-scoring SKU by SKU exposure within each of the top 1,000 items. The remaining SKUs compete for 2,000 slots. In Section 7.2.5, assigning three slots per item instead left slots unused and cut SKU search_pay at 1,000 by 21.3% relative to global SKU ranking.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "heading": "Separate the quota test from the score test",
+      "body": "The first table in Section 7.2.5 uses SKU exposure scores for the remaining slots. The second changes only the score in a global top 3,000. Multiplying SKU exposure by the square root of item exposure changed search_pay at 100 by +0.4% for SKUs and −0.4% for items against SKU exposure alone. Average item count fell 16.8%.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "heading": "Keep experimental policy training separate",
+      "body": "Sections 6 and 7.2.7 report that standard GRPO improved hit rate at 20 but hurt it at 1,000. After changes to negative sampling, entropy regularization, masking and rewards, allnet_pay rose 3.2% at 20 and 1.6% at 1,000 against the experiment’s unspecified baseline. The limited gain at 1,000 and extra rollout and reward services led Taobao to omit reinforcement learning from production.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Total transaction value across the test bucket",
+      "value": 0.54,
+      "unit": "% relative change",
+      "baseline": "Online A/B control, configuration unspecified",
+      "conditions": "Section 7.1. Taobao Search observed the deployed system on 1% of traffic for 18 days. The organic subset gained 1.00%. The article gives no confidence intervals or hardware details.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Transaction count",
+      "value": 0.53,
+      "unit": "% relative change",
+      "baseline": "Online A/B control, configuration unspecified",
+      "conditions": "Section 7.1. Taobao Search reported the overall change over 18 days on 1% of traffic. The organic subset gained 0.99%. Hardware and sample counts are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Item search_pay at 1,000 with exposure reranking",
+      "value": 1.2,
+      "unit": "% relative change",
+      "baseline": "TSGR-M3 beam order on the same item candidates",
+      "conditions": "Section 7.2.2. Approximate relative gain in the ordering ablation. Against the baseline beam order in row 1.1, exposure, beam and click ordering give +11.2%, +9.9% and −21.7%. Hardware and sample counts are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "SKU search_pay at 1,000 with exposure reranking",
+      "value": 6.5,
+      "unit": "% relative change",
+      "baseline": "TSGR-M3 beam order on the same SKU candidates",
+      "conditions": "Section 7.2.2. Approximate relative gain in the ordering ablation. Against the baseline beam order in row 1.1, exposure, beam and click ordering give +13.9%, +7.0% and −37.1%. Hardware and sample counts are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Average item count with reserved slots",
+      "value": 23.6,
+      "unit": "% relative change",
+      "baseline": "Global top 3,000 by sku_pv_score",
+      "conditions": "Section 7.2.5, first table. Reserve one SKU for each of the top 1,000 items, then fill 2,000 slots by SKU exposure score. Average SKU count held steady and item search_pay at 1,000 rose 1.2%. Hardware and sample counts are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "SKU search_pay at 1,000 with reserved slots",
+      "value": -0.2,
+      "unit": "% relative change",
+      "baseline": "Global top 3,000 by sku_pv_score",
+      "conditions": "Section 7.2.5, first table. Reserve one SKU for each of the top 1,000 items and fill 2,000 slots by SKU exposure score. Global selection led on this metric. Hardware and sample counts are unspecified.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Section 5.1.3 · Joint training",
+      "expression": "L_{total}=L_{ntp}+(L_{item\\_pv}+L_{item\\_ctr})+(L_{sku\\_pv}+L_{sku\\_ctr})",
+      "context": "The model adds next-token prediction loss to the exposure and conditional click losses at each granularity. The masks determine which examples contribute to each loss.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Section 7.2.5 · Competition score",
+      "expression": "\\mathrm{score}=\\mathrm{sku\\_pv}^{\\alpha}\\times\\mathrm{item\\_pv}^{\\beta}",
+      "context": "The two inputs predict SKU and item exposure. Taobao chose exponents 1 and 0.5 respectively. The global ranking test also shows the same SKU gain at equal weights, with a larger loss in item coverage.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Section 5.2 · Merge the two groups",
+      "expression": "\\mathrm{smti\\_score}=(\\mathrm{combined\\_score}+10)\\times10^4\\quad\\text{or}\\quad\\mathrm{smti\\_score}=\\mathrm{combined\\_score}\\times10^4",
+      "context": "Reserved SKUs use the first formula and competing SKUs use the second. The combined score lies between zero and one, so every reserved SKU comes first. Each group retains its internal score order.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Section 2 · Generative backbone",
+      "description": "The diagram shows prefix constraints on the first two ID levels, standard beam search on the third and deduplication before reranking. Its GRPO panel shows a separate experiment.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Section 5.1.2 · Target attention",
+      "description": "Prompt hidden states supply keys and values to both scoring branches. The diagram shows the item features flowing into the SKU branch and a single exported graph producing both sets of logits.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    },
+    {
+      "label": "Section 7.2.3 · Beam width and hit rate",
+      "description": "With beam widths 20, K and 10,000 across the three levels, exposure reranking pulls further ahead of beam order for item hit rate at 1,000 as K grows. The curves nearly overlap at 5,000. The chart labels K only as A through F and omits numeric hit rates. It gives no latency or memory measurements.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=Mzg4NTczNzg2OA==&mid=2247513195&idx=1&sn=7f9722418d9337f9cd02325f9b6e0c27"
+    }
+  ],
+  "tags": [
+    "TSGR",
+    "generative retrieval",
+    "semantic IDs",
+    "beam search",
+    "SKU reranking",
+    "GRPO"
+  ]
+}

@@ -12,6 +12,8 @@ id: "kv-cache-decoding"
 
 - **2026-12-22.** Spec-MK overlaps EAGLE3 drafting with target verification by fitting small pieces of draft work into gaps between GPU instructions. On one B200 at batch size one, the authors report 1.12× to 1.24× end-to-end speedups over their serial MegaKernel, the fastest of three baselines across five short-context Qwen3-1.7B tests. Preparing several possible continuations ahead of verification helped on private ad titles. All four public tests ran faster with that extra drafting disabled and the scheduling changes in place. [Source note](../sources/2026-12/2026-12-22-5257cacb776733988873e84c-ba3f9aff.md) · [Original source](https://arxiv.org/abs/2612.30452v1)
 
+- **2026-12-29.** PaperWeekly links a disputed cache claim to LastKV, which lets all layers share the final layer’s keys and values for older chunks. After a 128K-token prefill on an 80 GB A100, a randomly initialized 3B model used 3.75 GiB of KV cache versus 36 GiB for a standard Transformer. In a separate 8B test on one H100, both systems delivered 67 end-to-end tokens/s for one 128K prompt. With 16 concurrent 128K sessions, LastKV delivered 141 aggregate output tokens/s versus 11.3 for the Transformer, which had to evict sessions. [Source note](../sources/2026-12/2026-12-29-07db3514b249cf9e72638292-078f8e77.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7)
+
 <!-- end of generated evidence -->
 
 ## Reader notes
