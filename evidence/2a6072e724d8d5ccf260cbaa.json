@@ -1,0 +1,128 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.41966v1",
+  "analysis": "A higher hit ratio can come at the cost of waiting on a busy worker. On Trace D at 2.8 requests/s, QuadDrift hit 0.89 versus 0.85 for Earliest-Finish-Time. Yet its p99 time to first token was roughly 9.9 versus 8.4 seconds, read from Figure 10d’s log axis. The score omits the incoming request’s own completion time. From 3.5 requests/s, QuadDrift led on mean and p90 as queues grew.",
+  "analysis_url": "https://arxiv.org/html/2612.41966v1#S5.SS2",
+  "outline": [
+    {
+      "heading": "Count work that later requests must wait for",
+      "body": "Earliest-Finish-Time adds the queue and the incoming prompt’s uncached suffix. The suffix also determines how long each later arrival may wait and how many arrive during execution. The paper estimates that delay with an upper bound because concurrent batching can overlap the work.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S2.SS3"
+    },
+    {
+      "heading": "Compare workers under the same future traffic",
+      "body": "The model assumes a common service rate. It uses uniform random routing for future arrivals as a reference, with equal expected arrival rates and utilization across workers. That makes the coefficient on the delay common to every worker. The router can then compare workers using only backlog and uncached suffix length.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S3.SS2"
+    },
+    {
+      "heading": "Estimate the queue without polling",
+      "body": "In SGLang 0.5.21, sgl-model-gateway matches full 1,024-character prefix blocks in a radix tree. It cannot see worker KV evictions. Under one lock it scans all workers and charges the selected queue for the estimated suffix. It removes the charge on prefill response or failure, so partly processed requests still count in full.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S4"
+    },
+    {
+      "heading": "Separate policy tuning from GPU measurements",
+      "body": "The authors replayed production traces A–D on 16 GPUs with six prefill and two decode instances, and E on 32 with twelve and four. Both ran DeepSeek-V4-Flash. A simulator shortlisted two settings per trace for each tunable baseline. The authors ran both on GPUs and retained the lower p90 at each rate. GPU models are undisclosed.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.SS1"
+    },
+    {
+      "heading": "Keep decode short during replay",
+      "body": "Replay scales arrival times while preserving request order, caps outputs at 64 tokens and discards the first 10% of requests for warm-up. The first-token results do not establish full-response latency for long generations.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S2.SS1.SSS0.Px2"
+    },
+    {
+      "heading": "Check the stability assumptions",
+      "body": "Appendix A bounds time-averaged expected backlog strictly inside the capacity region with fixed cache costs, exact queue state, independent identically distributed arrivals across slots and finite second moments. It leaves the boundary open. The proof gives no tail-latency guarantee for the gateway’s changing cache and estimated counters.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#A1"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Arrival rate at 90% first-token SLO attainment",
+      "value": 10.46,
+      "unit": "requests/s",
+      "baseline": "Earliest-Finish-Time",
+      "baseline_value": 8.5,
+      "conditions": "Authors’ Figure 11c crossings on DeepSeek-V4-Flash Trace E replay, 32 GPUs of unspecified type, 12 prefill and four decode instances, output capped at 64 tokens. Deadline equals three times standalone prefill time for that prompt length plus 1 s. These are thresholds between plotted rates. The other two baselines stay below 90%.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.SS3"
+    },
+    {
+      "label": "Minimum prefill multiplier for 90% attainment",
+      "value": 3.3,
+      "unit": "×",
+      "baseline": "Threshold-Switch, the lowest baseline multiplier in Figure 11d",
+      "baseline_value": 9.7,
+      "conditions": "Authors’ thresholds on DeepSeek-V4-Flash Trace E at 10.7 requests/s, 32-GPU replay with 12 prefill and four decode instances and a 64-token output cap. GPU type unspecified. Lower is stricter. The reported 2.9× compares multipliers only. Both deadlines include an additional fixed second.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.SS3"
+    },
+    {
+      "label": "Mean time to first token",
+      "value": 2.62,
+      "unit": "s",
+      "baseline": "Earliest-Finish-Time",
+      "baseline_value": 4.03,
+      "conditions": "Authors’ measured request means in Table 3, DeepSeek-V4-Flash on 32 GPUs of unspecified type, 12 prefill and four decode instances. Trace E at 8.9 requests/s with a 64-token output cap. Earliest-Finish-Time had the shortest baseline queueing time (1.39 s versus QuadDrift’s 0.70 s). For execution alone, Threshold-Switch was the fastest baseline at 1.45 s, versus 1.75 s for Earliest-Finish-Time and 1.08 s for QuadDrift.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.T3"
+    },
+    {
+      "label": "Median window p90 time to first token",
+      "value": 7.8,
+      "unit": "s",
+      "baseline": "Previous production router combining Threshold-Switch and Weighted-Score",
+      "baseline_value": 15.2,
+      "conditions": "Authors’ GLM-5.2 production measurements on hundreds of GPUs in November 2026. Each value summarizes 09:00–21:00 window percentiles over two days, Monday–Tuesday before rollout versus Thursday–Friday after. Window length and detailed hardware are undisclosed. The comparison uses different days with reportedly similar traffic.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.SS5"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Modeled delay imposed on later arrivals, Equations 2–3",
+      "expression": "c_p [(W_p + m_{r,p})² − W_p²] / 2 = c_p (W_p m_{r,p} + m_{r,p}² / 2), c_p = λ_p / [μ² (1 − ρ_p)]",
+      "latex": "c_p\\frac{(W_p+m_{r,p})^2-W_p^2}{2}=c_p\\left(W_p m_{r,p}+\\frac{m_{r,p}^{2}}{2}\\right),\\quad c_p=\\frac{\\lambda_p}{\\mu^2(1-\\rho_p)}",
+      "context": "Worker p has backlog W in uncached tokens and request r adds m. The first-come, first-served model uses arrival rate λ in requests/s, prefill rate μ in tokens/s and utilization ρ below one. This estimates aggregate extra waiting time.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S3.SS1"
+    },
+    {
+      "label": "QuadDrift worker choice, Equation 5",
+      "expression": "p* = arg min_p (2 W_p m_{r,p} + m_{r,p}²)",
+      "latex": "p^*=\\mathrm{arg}\\,\\min_p\\left(2W_p m_{r,p}+m_{r,p}^2\\right)",
+      "context": "The common positive coefficient cancels when comparing workers. W is unfinished prefill work and m is the uncached suffix on each candidate. The score is the increase in squared backlog if that candidate takes the request.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S3.E5"
+    },
+    {
+      "label": "First-token deadline in Figure 11",
+      "expression": "TTFT ≤ α t_exec(L_r) + 1 s",
+      "latex": "\\mathrm{TTFT}\\leq\\alpha\\,t_{\\mathrm{exec}}(L_r)+1\\,\\mathrm{s}",
+      "context": "For request r of prompt length L, t_exec gives standalone prefill time. Panel c fixes the multiplier α at three and varies arrivals. Panel d fixes arrivals at 10.7 requests/s and varies α.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.SS3"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 10c · Peak reduction on Trace C",
+      "description": "At 8.2 requests/s on 16 GPUs, the log-scale p90 chart reads about 19 s for QuadDrift and 259 s for Earliest-Finish-Time, the strongest baseline. These estimates match the authors’ peak reduction of 92.6%. It describes one busy replay point.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.F10"
+    },
+    {
+      "label": "Figure 11 · The strongest baseline changes",
+      "description": "On Trace E, Earliest-Finish-Time sustains the most baseline traffic at 90% attainment with α fixed at three. At 10.7 requests/s, Threshold-Switch has the lowest baseline p90 and needs the smallest baseline α to reach 90%. The scale in panel d decreases from left to right.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.F11"
+    },
+    {
+      "label": "Figure 13 · Average and worst queue lengths",
+      "description": "In the 8.9 requests/s Trace E replay, Earliest-Finish-Time has a low hit ratio and pool utilization exceeds one during bursts. Weighted-Score and Threshold-Switch retain many hits but have larger maximum backlogs. QuadDrift keeps the average low without those large peaks.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.F13"
+    },
+    {
+      "label": "Figure 14 · Production windows",
+      "description": "The four daily curves show occasional spikes after rollout. Across the two days per router, the median of window p50 values fell from 5.7 to 4.1 s and the median of window p99 values from 32.5 to 18.8 s. The windows cover peak hours only.",
+      "source_url": "https://arxiv.org/html/2612.41966v1#S5.SS5"
+    }
+  ],
+  "tags": [
+    "QuadDrift",
+    "prefill routing",
+    "prefix caching",
+    "SGLang",
+    "queueing externality",
+    "TTFT"
+  ]
+}

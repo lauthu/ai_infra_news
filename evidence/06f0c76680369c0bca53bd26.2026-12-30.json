@@ -1,0 +1,48 @@
+{
+  "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu",
+  "analysis": "Changing only the denoising step count can trigger first-request compilation even at a fixed resolution and frame count. The example uses 832 × 480 pixels, 81 frames and 40 steps. Warm up each combination separately and report first-request latency alongside steady-state results for a service that accepts varied inputs.",
+  "analysis_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#send-a-request",
+  "outline": [
+    {
+      "heading": "Version coupling",
+      "body": "Both plugins patch vLLM at runtime. The TPU v7x recipe uses Python 3.12 with vllm-torchtpu and vllm-omni-torchtpu pinned to the same 0.34.0 release.",
+      "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#install"
+    },
+    {
+      "heading": "Attention and compilation",
+      "body": "Diffusion uses Pallas flash attention by default and falls back to PyTorch SDPA. Wan also fuses QK normalization with RoPE. Execution defaults to eager. VLLM_OMNI_COMPILE enables regional or full torch.compile for FLUX, Qwen-Image and Wan. LTX-2 compilation remains planned.",
+      "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#kernels-and-compilation"
+    },
+    {
+      "heading": "How devices share work",
+      "body": "Tensor parallelism shards weights. Classifier-free guidance splits conditional and unconditional passes. Ulysses exchanges attention heads across sequence partitions, while ring attention circulates KV blocks. Serving supports one v7x host with up to eight devices.",
+      "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#parallelism"
+    },
+    {
+      "heading": "Wan 2.2 deployment",
+      "body": "The Wan 2.2 I2V A14B example uses a v7x-8 host with CFG parallel size 2 and Ulysses degree 4. The release gives a launch configuration without a scaling curve.",
+      "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#serve-a-model"
+    },
+    {
+      "heading": "Validation coverage",
+      "body": "Pull requests exercise FLUX.1 schnell, Qwen-Image-Edit and Wan 2.1 T2V 1.3B. The nightly suite also covers the Wan 2.2 I2V A14B example, LTX-2 and Qwen-Image-Edit-2511.",
+      "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#supported-models"
+    },
+    {
+      "heading": "Output checks",
+      "body": "Both test suites compare generated outputs with diffusers references. Nightly jobs cover single-chip and multichip execution. The post gives no numerical tolerance for these checks.",
+      "source_url": "https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu#testing"
+    }
+  ],
+  "metrics": [],
+  "formulas": [],
+  "figures": [],
+  "tags": [
+    "vLLM-Omni",
+    "Cloud TPU v7x",
+    "Pallas",
+    "diffusion serving",
+    "Ulysses",
+    "classifier-free guidance"
+  ]
+}

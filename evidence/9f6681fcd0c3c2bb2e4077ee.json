@@ -1,0 +1,120 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.45137v1",
+  "analysis": "Cardea changes where users wait. Time inside vLLM fell by up to 39%, yet at the two highest rates the mean time from arrival to the first token of the final answer rose by up to 7.2%. The client queue counts against the task deadline. Section IV reports higher joint attainment with deadlines from 45 to 120 seconds and no advantage at 30 seconds.",
+  "analysis_url": "https://arxiv.org/html/2612.45137v1#S4",
+  "outline": [
+    {
+      "heading": "Keep the next planner outside vLLM",
+      "body": "A planner launches four parallel workers after a tool pause. Their outputs bring the final prompt to about 4,000 tokens. A task queued at the client holds no KV blocks. Once admitted, it occupies a slot until its final call finishes, even when none of its calls are running.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S3"
+    },
+    {
+      "heading": "Calibrate the cap before the first burst",
+      "body": "Table II gives 37,440 KV tokens at 2 GiB and a median footprint of 2,014 tokens per task. Reserving 10% leaves room for 16 whole tasks. The authors chose that margin on two calibration seeds to reproduce a hand-set limit, then tested on separate seeds.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S3.p17"
+    },
+    {
+      "heading": "Measure the wait at both ends",
+      "body": "Final-call TTFT starts when the last worker finishes. Task latency runs from arrival through the last token and includes the admission queue but excludes the tool pause. An individual task passes if it finishes with a final-call TTFT at most 2 s, at most 100 ms per output token on every call and task latency at most 60 s. Failed tasks count as misses.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S3"
+    },
+    {
+      "heading": "Separate passing rates from passing tasks",
+      "body": "The goodput estimate interpolates the nominal rate where the worst log ratio of tail latency to target crosses zero, stopping at the first failure. Table III’s burst cycle averages 1.125 times the nominal rate. The authors treat differences smaller than the 0.06 tasks/s grid step as noise in the 2 GiB burst test.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S3.p20"
+    },
+    {
+      "heading": "Resize when the cache grows",
+      "body": "In Table V’s separate three-seed sweep, Cardea and a fixed cap of 16 each pass 10 of 15 points at 2 GiB. At 4 GiB Cardea passes 13, the strongest adaptive variant passes 12 and the fixed cap passes seven. With the default 7B cache, Cardea ties FCFS at six and the fixed cap passes just one.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.T5"
+    },
+    {
+      "heading": "Check when fan-out becomes known",
+      "body": "Weighting tasks by expected KV use requires knowing the worker count on arrival. If the planner chooses that count, the authors propose admitting the planner and its workers separately. They leave that design untested.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S6.p3"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Mean gain in tasks meeting all three targets",
+      "value": 20.5,
+      "unit": "percentage points",
+      "baseline": "Adaptive KV-aware admission’s gain over the same FCFS control",
+      "baseline_value": 13.1,
+      "conditions": "Authors’ measurements on one L40S with vLLM 0.35, Qwen2.5-7B-Instruct, 2 GiB KV and synthetic four-worker bursts. Both values are gains over FCFS at 2 s final TTFT, 100 ms per output token and 60 s per task including admission but excluding the tool pause. Cardea’s paired 95% bootstrap interval across eight held-out seeds is 17.3–23.6 points.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.p23"
+    },
+    {
+      "label": "Tasks meeting the 60 s deadline alone",
+      "value": 88.3,
+      "unit": "%",
+      "baseline": "FCFS",
+      "baseline_value": 89.8,
+      "conditions": "Authors’ measured Cardea and FCFS task shares across all main burst rates on one L40S with vLLM 0.35, Qwen2.5-7B-Instruct, 2 GiB KV and four synthetic workers. Arrival through last token includes admission and excludes the tool pause.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.p18"
+    },
+    {
+      "label": "Preemptions where FCFS failed",
+      "value": 120,
+      "unit": "preemptions",
+      "baseline": "Adaptive KV-aware admission on the same load points",
+      "baseline_value": 935,
+      "conditions": "Authors’ totals for Cardea and adaptive admission on the subset of main load points failing under FCFS, which recorded 4,950 preemptions there. One L40S, vLLM 0.35, Qwen2.5-7B-Instruct, 2 GiB KV, synthetic four-worker bursts. Section IV reports a 97% reduction versus FCFS over all rates.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.p15"
+    },
+    {
+      "label": "Load points passing all requirements",
+      "value": 28,
+      "unit": "of 40",
+      "baseline": "FCFS, as reported in Section IV",
+      "baseline_value": 11,
+      "conditions": "Authors’ measurements on one L40S, vLLM 0.35, Qwen2.5-7B-Instruct, 2 GiB KV and four synthetic workers. Five burst rates per seed across eight held-out seeds. Final TTFT p99 ≤ 2 s, TPOT p99 ≤ 100 ms, task p95 ≤ 60 s including admission but excluding the tool pause, and completion ≥ 95%. The stronger adaptive KV-aware baseline passes 15 of 40 by summing the five counts in Figure 6c (8 + 3 + 3 + 1 + 0).",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.F6"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Cardea admission limit",
+      "expression": "c̄ = 0.9 C / f",
+      "context": "C is KV capacity in tokens and f is the estimated median KV footprint per task including the final call. For equal tasks the gate rounds down to whole slots. The separate adaptive controller in Equation 2 changes its cap in response to pressure.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S3.p17",
+      "latex": "\\bar{c}=\\frac{0.9C}{f}"
+    },
+    {
+      "label": "Goodput under tail constraints, Equation 1",
+      "expression": "G = max { λ | P99(Fⱼ) ≤ θF, P99(TPOT) ≤ θT, P95(Lⱼ) ≤ θL, ρ ≥ 0.95 }",
+      "context": "λ is the nominal arrival rate. F and L measure final-call TTFT and task latency across tasks. TPOT spans calls at every stage. The three θ values are latency limits and ρ is the fraction of arrivals that finish.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S3.E1",
+      "latex": "G=\\max\\{\\lambda \\mid P_{99}(F_j)\\leq\\theta_F,\\ P_{99}(\\mathrm{TPOT})\\leq\\theta_T,\\ P_{95}(L_j)\\leq\\theta_L,\\ \\rho\\geq 0.95\\}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1 · Final-call stalls and task outcomes",
+      "description": "In the 2 GiB burst test, only two of 6,519 Cardea final calls missed 2 s. At the highest nominal rate of 0.44 tasks/s, 68% of tasks met all three targets with Cardea versus 37% with FCFS. Section III separately mentions 751 tasks per policy without reconciling that count with this figure.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S1.F1"
+    },
+    {
+      "label": "Figure 4 · Moving priority between calls",
+      "description": "In a separate gamma-arrival test at 0.5 tasks/s and 2 GiB, prioritizing calls cuts final-call TTFT p99 while roughly doubling TPOT p99. The tradeoff limits the benefit under the standard targets.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.F4"
+    },
+    {
+      "label": "Figure 6c · The top rate still fails",
+      "description": "At 0.38 nominal tasks/s, Cardea passes seven of eight seeds, adaptive KV-aware admission passes one and FCFS passes none. At 0.44 all three pass zero, even though most individual Cardea tasks meet their targets.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S4.F6"
+    },
+    {
+      "label": "Figure 8b · Two to eight workers per task",
+      "description": "Counting each task by its estimated footprint gives Cardea nine passes out of 15. KV-aware admission with a ceiling starts at the sized cap and passes six. Both a fixed cap of 16 and FCFS pass five.",
+      "source_url": "https://arxiv.org/html/2612.45137v1#S5.F8"
+    }
+  ],
+  "tags": [
+    "Cardea",
+    "KV cache thrashing",
+    "multi-agent serving",
+    "admission control",
+    "vLLM"
+  ]
+}

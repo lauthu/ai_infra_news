@@ -1,0 +1,143 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406",
+  "analysis": "In Section 6.2 and Figure 11, overall input-token hits rose from 72.48% to 96.52% across two five-hour production windows. Engine-local hits accounted for 21.46 percentage points of the 24.04-point difference. All UltraCache tiers together rose from 41.64% to 44.22% of input tokens. Frequent node turnover in the earlier window without WFS makes it hard to isolate the benefit of shared backups.",
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406",
+  "outline": [
+    {
+      "heading": "Pool membership and ownership",
+      "body": "Sections 2.2 and 2.3 group inference hosts by application, cluster and resource label within an RDMA domain. The Master supplies membership. Clients hash keys locally and contact the owner, which indexes its own shared L3 objects. If the Master becomes unreachable, the last confirmed list expires after five minutes by default.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "heading": "Which pages qualify",
+      "body": "Sections 2.3 and 2.4 separate objects by application, model, compatibility tag and pipeline stage. Tensor-parallel ranks can share identical MLA data but keep sharded MHA keys and values separate. Clients probe owners in parallel and restore page order. In Figure 4, missing page 3 makes a hit on page 4 unusable.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "heading": "When RDMA saves copies",
+      "body": "Section 3.2 and Figure 6 show UCX sending four discontiguous 1 MiB memory blocks under one registration handle. Rendezvous can place them directly into a registered 4 MiB host page. Ordinary multiblock writes still use staging. The 1 MiB interface test gives no isolated speedup for this read path.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "heading": "Eviction and read counts",
+      "body": "Section 4.1 and Figure 7b show a shard evicting cold entries first. In the example, two memory reads qualify an object for promotion when the final reference drops. Each 32 evictions in that shard halve eligible hot counts. A count below two returns the object to the cold queue. Active objects skip eviction and decay.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "heading": "What survives a restart",
+      "body": "Sections 4.2 and 5.2 distinguish an acknowledged memory write from a completed backup. After all 704 WFS backups finished, Tencent kept all four machines, restarted servers and changed the hash mapping. Of 704 objects, 557 changed owners and all 704 matched byte for byte on recovery. An unbacked object lost with its host can require recomputation.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "heading": "Reading from a previous owner",
+      "body": "Section 5.3 allows existing clients to retain a valid old ring for up to ten minutes during pure expansion. They can retry the old owner on an explicit miss while time remains. A timeout never triggers that read. New clients have only the new ring, and a successful fallback does not automatically copy data to the new owner.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Memory tier request throughput",
+      "value": 0.956,
+      "unit": "requests/s",
+      "baseline": "No prefix reuse at the same concurrency",
+      "baseline_value": 0.215,
+      "conditions": "Section 3.3, Figure 6b. SGLang GLM-5.3 on 32 RTX PRO 5000 GPUs across four hosts, TP8, PP4, FP8 KV. Each group ran 120 document QA requests at concurrency 4 with 32K input and 128 output tokens. Cache groups targeted 31K reuse. Preloading and warm-up excluded. The authors report 4.45× over no reuse. Local SSD reached 0.952 requests/s (4.43×) and WFS reached 0.813 requests/s (3.78×).",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Memory tier median end-to-end latency",
+      "value": 4.096,
+      "unit": "s",
+      "baseline": "No prefix reuse at the same concurrency",
+      "baseline_value": 19.471,
+      "conditions": "Section 3.3, Figure 6b. SGLang GLM-5.3 on 32 RTX PRO 5000 GPUs across four hosts, TP8, PP4, FP8 KV. Each group ran 120 document QA requests at concurrency 4 with 32K input and 128 output tokens. Cache groups targeted 31K reuse. Preloading and warm-up excluded. From request submission to the complete answer. Local SSD took 4.150 s and WFS took 4.885 s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Memory tier p95 time to first token",
+      "value": 0.935,
+      "unit": "s",
+      "baseline": "No prefix reuse at the same concurrency",
+      "baseline_value": 7.76,
+      "conditions": "Section 3.3, Figure 6b. SGLang GLM-5.3 on 32 RTX PRO 5000 GPUs across four hosts, TP8, PP4, FP8 KV. Each group ran 120 document QA requests at concurrency 4 with 32K input and 128 output tokens. Cache groups targeted 31K reuse. Preloading and warm-up excluded. Local SSD reached 1.021 s and WFS reached 2.674 s. The memory tier median was 0.585 s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Memory tier median time to first token",
+      "value": 0.495,
+      "unit": "s",
+      "baseline": "No prefix reuse at the same concurrency",
+      "baseline_value": 4.245,
+      "conditions": "Section 3.3, Figure 6a. SGLang GLM-5.3 on 32 RTX PRO 5000 GPUs across four hosts, TP8, PP4, FP8 KV. Each group ran 120 document QA requests at concurrency 1 with 32K input and 128 output tokens. Cache groups targeted 31K reuse. Preloading and warm-up excluded. Local SSD took 0.568 s and WFS took 1.152 s. With only 16K target reuse, memory took 3.163 s.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "HiCache aggregate read throughput",
+      "value": 122.89,
+      "unit": "GiB/s",
+      "baseline": "No alternative storage backend tested",
+      "conditions": "Section 3.1, Figure 5. SGLang HiCache interface on one host with dual EPYC 9K84, 2.2 TiB DDR5 and eight 200 Gbps ConnectX-7 NICs using RoCE. Eight processes with eight threads each, 256 pages per batch, 1 MiB per page, one run per direction. Keys were prewritten. Batch p50 was 130.01 ms and p99 was 249.25 ms. The count includes all successful interface reads, so network bandwidth cannot be inferred.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "HiCache aggregate write throughput",
+      "value": 157.78,
+      "unit": "GiB/s",
+      "baseline": "No alternative storage backend tested",
+      "conditions": "Section 3.1, Figure 5. SGLang HiCache interface on one host with dual EPYC 9K84, 2.2 TiB DDR5 and eight 200 Gbps ConnectX-7 NICs using RoCE. Eight processes with eight threads each, 256 pages per batch, 1 MiB per page, one run per direction. Batch p50 was 78.86 ms and p99 was 1,180 ms. Successful page writes at the interface do not measure new bytes on disk.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Aggregate interface throughput",
+      "expression": "Throughput = page size × sum of successful pages per second across processes",
+      "latex": "\\text{Throughput}=\\text{page size}\\times\\sum_i\\text{successful pages per second}_i",
+      "context": "Section 3.1 sums the successful page rates of processes i for one direction at a time. Each page in Figure 5 represents 1 MiB.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "First-token speedup",
+      "expression": "Speedup = median TTFT without reuse / median TTFT with reuse",
+      "latex": "\\text{Speedup}=\\frac{\\text{median TTFT without reuse}}{\\text{median TTFT with reuse}}",
+      "context": "Section 3.3 matches input length and concurrency. Each K represents 1,024 tokens. For 32K inputs at concurrency one, the authors report 1.34× for 16K target reuse and 8.58× for 31K using memory.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 5 · Thread count and batch size",
+      "description": "With one process and 128 pages per batch, going from four to eight threads raised reads from 101.58 to 102.31 GiB/s but reduced writes from 109.78 to 97.54 GiB/s. The highest-throughput configuration changed both process count and batch size.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Figure 6a · A reversal at short context",
+      "description": "At concurrency one with 8K input and 7K target reuse, local SSD had the lowest median TTFT at 0.425 s, followed by memory at 0.437 s and WFS at 0.604 s. Without reuse it was 2.267 s. At 128K input and 127K target reuse, memory led at 0.719 s against 0.938 s for SSD, 3.538 s for WFS and 13.449 s without reuse.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Figure 6b · Four concurrent requests",
+      "description": "For 32K inputs, 31K target reuse and 128 output tokens, memory and SSD deliver similar completion rates. Median TTFT is 0.585 s for memory, 0.609 s for SSD, 1.658 s for WFS and 4.272 s without reuse. The hollow markers show p95 TTFT, separate from median end-to-end latency.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Figure 9 · Production reuse by source",
+      "description": "In the first service, 45.26% of input tokens reused local or remote UltraCache entries over 15 hours with memory and SSD enabled. Other caches supplied 45.81%, leaving 8.93% to compute. Repeated uses count each time. WFS was off.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    },
+    {
+      "label": "Figures 10 and 11 · Shared backups",
+      "description": "The second service used four rings across three clusters. Two rings could exchange compatible KV through a common WFS directory. Both observation windows retained memory and SSD. The overall hit rate divides total tokens served by any cache by total input tokens across instances.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812481&idx=1&sn=35a790428648a30ce26a1753589f6406"
+    }
+  ],
+  "tags": [
+    "UltraCache",
+    "SGLang HiCache",
+    "distributed KV cache",
+    "RDMA",
+    "prefix reuse",
+    "WFS",
+    "GLM-5.3"
+  ]
+}
