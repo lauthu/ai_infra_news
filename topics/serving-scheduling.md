@@ -124,6 +124,8 @@ id: "serving-scheduling"
 
 - **2026-12-30.** MiniCPM-o 5.5 can finish a tool call before it speaks. A vLLM-Omni Realtime client that waits for audio may miss the call. The Thinker decodes separate speech and tool slots for each second of input, so clients can execute a complete call while continuing to stream audio. On OmniLiveAct, OpenBMB reports that 42.8% of expected calls passed and 37.0% of tasks passed every expected call across 100 tasks and three runs. [Source note](../sources/2026-12/2026-12-30-b40018d3d68954c0371720e3-45b24cfa.md) · [Original source](https://vllm.ai/blog/2026-12-29-minicpm-o-5-5)
 
+- **2026-12-31.** When agents share a replica, a cache miss for one can stall another’s decoding. Cast groups agents by prefix lifetime, prefill work and overlap in expert reads. In an AppWorld replay at 4.2 tasks/min with Qwen3-30B-A3B on four RTX PRO 6000 GPUs, adding Cast placement to KVFlow cut mean call latency from 7.2 to 6.2 seconds and mean task time from 215 to 188 seconds. Standalone Cast had the lowest p99 call latency at 49.5 seconds, versus 51.7 for the combination. [Source note](../sources/2026-12/2026-12-31-5d1ed0b2efb9cec9b6ba78e9-4a28ddae.md) · [Original source](https://arxiv.org/abs/2612.46239v1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

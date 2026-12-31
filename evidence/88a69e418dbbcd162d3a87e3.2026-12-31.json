@@ -1,0 +1,108 @@
+{
+  "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c",
+  "analysis": "A service can spread weight loading over many clips. In the Preview test on two RTX PRO 6000 GPUs, switching from FP8 to NVFP4 experts saved 51 seconds per load and 0.9 seconds per denoising step. Only the latter saving recurs on every step. Applying either figure to the release would mix a 100-step test on a roughly 114B backbone with a 16-step sampler on a roughly 480B backbone.",
+  "outline": [
+    {
+      "heading": "Follow the audio and video through generation",
+      "body": "A single transformer denoises video and audio latents together, conditioned on text and optional image, video or audio references. The released model supports 540p and 720p. Evaluating a faster sampler would require checking voice identity and lip sync alongside frame quality.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "heading": "Choose experts after the exchange",
+      "body": "Each token splits into heads with predetermined destinations. Each destination selects and runs its experts locally. This removes the dependence of the head exchange on routing fan-out. The pretraining comparison uses the best configuration reported for each architecture. The article gives no GPU setup or matched serving trial for this comparison.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "heading": "Separate checkpoint size from peak memory",
+      "body": "Hugging Face contributor colinb83 quantized the Preview expert weights and kept the remaining backbone tensors byte-identical. The file comparison starts from BF16. The two-GPU test starts from FP8 and reports separate memory peaks of 83.3 and 86.4 GiB, falling to 60.6 and 64.2 GiB with NVFP4.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "heading": "Check individual frames at chunk boundaries",
+      "body": "In a separate MiniMax H3 decoder experiment, average quality metrics missed periodic darkening at block starts. Assigning register tokens the time of their chunk reduced the brightness gap from about 20 gray levels to under two. The 13.7× speedup cited in the article applies only to H3 video decoding at 720p.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "heading": "Count GPU time per clip",
+      "body": "Photoroom’s separate MiniMax H3 example illustrates why a faster response can cost more compute. A five-second clip with sound took 16.1 seconds on one H200 and 2.7 on eight. Multiplying by GPU count gives 16.1 and 21.6 GPU-seconds, about 34% more for the faster run.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "MAGI-2 Preview backbone file size with NVFP4 experts",
+      "value": 71.8,
+      "unit": "GB",
+      "baseline": "Original Preview backbone with BF16 experts",
+      "baseline_value": 228.1,
+      "conditions": "The Preview file inventory reports decimal GB across 36 expert layers with 3,072 experts each. Other backbone tensors stay unchanged. The text encoder, autoencoders and 1080p refiner are excluded. This measures storage only.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "label": "MAGI-2 Preview weight loading time",
+      "value": 9.5,
+      "unit": "s",
+      "baseline": "Preview with FP8 experts",
+      "baseline_value": 60.5,
+      "conditions": "Reported NVFP4 expert test on two 96 GB RTX PRO 6000 Blackwell GPUs at 540p and 100 steps. This is the load phase. The table omits storage configuration and run count.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "label": "MAGI-2 Preview time per denoising step",
+      "value": 11.7,
+      "unit": "s",
+      "baseline": "Preview with FP8 experts",
+      "baseline_value": 12.6,
+      "conditions": "Reported NVFP4 expert test on two 96 GB RTX PRO 6000 Blackwell GPUs at 540p and 100 steps. The table omits clip duration, run count and a matched output quality comparison.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Conventional top-8 dispatch",
+      "expression": "Comm ≤ N · 8 · H_model",
+      "latex": "\\mathrm{Comm} \\leq N \\cdot 8 \\cdot H_{\\mathrm{model}}",
+      "context": "The routing diagram bounds the volume for N tokens of width H_model sent to up to eight experts each. It counts representation elements before conversion to bytes.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "label": "Static head exchange",
+      "expression": "Comm = N · H_latent",
+      "latex": "\\mathrm{Comm} = N \\cdot H_{\\mathrm{latent}}",
+      "context": "In the lower panel, H_latent is the total latent width exchanged per token. The exchange moves that width for each of N tokens before local top-8 selection. This describes one exchange, excluding local expert computation.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Release announcement and scaling chart",
+      "description": "The announcement lists 482B total parameters and about 27B active per token. The chart labels the backbone as 480B with about 28B active. It compares the release with a roughly 114B Preview model. The article leaves the difference in counts unexplained.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "label": "Artificial Analysis Video Arena v2.1",
+      "description": "The chart reports mean Elo of 998.5 for Preview and 1150.3 for MAGI-2 across image-to-video and text-to-video tasks, each with and without sound. The bars start at 950. Training data and model size both changed, so the comparison cannot isolate the effect of routing.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "label": "Preview file inventory and two-GPU timing table",
+      "description": "The inventory lists 217.4 GB of BF16 expert tensors and 61.2 GB after conversion to NVFP4. The timing table compares the converted file with an FP8 version. The two tables answer different questions about storage and runtime.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    },
+    {
+      "label": "Conventional MoE and multi-head latent MoE",
+      "description": "With top-8 selected, the upper panel routes full token representations to remote experts. The lower panel exchanges heads on fixed paths before local routing. These are schematic transfers. The depicted GPU loads provide no measured throughput comparison.",
+      "source_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+    }
+  ],
+  "tags": [
+    "MAGI-2",
+    "MAGI-2 Preview",
+    "multi-head latent MoE",
+    "NVFP4",
+    "video diffusion",
+    "expert parallelism",
+    "audio-video generation"
+  ],
+  "analysis_url": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c"
+}

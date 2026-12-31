@@ -14,6 +14,10 @@ id: "kv-cache-decoding"
 
 - **2026-12-29.** PaperWeekly links a disputed cache claim to LastKV, which lets all layers share the final layer’s keys and values for older chunks. After a 128K-token prefill on an 80 GB A100, a randomly initialized 3B model used 3.75 GiB of KV cache versus 36 GiB for a standard Transformer. In a separate 8B test on one H100, both systems delivered 67 end-to-end tokens/s for one 128K prompt. With 16 concurrent 128K sessions, LastKV delivered 141 aggregate output tokens/s versus 11.3 for the Transformer, which had to evict sessions. [Source note](../sources/2026-12/2026-12-29-07db3514b249cf9e72638292-078f8e77.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MzIwMTc4ODE0Mw==&mid=2247724953&idx=1&sn=a554e6dff3c7a078f68298371003fdf7)
 
+- **2026-12-31.** On an Apple M1 Max running Llama 3.1-8B in MLX, StreamingLLM kept 260 tokens in the 4K setting. Adding 3-bit TurboQuant cut their stored KV data from 34.1 to 18.2 MB. Table 6 reports 29.56× compression against the full FP16 context. A separate 67.1 MB FP16 copy let the cache rebuild after eviction. Median peak memory above the pre-inference level rose from 804 to 851 MB. In the 512-token setting the combined cache had the lowest peak of the three methods tested. [Source note](../sources/2026-12/2026-12-31-416f23db3646a9bae14eef0d-4a28ddae.md) · [Original source](https://arxiv.org/abs/2612.46622v1)
+
+- **2026-12-31.** Batching lets requests share a weight read. During dense decoding, each still has to read its own key and value history. Tencent’s survey shows how attention design and GPU placement change that cost. For one 1,048,576-token request, its model puts Hy4’s KV cache at 90.5 GiB versus 320 GiB for Hy3. With eight-way tensor parallelism the comparison reverses per GPU, at 90.5 versus 40 GiB. These are capacity estimates across different models, with Hy3 extrapolated to that length. [Source note](../sources/2026-12/2026-12-31-0d274853224e15a86f94f4a2-cf316cd6.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MjM5ODYwMjI2MA==&mid=2649812523&idx=1&sn=d9db8438223892f1f239ae94d2c8f50e)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

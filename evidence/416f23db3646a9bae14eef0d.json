@@ -1,0 +1,106 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.46622v1",
+  "analysis": "The crossover depends on how the cache removes tokens. This version of TurboQuantKVCache lacks trim(), so the implementation replays the retained tokens into a fresh cache. Table 6 excludes the FP16 copy from stored bytes and counts it toward the peak. A cache that can trim quantized entries directly could avoid that copy. The study measures no such implementation.",
+  "analysis_url": "https://arxiv.org/html/2612.46622v1#S4.SS4",
+  "outline": [
+    {
+      "heading": "Check which cache actually runs",
+      "body": "In Table 5 the second patch replaced the quantizer, so the row labeled as combined measured eviction alone. Section 6.1 still describes the failed attempt. Section 4.4 and Table 6 report the working version, which checks that eviction ran and quantized storage fell below the FP16 size of the survivors.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.SS4"
+    },
+    {
+      "heading": "Choose the denominator",
+      "body": "At 4K, eviction alone reduced 538.1 MB of FP16 data to 34.1 MB. The extra compression from quantizing those 260 tokens was 1.87×. Multiplying that by the 15.79× from eviction simply changes the reference back to the full context.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.SS4.p7"
+    },
+    {
+      "heading": "Measure live arrays",
+      "body": "The standalone turboquant_mlx path keeps 128 tokens in FP16. Its measured storage compression rises from 1.12× at 512 tokens to 1.78× at 4K. MLX skips an unused Johnson–Lindenstrauss sketch because this integration never calls the function that reads it. Forcing all arrays to materialize would count that sketch.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.SS2"
+    },
+    {
+      "heading": "Account for temporary buffers",
+      "body": "Peak KV delta subtracts active memory just before inference from peak GPU allocation. It includes attention buffers, temporary decompression tensors and allocator overhead. The separate long-context sweep generates only one token and reaches 16K only for the FP16 scaling comparison in Table 1.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S3.SS3"
+    },
+    {
+      "heading": "Check the model and context",
+      "body": "In single runs on GLM-4-9B with two KV heads, StreamingLLM raised the peak delta from 870 to 994 MB at 512 tokens and lowered it from 1,062 to 883 MB at 4K. The paper reports a Metal out-of-memory error during TurboQuant decompression on this model.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.T2"
+    },
+    {
+      "heading": "Test answer quality separately",
+      "body": "Table 7 evaluates the methods individually. On 100 zero-shot GSM8K questions, Mistral-7B scored 47% with FP16 KV, 28% with StreamingLLM and 26% with the H2O variant at a 256-token budget. Both evictors scored zero at 64 tokens. The table gives no quality result for the combined 260-token cache.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.T7"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Combined KV storage at 4K",
+      "value": 18.2,
+      "unit": "MB",
+      "baseline": "StreamingLLM alone, 260 tokens in FP16",
+      "baseline_value": 34.1,
+      "conditions": "Measurement on Apple M1 Max 64 GB, MLX 0.31, 4-bit Llama 3.1-8B-Instruct, 4K setting in Table 6. StreamingLLM plus 3-bit TurboQuant on 260 retained tokens. Excludes the 67.1 MB FP16 copy and the unread sketch.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.T6"
+    },
+    {
+      "label": "Combined median peak delta at 4K",
+      "value": 851,
+      "unit": "MB",
+      "baseline": "StreamingLLM alone, lowest standalone peak in Table 6",
+      "baseline_value": 804,
+      "conditions": "Five runs on Apple M1 Max 64 GB, MLX 0.31, 4-bit Llama 3.1-8B-Instruct, 4K setting in Table 6. Both retain 260 tokens. Adding 3-bit TurboQuant requires a rebuild copy here. Delta is peak GPU memory minus active memory before inference.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.T6"
+    },
+    {
+      "label": "Combined median peak delta in the 512-token setting",
+      "value": 367,
+      "unit": "MB",
+      "baseline": "3-bit TurboQuant alone, lowest standalone peak in Table 6",
+      "baseline_value": 419,
+      "conditions": "Table 6 reports medians from a five-run sweep on Apple M1 Max 64 GB, MLX 0.31, 4-bit Llama 3.1-8B-Instruct. In the 512-token setting, StreamingLLM with a 260-token budget and 3-bit TurboQuant beats either alone. StreamingLLM alone used 607 MB above pre-inference active memory. The caption flags one quantization-only outlier without identifying its context.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.T6"
+    },
+    {
+      "label": "Standalone TurboQuant mean prefill rate",
+      "value": 65,
+      "unit": "tokens/s",
+      "baseline": "H2O variant with a 256-token budget, highest measured mean",
+      "baseline_value": 325,
+      "conditions": "Five runs on Apple M1 Max 64 GB, MLX 0.31, 4-bit Llama 3.1-8B-Instruct at 4K. Standard deviations were 1 token/s for 3-bit turboquant_mlx and 15 for H2O. FP16 KV averaged 272 and StreamingLLM averaged 277 tokens/s. The paper attributes the slowdown to Python decompression.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.T3"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Equation 1. Dense KV storage",
+      "expression": "\\text{KV\\_bytes}=2\\times L\\times n_{\\text{kv}}\\times d\\times s\\times b",
+      "context": "Each of L layers holds keys and values for s tokens, with n_kv KV heads, head dimension d and b bytes per element. This counts tensor data before any allocation padding or temporary buffers.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S2.E1",
+      "latex": "\\text{KV_bytes}=2\\times L\\times n_{\\text{kv}}\\times d\\times s\\times b"
+    },
+    {
+      "label": "Equation 2. Storage after both steps",
+      "expression": "\\text{Combined\\_bytes}=\\text{KV\\_bytes}_{\\text{FP16}}\\times\\frac{r_e}{r_q}",
+      "context": "Multiply full FP16 KV bytes by the retained fraction r_e and divide by the compression ratio r_q measured on those retained tokens. This identity leaves out any separate copy for rebuilding the cache.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S2.E2",
+      "latex": "\\text{Combined_bytes}=\\text{KV_bytes}_{\\text{FP16}}\\times\\frac{r_e}{r_q}"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 1. Peak memory crossover",
+      "description": "On Llama 3.1-8B and Mistral-7B, standalone TurboQuant has a lower peak delta than FP16 at 512 and 1K tokens and a higher one at 2K and 4K. The author flags the near-baseline StreamingLLM point at 1K as unreliable.",
+      "source_url": "https://arxiv.org/html/2612.46622v1#S4.F1"
+    }
+  ],
+  "tags": [
+    "KV cache",
+    "token eviction",
+    "StreamingLLM",
+    "TurboQuant",
+    "MLX",
+    "peak memory"
+  ]
+}

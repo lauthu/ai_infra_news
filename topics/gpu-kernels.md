@@ -22,6 +22,10 @@ id: "gpu-kernels"
 
 - **2026-12-27.** The study demonstrates that the choice of programming language fundamentally shapes which implementation decisions large language models make or delegate to compilers. [Source note](../sources/2026-12/2026-12-27-26528c4c01103bf0572d38f2-08d78a1f.md) · [Original source](https://arxiv.org/abs/2612.39995v1)
 
+- **2026-12-31.** MAGI-2 activates about 27 billion parameters per token, yet its BF16 backbone still takes about 965 GB. By exchanging token representations before selecting experts, its multi-head latent MoE keeps that traffic independent of the number of experts chosen per head. The article reports roughly 22% faster pretraining than single-head LatentMoE at equal FLOPs. The two-GPU inference timings cover the smaller Preview model. They leave the cost of generating a clip with the released model open. [Source note](../sources/2026-12/2026-12-31-88a69e418dbbcd162d3a87e3-1f7e2084.md) · [Original source](https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651084024&idx=1&sn=5ad4d020dd93269779be1b3c017ad01c)
+
+- **2026-12-31.** FlashInfer v0.7.8.post1 fixes a startup failure in FP8 bmm\_fp8 autotuning. Tensor-parallel ranks could agree on the cuBLASLt algorithm yet see different descriptor bytes. They now compare configurations and execute local descriptors. In the backport’s two-rank Gloo test on Rubin, all three runs passed after all three failed on the release branch. Resolving a tuned winner raised eager host time on H100 from about 35.2 to 47.5 µs per call. The tag also fixes a separate NVFP4 compilation error. [Source note](../sources/2026-12/2026-12-31-70cab5278552f8d9a1c92f10-e3b85d67.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8.post1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes
