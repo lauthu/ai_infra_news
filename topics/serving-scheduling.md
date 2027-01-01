@@ -126,6 +126,8 @@ id: "serving-scheduling"
 
 - **2026-12-31.** When agents share a replica, a cache miss for one can stall another’s decoding. Cast groups agents by prefix lifetime, prefill work and overlap in expert reads. In an AppWorld replay at 4.2 tasks/min with Qwen3-30B-A3B on four RTX PRO 6000 GPUs, adding Cast placement to KVFlow cut mean call latency from 7.2 to 6.2 seconds and mean task time from 215 to 188 seconds. Standalone Cast had the lowest p99 call latency at 49.5 seconds, versus 51.7 for the combination. [Source note](../sources/2026-12/2026-12-31-5d1ed0b2efb9cec9b6ba78e9-4a28ddae.md) · [Original source](https://arxiv.org/abs/2612.46239v1)
 
+- **2027-01-01.** The authors identify heavy-hitter methods and their own SnapKV-Decoding as dominant approaches for compressing model cache during long reasoning sequences. [Source note](../sources/2027-01/2027-01-01-dd0bcc2a77f4cb431fa3fd74-94f861f4.md) · [Original source](https://arxiv.org/abs/2512.12008v2)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

@@ -1,0 +1,9 @@
+{
+  "source_url": "https://arxiv.org/abs/2512.12008v2",
+  "analysis": "This helps engineers investigate which compression algorithms maintain performance when processing complex, multi-step reasoning prompts.",
+  "analysis_url": "https://arxiv.org/abs/2512.12008v2",
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding"
+  ]
+}

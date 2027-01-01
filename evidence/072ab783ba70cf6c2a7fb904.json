@@ -1,0 +1,29 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.50342v1",
+  "formulas": [
+    {
+      "label": "Equation 2",
+      "expression": "q_{\\text{eff}}=\\max_{r\\in\\text{live\\_rows}}\\texttt{quality\\_mode}[r]",
+      "context": "The authors give this equation in “3.1 Single-CUDA-Graph Switching and Mixed-Batch Safety”.",
+      "source_url": "https://arxiv.org/html/2612.50342v1#S3.E2"
+    }
+  ],
+  "figures": [
+    {
+      "label": "Figure 5",
+      "source_url": "https://arxiv.org/html/2612.50342v1#S6.F5",
+      "description": "In “6 End-to-End 1T-Class MoE Serving Evaluation”, the authors caption this figure “Live dual-station Kimi-K3.1-Pro isolated MXFP4-BP211 evaluation (defer_mode…”."
+    },
+    {
+      "label": "Table 7",
+      "source_url": "https://arxiv.org/html/2612.50342v1#S6.T7",
+      "description": "In “Live Decode KLD Pareto Frontier (Table 7, Fig. 5b).”, the authors caption this table “Live isolated MXFP4-BP211 decode KLD (cached=0, defer_mode=0.0,…”."
+    }
+  ],
+  "analysis": "This helps engineers investigate how to manage memory bandwidth constraints when routing large numbers of experts across unified-memory clusters.",
+  "analysis_url": "https://arxiv.org/abs/2612.50342v1",
+  "tags": [
+    "GPU kernels",
+    "Distributed training and communication"
+  ]
+}

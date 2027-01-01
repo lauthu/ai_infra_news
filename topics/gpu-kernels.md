@@ -26,6 +26,8 @@ id: "gpu-kernels"
 
 - **2026-12-31.** FlashInfer v0.7.8.post1 fixes a startup failure in FP8 bmm\_fp8 autotuning. Tensor-parallel ranks could agree on the cuBLASLt algorithm yet see different descriptor bytes. They now compare configurations and execute local descriptors. In the backport’s two-rank Gloo test on Rubin, all three runs passed after all three failed on the release branch. Resolving a tuned winner raised eager host time on H100 from about 35.2 to 47.5 µs per call. The tag also fixes a separate NVFP4 compilation error. [Source note](../sources/2026-12/2026-12-31-70cab5278552f8d9a1c92f10-e3b85d67.md) · [Original source](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.8.post1)
 
+- **2027-01-01.** This system enables dynamic precision scaling for Mixture-of-Experts models by decomposing weights into bit planes to reduce memory bandwidth requirements. [Source note](../sources/2027-01/2027-01-01-072ab783ba70cf6c2a7fb904-94f861f4.md) · [Original source](https://arxiv.org/abs/2612.50342v1)
+
 <!-- end of generated evidence -->
 
 ## Reader notes
