@@ -128,6 +128,10 @@ id: "serving-scheduling"
 
 - **2027-01-01.** The authors identify heavy-hitter methods and their own SnapKV-Decoding as dominant approaches for compressing model cache during long reasoning sequences. [Source note](../sources/2027-01/2027-01-01-dd0bcc2a77f4cb431fa3fd74-94f861f4.md) · [Original source](https://arxiv.org/abs/2512.12008v2)
 
+- **2027-01-02.** A study of 3,171 GitHub issues across seven inference stacks identified 636 verified defects in sliding-window attention and attention sinks implementations, with 9% residing in attention kernels, 45% in key–value cache management, and 27% in glue code. Silent defects occur in 39% of cases, with window convention errors silent 77% of the time and attention-sink errors silent 74% of the time, compared to 20% for cache-management defects. [Source note](../sources/2027-01/2027-01-02-8be050b6dc4226392c791d09-94f861f4.md) · [Original source](https://arxiv.org/abs/2612.49167v1)
+
+- **2027-01-02.** Quota-Based Aging (QBA) is a lightweight scheduling policy that combines predicted short-first admission with quota-bounded, debt-enforced promotion of aged predicted-long requests to balance latency reduction for short requests against delays for long ones. QBA was evaluated using a serving-aware event-driven simulator modeling decode-priority batching, chunked prefill, token-budget constraints, and KV-cache-safe admission against FCFS, predicted short-first, and aggressive aging under asymmetric prediction errors on synthetic and production-derived workloads. [Source note](../sources/2027-01/2027-01-02-a669a101f69ed6b956ad46bd-94f861f4.md) · [Original source](https://arxiv.org/abs/2610.17795v2)
+
 <!-- end of generated evidence -->
 
 ## Reader notes

@@ -1,0 +1,54 @@
+{
+  "source_url": "https://arxiv.org/abs/2612.49167v1",
+  "figures": [
+    {
+      "label": "Figure 1",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S4.F1",
+      "description": "In “4.3. Which defects are silent?”, the authors caption this figure “Share of silent defects within each root…”."
+    },
+    {
+      "label": "Table 2",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S4.T2",
+      "description": "In “4.1. Where do the defects live?”, the authors caption this table “Defects by the layer of code that…”."
+    }
+  ],
+  "outline": [
+    {
+      "heading": "Sliding-window attention defects in inference stacks",
+      "body": "Sliding-window attention restricts tokens to recent keys, requiring strict adherence across kernels, code logic, memory managers, and speculative decoders. Researchers identified 636 verified defects from 3,171 reports across seven inference stacks by filtering issues and auditing window-handling code. Analysis reveals kernels account for only 9% of failures, while silent defects cluster in semantic classes missed by crash-oriented testing. A differential testing harness confirmed a silent defect in SGLang, leading to a verified upstream fix.",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S1"
+    },
+    {
+      "heading": "Dual-rater screening with strict verification",
+      "body": "Initial screening used two independent raters with a codebook and LLM assistance to identify 831 candidates, achieving high agreement on relevance and other fields. However, both raters shared a lenient bias that accepted refactors and performance improvements as defects, rendering high agreement insufficient for final selection. Consequently, only 730 items passed to a second strict verification stage requiring explicit descriptions of wrong behavior attributed to window or sink handling, which yielded 636 verified defects.",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S3.SS2"
+    },
+    {
+      "heading": "Validation and recall",
+      "body": "Human validation of a stratified sample of 60 items showed 91.7% agreement on defect status, with 98% precision among accepted items. This strict filtering stage is conservative, implying roughly 38 additional defects exist among rejected items based on root cause and symptom agreement. Separate sampling of window-titled and body-matched items estimated that the title-based collection misses about 147 defects, resulting in a pipeline recall of approximately 81%.",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S3.SS3"
+    },
+    {
+      "heading": "Auditing window conventions",
+      "body": "Engineers audited five stacks at fixed commits to trace how configured window $W$ maps to kernel comparisons. vLLM consistently converts the window across all main backends, while SGLang correctly handles most backends but fails in two versions where pre-converted values are treated as unconverted, resulting in one key short. Transformers uses two distinct meanings for $W$ depending on mask type, and Gemma 3 adds one to its window to align its FlashAttention path with others. A defect in FlashInfer's split-KV planner for non-causal windows did not reproduce, as 64 configurations matched an FP32 reference within bfloat16 noise.",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S5"
+    },
+    {
+      "heading": "Prefill-Decode Window Mismatch",
+      "body": "SGLang's Triton backend incorrectly computes the key window during decoding by using a left extent that is one key too few compared to the prefill phase. This occurs because the model passes the window as a left extent ($W-1$), and the Triton decode path calculates the minimum of sequence length and this extent, whereas the sequence length already includes the current token. A custom mask was constructed to apply the correct window for prompt positions and the shorter window for generated positions, reducing decode error from 0.049 to 0.011 and matching the noise level of correct backends.",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S6.SS2"
+    },
+    {
+      "heading": "Attention decay masks precision loss in large context windows",
+      "body": "The bottleneck occurs when precision errors in attention weights are negligible compared to floating-point noise, allowing incorrect outputs to pass accuracy checks. On Gemma 3 1B with a 512-token window, attention weights decay so rapidly that errors at the window boundary become an order of magnitude smaller than bfloat16 noise, making the defect invisible to standard benchmarks. This mechanism fails to catch the issue in smaller windows like gpt-oss-20b's 128-token context, where the same precision loss reverses output ordering and increases error against the correct reference by approximately 32%.",
+      "source_url": "https://arxiv.org/html/2612.49167v1#S6.SS3"
+    }
+  ],
+  "analysis": "The system works by auditing five open-weight model stacks to identify discrepancies where identical configuration values result in different key counts (W versus W-1) across different libraries. This approach fits the workload because it targets the specific engineering problem of inconsistent kernel implementations that cause attention sinks to attend one fewer key during decoding than during prefill in engines like SGLang, a defect that remains measurable despite falling below numerical noise for large model windows. The study confirms this defect in SGLang's Triton backend and contributes a verified fix upstream.",
+  "analysis_url": "https://arxiv.org/html/2612.49167v1#abstract1",
+  "tags": [
+    "Inference serving and scheduling",
+    "KV cache and decoding",
+    "GPU kernels"
+  ]
+}
